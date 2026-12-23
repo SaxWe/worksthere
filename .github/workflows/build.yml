@@ -29,8 +29,7 @@ jobs:
           [System.Drawing.Graphics]::FromImage($p).Clear([System.Drawing.Color]::Teal)
           $p.Save($photo, [System.Drawing.Imaging.ImageFormat]::Jpeg)
           & packaging\sandbox\sandbox\photo-viewer.ps1
-          Start-Process $photo; Start-Sleep 8; Shot 'doubleclick'
-          Get-CimInstance Win32_Process -Filter "Name='rundll32.exe' or Name='OpenWith.exe' or Name='dllhost.exe'" | ForEach-Object { "PROC $($_.CommandLine)" }
-          Get-Process OpenWith, rundll32 -ErrorAction SilentlyContinue | Stop-Process -Force
-          Start-Process rundll32.exe "`"$env:ProgramFiles\Windows Photo Viewer\PhotoViewer.dll`", ImageView_Fullscreen $photo"; Start-Sleep 6; Shot 'direct'
-          Get-CimInstance Win32_Process -Filter "Name='rundll32.exe' or Name='dllhost.exe'" | ForEach-Object { "PROC $($_.CommandLine)" }
+          $png = "$env:RUNNER_TEMP\my png photo.png"; $p.Save($png, [System.Drawing.Imaging.ImageFormat]::Png)
+          foreach ($e in '.jpg','.png','.bmp','.tif','.webp','.avif') { $k=[Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey($e); "PROC $e -> $(if($k){$k.GetValue('')})" }
+          Start-Process $photo; Start-Sleep 6; Start-Process $png; Start-Sleep 6; Shot 'doubleclick'
+          Copy-Item $png "$env:RUNNER_TEMP\x.webp"; Start-Process "$env:RUNNER_TEMP\x.webp"; Start-Sleep 10; Shot 'webp'
