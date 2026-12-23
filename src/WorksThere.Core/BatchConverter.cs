@@ -9,6 +9,7 @@ namespace WorksThere.Core;
 /// <param name="Encoding">How videos are stored, or null for the usual way.</param>
 /// <param name="VideoRate">Bits per second for the picture of a video, or null to follow the quality.</param>
 /// <param name="Pdf">Turns photos into PDFs instead of <paramref name="Format"/>, or null.</param>
+/// <param name="SoundFormat">What sound files become.</param>
 /// <param name="Resolution">A picture limit that comes on top of the destination's own.</param>
 /// <param name="MaxPicture">Replaces the destination's own picture limit, or null to keep it.</param>
 public sealed record BatchOptions(
@@ -27,7 +28,8 @@ public sealed record BatchOptions(
     VideoEncoding? Encoding = null,
     double? MaxFrameRate = null,
     long? VideoRate = null,
-    PdfOptions? Pdf = null)
+    PdfOptions? Pdf = null,
+    VideoFormat SoundFormat = VideoFormat.Mp3)
 {
     /// <summary>True for "Format/Resize", where the person picks the format.</summary>
     internal bool IsPicked => Destination.Kind == DestinationKind.FormatResize;
@@ -37,7 +39,8 @@ public sealed record BatchOptions(
 
     /// <summary>What a video becomes. A GIF stays one where those play by themselves.</summary>
     internal VideoFormat VideoFormatFor(string path) =>
-        Destination.MakesStickers ? VideoFormat.Sticker
+        SoundFormats.HasSoundExtension(path) ? SoundFormat
+        : Destination.MakesStickers ? VideoFormat.Sticker
         : VideoFormat == VideoFormat.Mp4 && Destination.KeepsGifs && Path.GetExtension(path).Equals(".gif", StringComparison.OrdinalIgnoreCase)
             ? VideoFormat.Gif
         : VideoFormat;
@@ -67,7 +70,8 @@ public sealed record BatchOptions(
         Encoding: Encoding,
         MaxFrameRate: Destination.Video?.MaxFrameRate is { } most ? Math.Min(most, MaxFrameRate ?? most) : MaxFrameRate,
         HasSteadyFrames: Destination.Kind == DestinationKind.Social, // Facebook asks for this, and it suits every site.
-        VideoRate: VideoRate);
+        VideoRate: VideoRate,
+        KeepsCommonSound: !IsPicked);
 
     internal IReadOnlySet<PhotoFormat> AcceptedAsIs =>
         IsPicked ? new HashSet<PhotoFormat> { Format }
@@ -135,9 +139,9 @@ public static class BatchConverter
         NameEndings EndingsFor(string path, string extension) =>
             Path.GetExtension(path).Equals(extension, StringComparison.OrdinalIgnoreCase) ? compressed : endings;
 
-        // Videos need far more room than photos, so a shared limit is divided by size when there are any.
-        var hasVideos = paths.Any(VideoFormats.HasVideoExtension);
-        var shares = paths.Select(p => hasVideos && File.Exists(p) ? Math.Max(1.0, new FileInfo(p).Length) : 1.0).ToArray();
+        // Videos and sound need far more room than photos, so a shared limit is divided by size when there are any.
+        var hasLarge = paths.Any(p => FileKinds.Of(p) is not (null or FileKind.Photo));
+        var shares = paths.Select(p => hasLarge && File.Exists(p) ? Math.Max(1.0, new FileInfo(p).Length) : 1.0).ToArray();
 
         for (var i = 0; i < paths.Count; i++)
         {
@@ -150,7 +154,11 @@ public static class BatchConverter
             {
                 _ when options.Combines(paths[i]) =>
                     maker!.Add(paths[i], RecipeFor(i, null), 1.0 / paths.Skip(i).Count(p => FileKinds.Of(p) == FileKind.Photo), cancel),
-                FileKind.Video => ConvertVideo(i, maxBytes),
+                FileKind.Video => ConvertVideo(i, destination.Video is null ? maxBytes : options.MovieLimit),
+                FileKind.Sound when destination.MakesStickers => ConversionResult.Fail("Sound can't become a sticker."),
+                FileKind.Sound when !destination.TakesSound =>
+                    ConversionResult.Fail($"{destination.Title} doesn't take sound files, only photos and videos."),
+                FileKind.Sound => ConvertVideo(i, destination.LimitCoversAllFiles ? maxBytes : options.DocumentLimit),
                 FileKind.Pdf => ConvertPdf(i, maxBytes),
                 _ when options.Pdf is { } alone => PdfConverter.FromPhoto(paths[i], RecipeFor(i, maxBytes), alone.Paper, cancel),
                 _ => PhotoConverter.Convert(paths[i], RecipeFor(i, maxBytes), cancel),
@@ -205,7 +213,7 @@ public static class BatchConverter
         ConversionResult ConvertVideo(int i, long? maxBytes) => VideoConverter.Convert(
             paths[i],
             options.RecipeFor(
-                paths[i], destination.Video is null ? maxBytes : options.MovieLimit, fixes?[i] ?? ShapeFix.LeaveAsIs, trims?[i], crops?[i]) with
+                paths[i], maxBytes, fixes?[i] ?? ShapeFix.LeaveAsIs, trims?[i], crops?[i]) with
             {
                 Endings = EndingsFor(paths[i], VideoFormats.ExtensionFor(options.VideoFormatFor(paths[i]))),
                 SaveFolder = saveFolder,

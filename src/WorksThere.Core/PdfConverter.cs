@@ -219,9 +219,7 @@ internal sealed class PdfMaker(PdfOptions options, long? maxBytes) : IDisposable
                 _left -= result.OutputBytes + 1_000;
         }
         if (result.Outcome != Outcome.Failed)
-        {
             _first ??= path;
-        }
         return result;
     });
 

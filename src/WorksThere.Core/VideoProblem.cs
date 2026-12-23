@@ -41,8 +41,13 @@ internal static partial class VideoProblem
             return Fail("Windows didn't let WorksThere read this video.");
         if (Protected().IsMatch(text))
             return Fail("This video is copy protected, so it can't be converted.");
-        if (text.Contains("Input #0") && !text.Contains(": Video: ") && text.Contains(": Audio: "))
+        var isSound = SoundFormats.HasSoundExtension(path);
+        if (isSound && text.Contains("Input #0") && !text.Contains(": Audio: "))
+            return Fail("There is no sound in this file.");
+        if (!isSound && text.Contains("Input #0") && !text.Contains(": Video: ") && text.Contains(": Audio: "))
             return Fail("This file has sound but no picture.");
+        if (isSound)
+            return Fail(isMovie || text.Contains(": Audio: ") ? "WorksThere doesn't understand this sound file." : "This isn't a sound file WorksThere can open.");
         return Fail(isMovie || text.Contains(": Video: ")
             ? "WorksThere doesn't understand this video."
             : "This isn't a video WorksThere can open.");

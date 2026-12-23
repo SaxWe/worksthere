@@ -30,6 +30,7 @@ public sealed record VideoLimit(long? Bytes = null, PictureLimit? MaxPicture = n
 /// <param name="KeepsTransparency">True when photos with see-through parts become PNGs.</param>
 /// <param name="TakesDocuments">True when PDFs can be sent there. Elsewhere their pages become pictures.</param>
 /// <param name="LargestDocument">Largest document, or null for the same limit as photos.</param>
+/// <param name="TakesSound">True when sound files can be sent there.</param>
 /// <param name="Ending">What new file names get, such as "_email", and a shorter version of it.</param>
 public sealed record Destination(
     DestinationKind Kind,
@@ -49,7 +50,8 @@ public sealed record Destination(
     PictureShape? BestPhotoShape = null,
     PictureShape? BestVideoShape = null,
     bool TakesDocuments = false,
-    long? LargestDocument = null)
+    long? LargestDocument = null,
+    bool TakesSound = false)
 {
     /// <summary>What cropping or adding borders gives, or null when there is nothing to aim for.</summary>
     public PictureShape? ShapeFor(bool isVideo) => isVideo
@@ -62,7 +64,7 @@ public sealed record Destination(
     public static IReadOnlyList<Destination> All { get; } =
     [
         new(DestinationKind.Everywhere, "Works Everywhere",
-            Set(PhotoFormat.Jpeg, PhotoFormat.Png), KeepsGifs: true, TakesDocuments: true),
+            Set(PhotoFormat.Jpeg, PhotoFormat.Png), KeepsGifs: true, TakesDocuments: true, TakesSound: true),
 
         // The limits depend on the site. They are in SocialSite.
         new(DestinationKind.Social, "Send on Social Media",
@@ -70,12 +72,12 @@ public sealed record Destination(
 
         // Mail services often allow 20 to 25 MB, and sending adds about a third.
         new(DestinationKind.Email, "Attach to an Email",
-            Set(PhotoFormat.Jpeg, PhotoFormat.Png), 14 * Megabyte, LimitCoversAllFiles: true, KeepsGifs: true, TakesDocuments: true,
+            Set(PhotoFormat.Jpeg, PhotoFormat.Png), 14 * Megabyte, LimitCoversAllFiles: true, KeepsGifs: true, TakesDocuments: true, TakesSound: true,
             Ending: "_email", ShortEnding: "_em"),
 
         // The ending is only used when the size or shape can change, because a new format shows already.
         new(DestinationKind.FormatResize, "Format/Resize",
-            Set(), Ending: "_resized", ShortEnding: "_rs"),
+            Set(), TakesSound: true, Ending: "_resized", ShortEnding: "_rs"),
     ];
 
     private static HashSet<PhotoFormat> Set(params PhotoFormat[] formats) => [.. formats];

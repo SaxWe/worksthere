@@ -31,6 +31,9 @@ public sealed class AppSettings
     public bool DiscordGifs { get; set; }
     public VideoFormat FormatVideos { get; set; }
 
+    /// <summary>What sound files become with "Format/Resize".</summary>
+    public VideoFormat FormatSound { get; set; } = VideoFormat.Mp3;
+
     /// <summary>What photos become on Discord. Null picks by itself.</summary>
     public PhotoFormat? DiscordPhotos { get; set; }
 
@@ -106,6 +109,7 @@ public sealed class AppSettings
         && Enum.IsDefined(Site)
         && Enum.IsDefined(Destination)
         && Enum.IsDefined(FormatVideos) && FormatVideos != VideoFormat.Sticker
+        && FormatSound.IsSound()
         && DiscordPhotos is (null or PhotoFormat.Jpeg or PhotoFormat.Png or PhotoFormat.WebP)
         && (Encoding is null || Enum.IsDefined(Encoding.Value))
         && (FrameRate is null or (>= 1 and <= 240))

@@ -209,7 +209,8 @@ public sealed partial class MainViewModel : ObservableObject
         SelectedDestination.PickedEncoding,
         SelectedDestination.PickedFrameRate,
         SelectedDestination.PickedVideoRate,
-        SelectedDestination.PickedPdf);
+        SelectedDestination.PickedPdf,
+        SelectedDestination.PickedSoundFormat);
 
     /// <summary>
     /// Looks at files one at a time in the background, so the window stays quick. Measuring

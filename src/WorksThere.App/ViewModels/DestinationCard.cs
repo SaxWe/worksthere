@@ -41,6 +41,9 @@ public sealed partial class DestinationCard : ObservableObject
         (VideoFormat.Flac, "FLAC Sound Only"),
     ];
 
+    private static readonly (VideoFormat Format, string Name)[] SoundKinds =
+        [(VideoFormat.Mp3, "MP3"), (VideoFormat.M4a, "M4A"), (VideoFormat.Wav, "WAV"), (VideoFormat.Flac, "FLAC")];
+
     private static readonly (VideoEncoding Encoding, string Name)[] Encodings =
         [(VideoEncoding.H264, "H.264"), (VideoEncoding.H265, "H.265"), (VideoEncoding.Vp9, "VP9"), (VideoEncoding.Av1, "AV1")];
 
@@ -149,7 +152,7 @@ public sealed partial class DestinationCard : ObservableObject
     public bool ShowsAdvancedChoices => AsksAdvanced && ShowsAdvanced;
     public bool AsksVideoKind => AsksFormat || IsDiscord;
     public bool AsksQuality => Kind == DestinationKind.Everywhere || (AsksSite && !PickedChoice.IsSticker)
-        || (AsksFormat && !(PickedFormat.IsLossless() && VideosIgnoreQuality));
+        || (AsksFormat && !(PickedFormat.IsLossless() && VideosIgnoreQuality && PickedSoundFormat.IsLossless()));
     private bool VideosIgnoreQuality =>
         PickedVideoFormat == VideoFormat.Gif || PickedVideoFormat.IsLossless() || PickedVideoRate is not null;
 
@@ -189,10 +192,10 @@ public sealed partial class DestinationCard : ObservableObject
 
     public string Hint => Kind switch
     {
-        DestinationKind.Everywhere => "Photos become JPG and videos become MP4.",
+        DestinationKind.Everywhere => "Photos become JPG, videos MP4 and sound MP3. PDFs already work everywhere.",
         DestinationKind.Social => PickedSite.Hint,
         DestinationKind.Email => "For all files together. Many mail services stop at 20 to 25 MB, and sending adds about a third.",
-        _ => (Combine ? "Photos and PDFs go into one PDF, in the order of the list. Videos are saved apart. "
+        _ => (Combine ? "Photos and PDFs go into one PDF, in the order of the list. Other files are saved apart. "
                 : PickedPdf is not null ? "Each photo becomes a PDF. To put them in one, tick Combine into One PDF. "
                 : $"PDFs become {Format} pictures, one for each page. ")
             + (Combine ? "" : "The size limit is for each file.")
@@ -444,6 +447,15 @@ public sealed partial class DestinationCard : ObservableObject
             else
                 _settings.FormatVideos = format;
         });
+    }
+
+    public VideoFormat PickedSoundFormat => AsksFormat ? _settings.FormatSound : VideoFormat.Mp3;
+    public IReadOnlyList<string> SoundKindNames { get; } = [.. SoundKinds.Select(s => s.Name)];
+
+    public string SoundKind
+    {
+        get => SoundKinds.Single(s => s.Format == PickedSoundFormat).Name;
+        set => Choose(value, SoundKind, () => _settings.FormatSound = SoundKinds.Single(s => s.Name == value).Format);
     }
 
     public string Format

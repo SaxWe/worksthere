@@ -84,7 +84,10 @@ public sealed partial class TrimViewModel : ObservableObject, IDisposable
         while (_wanted is { } time && !_closed.IsCancellationRequested)
         {
             _wanted = null;
-            if (await LoadAsync(time, 960, quick: false) is { } picture)
+            // Sound has one picture, of all of it.
+            if (File.IsSound && Frame is not null)
+                continue;
+            if (await (File.IsSound ? LoadLoudnessAsync(0, Maximum, 1200, 400) : LoadAsync(time, 960, quick: false)) is { } picture)
             {
                 var old = Frame;
                 Frame = picture;
@@ -97,16 +100,23 @@ public sealed partial class TrimViewModel : ObservableObject, IDisposable
     {
         for (var i = 0; i < StripPictures && !_closed.IsCancellationRequested; i++)
         {
-            if (await LoadAsync(Maximum * (i + 0.5) / StripPictures, 160, quick: true) is { } picture)
+            var part = Maximum / StripPictures;
+            if (await (File.IsSound ? LoadLoudnessAsync(part * i, part, 160, 58) : LoadAsync(part * (i + 0.5), 160, quick: true)) is { } picture)
                 Strip.Add(picture);
         }
     }
 
-    private async Task<Bitmap?> LoadAsync(double seconds, uint width, bool quick)
+    private Task<Bitmap?> LoadAsync(double seconds, uint width, bool quick) =>
+        LoadAsync(cancel => FrameReader.Read(File.Path, TimeSpan.FromSeconds(seconds), width, quick, cancel: cancel));
+
+    private Task<Bitmap?> LoadLoudnessAsync(double start, double length, uint width, uint height) =>
+        LoadAsync(cancel => FrameReader.ReadLoudness(File.Path, TimeSpan.FromSeconds(start), TimeSpan.FromSeconds(length), width, height, cancel));
+
+    private async Task<Bitmap?> LoadAsync(Func<CancellationToken, byte[]?> read)
     {
         try
         {
-            var picture = await Task.Run(() => FrameReader.Read(File.Path, TimeSpan.FromSeconds(seconds), width, quick, cancel: _closed.Token));
+            var picture = await Task.Run(() => read(_closed.Token));
             return picture is null || _closed.IsCancellationRequested ? null : new Bitmap(new MemoryStream(picture));
         }
         catch (Exception e) when (e is OperationCanceledException or ArgumentException)

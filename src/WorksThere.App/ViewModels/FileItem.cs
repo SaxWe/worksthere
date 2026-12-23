@@ -18,11 +18,16 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
         [(ShapeFix.LeaveAsIs, "Leave As Is"), (ShapeFix.Crop, "Crop"), (ShapeFix.AddBorders, "Add Borders")];
 
     public string Path { get; } = path;
-    public bool IsVideo { get; } = VideoFormats.HasVideoExtension(path);
+    public bool IsVideo { get; } = FileKinds.Of(path) == FileKind.Video;
+    public bool IsSound { get; } = FileKinds.Of(path) == FileKind.Sound;
+
+    /// <summary>True for files that take a while and can be trimmed.</summary>
+    public bool HasLength => IsVideo || IsSound;
+    public bool CanPreview => !IsFailed && !IsSound;
     public string Name { get; } = System.IO.Path.GetFileName(path);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsFailed), nameof(IsWorking), nameof(CanShow), nameof(CanTrim))]
+    [NotifyPropertyChangedFor(nameof(IsFailed), nameof(CanPreview), nameof(IsWorking), nameof(CanShow), nameof(CanTrim))]
     public partial FileState State { get; private set; }
 
     [ObservableProperty]
@@ -136,7 +141,7 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
     public partial bool CanMove { get; set; }
 
     /// <summary>Finished videos show their folder button in the same place.</summary>
-    public bool CanTrim => IsVideo && !CanShow && Sample?.Duration is not null;
+    public bool CanTrim => HasLength && !CanShow && Sample?.Duration is not null;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TrimProblem))]
@@ -146,7 +151,7 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
     [NotifyPropertyChangedFor(nameof(TrimProblem))]
     public partial string TrimEnd { get; set; } = "";
 
-    public bool IsTrimmed => IsVideo && !(string.IsNullOrWhiteSpace(TrimStart) && string.IsNullOrWhiteSpace(TrimEnd));
+    public bool IsTrimmed => HasLength && !(string.IsNullOrWhiteSpace(TrimStart) && string.IsNullOrWhiteSpace(TrimEnd));
 
     /// <summary>For example "Keeps 0:05 to 0:12".</summary>
     public string TrimText => $"Keeps {(string.IsNullOrWhiteSpace(TrimStart) ? "0:00" : TrimStart)} to {(string.IsNullOrWhiteSpace(TrimEnd) ? LengthText : TrimEnd)}";

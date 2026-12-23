@@ -177,6 +177,7 @@ public sealed class MainWindowTests : IDisposable
         Assert.Contains("PNG keeps every detail", format.Hint);
         Assert.Equal("PNG", format.Description);
         format.VideoKind = "GIF Without Sound";
+        format.SoundKind = "WAV"; // Quality still matters for MP3.
         Assert.False(format.AsksQuality);
     }
 
@@ -402,6 +403,30 @@ public sealed class MainWindowTests : IDisposable
         await model.ConvertCommand.ExecuteAsync(null);
         Assert.Equal(2, Directory.GetFiles(Path.Combine(_folder, "two_combined pages")).Length);
         Capture(window, "4-pdf-pages");
+    }
+
+    [AvaloniaFact]
+    public async Task Sound_can_be_trimmed_and_converted()
+    {
+        var (window, model) = Open();
+        var memo = Path.Combine(_folder, "memo.wav");
+        VideoTool.Run(["-f", "lavfi", "-i", "sine=d=8,volume='0.1+0.1*t':eval=frame", memo], TestContext.Current.CancellationToken);
+        await model.AddPathsAsync([memo]);
+        var file = model.Files[0];
+        for (var i = 0; i < 400 && file.Sample is null; i++)
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        Assert.Equal((true, false), (file.CanTrim, file.CanPreview));
+        Assert.Contains("→ about", file.Status);
+        model.OpenTrimCommand.Execute(file);
+        await model.TrimPanel!.Loading;
+        Assert.Equal((10, true), (model.TrimPanel.Strip.Count, model.TrimPanel.Frame is not null));
+        file.TrimStart = "0:02";
+        file.TrimEnd = "0:05";
+        Capture(window, "4-trim-sound");
+        model.ClosePanelCommand.Execute(null);
+        await model.ConvertCommand.ExecuteAsync(null);
+        Assert.InRange(new FileInfo(Path.Combine(_folder, "memo.mp3")).Length, 68_000, 78_000); // Three seconds.
+        Capture(window, "4-sound");
     }
 
     [AvaloniaFact]

@@ -48,7 +48,7 @@ public sealed class FileSample
         {
             return FileKinds.Of(path) switch
             {
-                FileKind.Video => TakeVideo(path, cancel),
+                FileKind.Video or FileKind.Sound => TakeVideo(path, cancel),
                 FileKind.Pdf => TakePdf(path),
                 _ => TakePhoto(path),
             };
@@ -140,6 +140,8 @@ public sealed class FileSample
         if (_video is null)
             return !_tried.Contains(FormatFor(options));
         var format = options.VideoFormatFor(_path);
+        if (_video.IsSound)
+            return false; // Its size follows from its length.
         return format == VideoFormat.Gif ? !_triedGif : !_videoRates.ContainsKey(VideoEncodings.Pick(format, options.Encoding));
     }
 
@@ -185,19 +187,21 @@ public sealed class FileSample
     /// <summary>False when this file has another shape than the site shows or the person picked.</summary>
     public bool Matches(BatchOptions options) =>
         options.Destination.Shape is not { } shape
-        || (_video is not null && (shape.PhotosOnly || options.VideoFormat.IsSound()))
+        || (_video is not null && (shape.PhotosOnly || options.VideoFormatFor(_path).IsSound()))
         || shape.Shows(_width, _height);
 
     /// <summary>The shape this file could be cropped to, or null when it has it already.</summary>
     public PictureShape? ShapeToOffer(BatchOptions options) =>
-        _video is not null && options.VideoFormat.IsSound() ? null
+        _video is not null && options.VideoFormatFor(_path).IsSound() ? null
         : options.Destination.ShapeFor(_video is not null) is { } shape && !shape.Shows(_width, _height) ? shape
         : null;
 
     /// <summary>The expected result, or null when it needs measuring first. This is one of <paramref name="files"/> files with the same choices.</summary>
     public Estimate? EstimateFor(BatchOptions options, int files = 1, ShapeFix fix = ShapeFix.LeaveAsIs, Trim? trim = null, CropPlace? crop = null)
     {
-        var max = _video is null ? options.PhotoLimit : options.MovieLimit;
+        if (_video is { IsSound: true } && !options.Destination.TakesSound)
+            return null; // Converting says why.
+        var max = _video is null ? options.PhotoLimit : _video.IsSound ? options.DocumentLimit : options.MovieLimit;
         if (options.Destination.LimitCoversAllFiles)
             max /= files;
         if (_pages is not null && options.KeepsPdfs)
@@ -229,6 +233,10 @@ public sealed class FileSample
                     VideoFormat.Flac => plain * 0.65,
                     _ => VideoConverter.SoundRate(options.Quality),
                 };
+                if (video.IsSound && length == video.Duration && options.Remove == MetadataKinds.None && _length <= (max ?? long.MaxValue)
+                    && (SoundFormats.IsKind(_path, video, format) || (!options.IsPicked && SoundFormats.IsKind(_path, video, VideoFormat.M4a)))
+                    && (!options.Compresses || format.IsLossless() || speed / 8 * length.TotalSeconds >= _length))
+                    return new(_length, true);
                 // Sound that keeps every detail can't be squeezed under a limit.
                 return new((long)Math.Min(speed / 8 * length.TotalSeconds, format.IsLossless() ? double.MaxValue : max ?? double.MaxValue));
             }

@@ -5,6 +5,7 @@ namespace WorksThere.Core;
 
 /// <summary>What one video conversion should produce. The parts match <see cref="PhotoRecipe"/>.</summary>
 /// <param name="HasSteadyFrames">Whether every frame lasts equally long, which phones don't always do.</param>
+/// <param name="KeepsCommonSound">Whether MP3 and M4A both work, whichever is asked for.</param>
 /// <param name="VideoRate">Bits per second for the picture, or null to follow the quality.</param>
 public sealed record VideoRecipe(
     VideoFormat Format = VideoFormat.Mp4,
@@ -25,7 +26,8 @@ public sealed record VideoRecipe(
     VideoEncoding? Encoding = null,
     double? MaxFrameRate = null,
     bool HasSteadyFrames = false,
-    long? VideoRate = null)
+    long? VideoRate = null,
+    bool KeepsCommonSound = false)
 {
     /// <summary>The picked encoding, or the usual one when the format can't have it.</summary>
     internal VideoEncoding EncodingInUse => VideoEncodings.Pick(Format, Encoding);
@@ -95,12 +97,16 @@ public static class VideoConverter
             return new(Outcome.AlreadyWorks, inputPath, new FileInfo(inputPath).Length, "Already works there, so no copy was needed.");
         if (video.Duration <= TimeSpan.Zero)
             return ConversionResult.Fail(
-                "This video couldn't be read. It may be damaged or incomplete.", VideoProblem.Details(inputPath, text, code));
+                $"This {(video.IsSound ? "sound" : "video")} couldn't be read. It may be damaged or incomplete.", VideoProblem.Details(inputPath, text, code));
 
         if (recipe.Format.IsSound() && video.AudioCodec is null)
             return ConversionResult.Fail("This video has no sound.");
         if ((recipe.Trim ?? new()).In(video.Duration) is not { } part)
             return ConversionResult.Fail("The trim times leave nothing to convert. Check the start and end.");
+
+        // Keeping the kind it has loses nothing.
+        if (video.IsSound && recipe.KeepsCommonSound && SoundFormats.IsKind(inputPath, video, VideoFormat.M4a))
+            recipe = recipe with { Format = VideoFormat.M4a };
 
         var reshapes = !recipe.Format.IsSound() && recipe.Fix != ShapeFix.LeaveAsIs
             && recipe.Shape is { PhotosOnly: false } shape && !shape.Shows(video.Width, video.Height);
@@ -113,9 +119,12 @@ public static class VideoConverter
             : "";
         var length = new FileInfo(inputPath).Length;
         // A copied video can only be cut at certain frames, so trimming means encoding.
-        var canCopy = !reshapes && part.Length == video.Duration && Fits(video, length, recipe);
-        var works = canCopy && recipe.Remove == MetadataKinds.None && IsKind(inputPath, video, recipe.Format);
-        if (works && !recipe.Compresses)
+        var canCopy = !reshapes && part.Length == video.Duration
+            && (video.IsSound
+                ? length <= (recipe.MaxBytes ?? long.MaxValue) && SoundFormats.IsKind(inputPath, video, recipe.Format)
+                : Fits(video, length, recipe));
+        var works = canCopy && recipe.Remove == MetadataKinds.None && (video.IsSound || IsKind(inputPath, video, recipe.Format));
+        if (works && (!recipe.Compresses || recipe.Format.IsLossless()))
             return new(Outcome.AlreadyWorks, inputPath, length, "Already works there, so no copy was needed." + tooLong);
 
         var (width, height) = (video.Width, video.Height);
@@ -132,7 +141,11 @@ public static class VideoConverter
             else if (recipe.Format == VideoFormat.Sticker)
                 MakeSticker(job);
             else if (recipe.Format.IsSound())
-                MakeSound(job);
+            {
+                if (!canCopy || works || !CopySound(job))
+                    MakeSound(job);
+                isSmaller = !works || new FileInfo(temporary).Length < length;
+            }
             else if (!canCopy)
                 (width, height) = MakeVideo(job);
             else if (recipe.Compresses)
@@ -285,7 +298,7 @@ public static class VideoConverter
                 if (text.Contains("No space left on device") || text.Contains("not enough space"))
                     throw new ConversionFailedException("There isn't enough free space to save this video.");
                 throw new ConversionFailedException(
-                    "This video couldn't be converted. It may be damaged or incomplete.", VideoProblem.Details(Input, text, 1));
+                    $"This {(Video.IsSound ? "sound" : "video")} couldn't be converted. It may be damaged or incomplete.", VideoProblem.Details(Input, text, 1));
             }
             return !stopsWhenTooLarge || new FileInfo(Output).Length <= MaxBytes;
         }
@@ -475,6 +488,35 @@ public static class VideoConverter
         _ => 96_000,
     };
 
+    /// <summary>Copies the sound untouched, for when only hidden details go. Returns false if that isn't possible.</summary>
+    private static bool CopySound(Job job)
+    {
+        if (job.Recipe.Compresses && !job.Recipe.Format.IsLossless())
+            return false;
+        try
+        {
+            return job.Run([.. Sound(job), .. Cover(job), "-c:a", "copy", .. SoundEnding(job), job.Output]);
+        }
+        catch (ConversionFailedException)
+        {
+            return false;
+        }
+    }
+
+    private static string[] SoundEnding(Job job) => job.Recipe.Format switch
+    {
+        VideoFormat.M4a => [.. Details(job), "-f", "ipod"],
+        VideoFormat.Wav => [.. Tags(job), "-f", "wav"],
+        VideoFormat.Flac => [.. Tags(job), "-f", "flac"],
+        _ => [.. Tags(job), "-f", "mp3"],
+    };
+
+    /// <summary>Keeps the cover of a song. The picture of a video is left out.</summary>
+    private static string[] Cover(Job job) =>
+        job.Video.HasCover && job.Recipe.Format != VideoFormat.Wav && job.Recipe.Remove == MetadataKinds.None
+            ? ["-map", "0:v:0", "-c:v", "copy", "-disposition:v:0", "attached_pic"]
+            : ["-vn"];
+
     private static void MakeSound(Job job)
     {
         var format = job.Recipe.Format;
@@ -482,7 +524,7 @@ public static class VideoConverter
         {
             string[] kept = format == VideoFormat.Wav ? ["-c:a", "pcm_s16le"] : ["-c:a", "flac", "-sample_fmt", "s16"];
             if (!job.Run(
-                [.. Sound(job), "-vn", .. kept, "-ac", Whole(job.Video.Channels), .. Tags(job), "-f", format == VideoFormat.Wav ? "wav" : "flac", job.Output],
+                [.. Sound(job), .. Cover(job), .. kept, "-ac", Whole(job.Video.Channels), .. SoundEnding(job), job.Output],
                 stopsWhenTooLarge: job.Recipe.MaxBytes is not null))
                 throw new ConversionFailedException("WAV and FLAC keep every detail, so this can't be made that small. Try MP3 or M4A.");
             return;
@@ -494,10 +536,9 @@ public static class VideoConverter
         var most = job.Recipe.MaxBytes is null ? rate : (job.MaxBytes - 5_000) * 8 / job.Seconds * (format == VideoFormat.M4a ? 0.95 : 1);
         var speed = speeds.FirstOrDefault(s => s <= Math.Min(rate, most));
         if (speed == 0)
-            throw new ConversionFailedException("This video is too long for sound that small. Try a larger size limit.");
+            throw new ConversionFailedException("This is too long for sound that small. Try a larger size limit.");
         string[] kind = format == VideoFormat.M4a ? ["-c:a", "aac", "-ar", "48000"] : ["-c:a", "libmp3lame", "-ar", "44100"];
-        string[] ending = format == VideoFormat.M4a ? [.. Details(job), "-f", "ipod"] : [.. Tags(job), "-f", "mp3"];
-        job.Run([.. Sound(job), "-vn", .. kind, "-ac", "2", "-b:a", Whole(speed), .. ending, job.Output]);
+        job.Run([.. Sound(job), .. Cover(job), .. kind, "-ac", "2", "-b:a", Whole(speed), .. SoundEnding(job), job.Output]);
         if (new FileInfo(job.Output).Length > job.MaxBytes)
             throw new ConversionFailedException("The sound couldn't be made that small. Try a larger size limit.");
     }
@@ -527,9 +568,10 @@ public static class VideoConverter
     private static string Whole(double number) => Math.Floor(number).ToString(CultureInfo.InvariantCulture);
 
     /// <summary>Says which hidden details the new file keeps. When unsure what a detail is, it goes.</summary>
+    // The names a phone gives to details would hide the name and cover of a song from music players.
     private static IEnumerable<string> Details(Job job) =>
         job.Recipe.Format is VideoFormat.Mkv or VideoFormat.WebM ? Tags(job)
-        : [.. Tags(job), "-movflags", job.Recipe.Remove == MetadataKinds.All ? "+faststart" : "+faststart+use_metadata_tags"];
+        : [.. Tags(job), "-movflags", job.Recipe.Remove == MetadataKinds.All || job.Video.IsSound ? "+faststart" : "+faststart+use_metadata_tags"];
 
     private static IEnumerable<string> Tags(Job job)
     {

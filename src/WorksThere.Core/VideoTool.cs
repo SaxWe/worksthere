@@ -26,13 +26,19 @@ internal sealed record VideoInfo(
 {
     /// <summary>FFmpeg filters that give the picture another shape first, or nothing.</summary>
     public string Reshape { get; init; } = "";
+
+    /// <summary>True for a sound file, which can still have a cover.</summary>
+    public bool IsSound { get; init; }
+
+    /// <summary>True when a sound file has a cover that can be kept.</summary>
+    public bool HasCover { get; init; }
 }
 
 /// <summary>Runs the FFmpeg program that comes with WorksThere.</summary>
 internal static partial class VideoTool
 {
     // Only kinds of files WorksThere opens. Playlists could point FFmpeg at other files.
-    private const string Containers = "mov,matroska,avi,asf,flv,mpeg,mpegts,gif";
+    private const string Containers = "mov,matroska,avi,asf,flv,mpeg,mpegts,gif,mp3,wav,flac,ogg,aac,aiff,caf,amr";
 
     // Never the network, even if a file asks for it.
     private static readonly string[] Safety =
@@ -46,7 +52,7 @@ internal static partial class VideoTool
 
     public static string[] Input(string path) => [.. Safety, "-i", "file:" + Path.GetFullPath(path)];
 
-    /// <summary>Reads the details of a video, or returns null if it isn't one.</summary>
+    /// <summary>Reads the details of a video or sound, or returns null if it isn't one.</summary>
     public static VideoInfo? Read(string path, CancellationToken cancel) => Inspect(path, cancel).Video;
 
     /// <summary>Like <see cref="Read"/>, with what FFmpeg said, to explain a file that can't be opened.</summary>
@@ -54,7 +60,7 @@ internal static partial class VideoTool
     {
         // Copying nothing makes FFmpeg describe the file without converting it.
         var (code, text) = Launch([.. Input(path), "-map", "0:V:0", "-c", "copy", "-t", "0", "-f", "null", "-"], cancel);
-        return (Parse(text), text, code);
+        return (SoundFormats.HasSoundExtension(path) ? ParseSound(text) : Parse(text), text, code);
     }
 
     internal static VideoInfo? Parse(string text)
@@ -74,10 +80,33 @@ internal static partial class VideoTool
             && Math.Abs(Math.Round(Number(turn.Groups[1].Value) / 90)) % 2 == 1)
             (width, height) = (height, width);
 
+        var frames = Frames().Match(video.Value) is { Success: true } rate ? Number(rate.Groups[1].Value) : 30;
+        return Describe(input, kind) with
+        {
+            VideoCodec = video.Groups["codec"].Value,
+            PixelFormat = video.Groups["pixels"].Value,
+            Width = width,
+            Height = height,
+            FramesPerSecond = frames is > 0 and < 1000 ? frames : 30,
+            IsHdr = video.Value.Contains("smpte2084") || video.Value.Contains("arib-std-b67"),
+        };
+    }
+
+    /// <summary>Like <see cref="Parse"/> for a file with only sound.</summary>
+    private static VideoInfo? ParseSound(string text)
+    {
+        var input = text.Split("Output #0")[0];
+        return InputLine().Match(input) is { Success: true } kind && Describe(input, kind) is { AudioCodec: not null } sound
+            ? sound with { IsSound = true, HasCover = CoverLine().IsMatch(input) }
+            : null;
+    }
+
+    /// <summary>Everything apart from the picture.</summary>
+    private static VideoInfo Describe(string input, Match kind)
+    {
         var duration = DurationLine().Match(input) is { Success: true } time
             ? TimeSpan.FromSeconds(int.Parse(time.Groups[1].Value) * 3600 + int.Parse(time.Groups[2].Value) * 60 + Number(time.Groups[3].Value))
             : TimeSpan.Zero;
-        var frames = Frames().Match(video.Value) is { Success: true } rate ? Number(rate.Groups[1].Value) : 30;
 
         var audio = AudioLine().Matches(input)
             .Where(a => a.Groups["codec"].Value is not ("none" or "apple_apac"))
@@ -86,12 +115,12 @@ internal static partial class VideoTool
         return new(
             kind.Groups[1].Value,
             duration,
-            video.Groups["codec"].Value,
-            video.Groups["pixels"].Value,
-            width,
-            height,
-            frames is > 0 and < 1000 ? frames : 30,
-            video.Value.Contains("smpte2084") || video.Value.Contains("arib-std-b67"),
+            "",
+            "",
+            0,
+            0,
+            0,
+            false,
             audio?.Groups["codec"].Value,
             audio is null ? 0 : int.Parse(audio.Groups["rate"].Value),
             audio?.Groups["layout"].Value == "mono" ? 1 : 2,
@@ -183,6 +212,9 @@ internal static partial class VideoTool
 
     [GeneratedRegex(@"^ +Stream #0:(?<stream>\d+).*?: Audio: (?<codec>\w+).*?, (?<rate>\d+) Hz, (?<layout>[\w.]+)", RegexOptions.Multiline)]
     private static partial Regex AudioLine();
+
+    [GeneratedRegex(@": Video: (?:mjpeg|png)\b.*\(attached pic\)")]
+    private static partial Regex CoverLine();
 
     [GeneratedRegex(@"SAR (\d+):(\d+)")]
     private static partial Regex PixelShape();

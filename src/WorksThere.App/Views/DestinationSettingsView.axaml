@@ -41,6 +41,12 @@
       </Grid>
     </StackPanel>
 
+    <Grid ColumnDefinitions="120,*" IsVisible="{Binding AsksFormat}">
+      <TextBlock Text="Save Sound As" VerticalAlignment="Center" />
+      <ComboBox Grid.Column="1" ItemsSource="{Binding SoundKindNames}" SelectedItem="{Binding SoundKind}" HorizontalAlignment="Stretch"
+                AutomationProperties.Name="Save Sound As" />
+    </Grid>
+
     <StackPanel IsVisible="{Binding AsksPicture}" Spacing="6">
       <Grid ColumnDefinitions="120,*">
         <TextBlock Text="Aspect Ratio" VerticalAlignment="Center" />
