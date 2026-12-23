@@ -28,8 +28,9 @@ img { max-width: 420px; margin-top: 8px; border: 1px solid #d6dedb } .looks img 
 <h1>$summary</h1><p>WorksThere feature test, $(Get-Date -Format 'MMMM d, yyyy, h:mm tt')</p>
 "@
 if ($failed) { $page += "<h2>What Failed</h2><table>$($failed | ForEach-Object { Row $_ })</table>" }
-foreach ($group in $rows | Group-Object Group) {
-    $page += "<h2>$(Escape $group.Name)</h2><table>$($group.Group | ForEach-Object { Row $_ })</table>"
+# In the order they happened. Group-Object can sort them by name.
+foreach ($group in $rows.Group | Select-Object -Unique) {
+    $page += "<h2>$(Escape $group)</h2><table>$($rows | Where-Object Group -EQ $group | ForEach-Object { Row $_ })</table>"
 }
 $looks = Get-ChildItem $Folder -Filter *.png | Where-Object Name -NotLike 'failed-*'
 if ($looks) {
