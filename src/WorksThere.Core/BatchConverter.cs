@@ -7,7 +7,8 @@ public sealed record BatchOptions(
     Destination Destination,
     long? FormLimitBytes = null,
     PhotoFormat Format = PhotoFormat.Jpeg,
-    MetadataKinds Remove = MetadataKinds.None);
+    MetadataKinds Remove = MetadataKinds.None,
+    NameStyle NameStyle = NameStyle.Full);
 
 public static class BatchConverter
 {
@@ -39,7 +40,7 @@ public static class BatchConverter
                 maxBytes,
                 options.Remove,
                 destination.NeedsUpright,
-                destination.NameEnding);
+                NameEndings.For(destination.Kind, options.Remove, options.NameStyle));
 
             var result = PhotoConverter.Convert(paths[i], recipe, cancel);
             if (destination.LimitCoversAllFiles)

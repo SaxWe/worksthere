@@ -11,6 +11,7 @@ namespace WorksThere.App.ViewModels;
 /// <summary>Everything the main window shows and does, with nothing about how it looks.</summary>
 public sealed partial class MainViewModel : ObservableObject
 {
+    private readonly AppSettings _settings;
     private CancellationTokenSource? _stop;
 
     public ObservableCollection<FileItem> Files { get; } = [];
@@ -74,7 +75,13 @@ public sealed partial class MainViewModel : ObservableObject
     public partial string? Notice { get; private set; }
 
     [ObservableProperty]
+    public partial bool ShowsSettings { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsGeneral))]
     public partial bool ShowsAbout { get; private set; }
+
+    public bool ShowsGeneral => !ShowsAbout;
 
     public bool IsIdle => !IsWorking;
     public bool HasFiles => Files.Count > 0;
@@ -88,12 +95,47 @@ public sealed partial class MainViewModel : ObservableObject
         var count => $"Convert {count} Photos",
     };
 
-    public MainViewModel() => Files.CollectionChanged += (_, _) =>
+    public MainViewModel(AppSettings settings)
     {
-        OnPropertyChanged(nameof(HasFiles));
-        ClearCommand.NotifyCanExecuteChanged();
-        RefreshConvert();
-    };
+        _settings = settings;
+        Files.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(HasFiles));
+            ClearCommand.NotifyCanExecuteChanged();
+            RefreshConvert();
+        };
+    }
+
+    public bool UsesFullNames
+    {
+        get => _settings.NameStyle == NameStyle.Full;
+        set => ChooseNames(value, NameStyle.Full);
+    }
+
+    public bool UsesShortNames
+    {
+        get => _settings.NameStyle == NameStyle.Short;
+        set => ChooseNames(value, NameStyle.Short);
+    }
+
+    public bool UsesOriginalNames
+    {
+        get => _settings.NameStyle == NameStyle.Original;
+        set => ChooseNames(value, NameStyle.Original);
+    }
+
+    private void ChooseNames(bool chosen, NameStyle style)
+    {
+        // Radio buttons also report when they're switched off. Only the new choice matters.
+        if (!chosen || _settings.NameStyle == style)
+            return;
+        _settings.NameStyle = style;
+        _settings.Save();
+        OnPropertyChanged(nameof(UsesFullNames));
+        OnPropertyChanged(nameof(UsesShortNames));
+        OnPropertyChanged(nameof(UsesOriginalNames));
+        ResetFiles();
+    }
 
     private void RefreshConvert()
     {
@@ -228,7 +270,8 @@ public sealed partial class MainViewModel : ObservableObject
             SelectedDestination,
             Sizes.Parse(SizeText, SizeUnit),
             Format switch { "PNG" => PhotoFormat.Png, "WebP" => PhotoFormat.WebP, _ => PhotoFormat.Jpeg },
-            RemoveMetadata ? ChosenMetadata : MetadataKinds.None);
+            RemoveMetadata ? ChosenMetadata : MetadataKinds.None,
+            _settings.NameStyle);
 
         foreach (var file in batch)
             file.Reset();
@@ -298,7 +341,20 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ToggleAbout() => ShowsAbout = !ShowsAbout;
+    private void OpenSettings()
+    {
+        ShowsAbout = false;
+        ShowsSettings = true;
+    }
+
+    [RelayCommand]
+    private void CloseSettings() => ShowsSettings = false;
+
+    [RelayCommand]
+    private void ShowGeneral() => ShowsAbout = false;
+
+    [RelayCommand]
+    private void ShowAbout() => ShowsAbout = true;
 
     /// <summary>Opens File Explorer with the finished photo selected.</summary>
     [RelayCommand]

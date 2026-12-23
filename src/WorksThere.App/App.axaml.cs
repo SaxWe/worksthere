@@ -14,7 +14,7 @@ public sealed class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var model = new MainViewModel();
+            var model = new MainViewModel(AppSettings.Load(AppSettings.DefaultPath));
             desktop.MainWindow = new MainWindow { DataContext = model };
             // Files dropped on the app's icon arrive as arguments.
             if (desktop.Args is { Length: > 0 } paths)

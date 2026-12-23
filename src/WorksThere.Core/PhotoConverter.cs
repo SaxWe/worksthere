@@ -10,7 +10,7 @@ public sealed record PhotoRecipe(
     long? MaxBytes = null,
     MetadataKinds Remove = MetadataKinds.None,
     bool NeedsUpright = false,
-    string NameEnding = "",
+    NameEndings? Endings = null,
     string? FallbackFolder = null);
 
 public enum Outcome
@@ -35,6 +35,7 @@ public static class PhotoConverter
     private const uint ShrunkQuality = 80;
     private const uint SmallestSide = 200;
     private const long LargestInput = 1_000_000_000;
+    private const int LongestName = 250; // Windows allows 255. This leaves room for a number.
     private const int WriteProtected = unchecked((int)0x80070013);
 
     static PhotoConverter()
@@ -57,6 +58,10 @@ public static class PhotoConverter
         catch (UnauthorizedAccessException)
         {
             return ConversionResult.Fail("Windows didn't let WorksThere read this photo.");
+        }
+        catch (PathTooLongException)
+        {
+            return ConversionResult.Fail("The new file name is too long for Windows. Choose shorter names in Settings.");
         }
         catch (IOException e)
         {
@@ -282,30 +287,14 @@ public static class PhotoConverter
     private static bool IsReadOnlyFolder(Exception e) =>
         e is UnauthorizedAccessException || e is IOException { HResult: WriteProtected };
 
-    /// <summary>
-    /// Adds what was done to the name, such as "photo_discord_nometa", without repeating
-    /// an ending the photo already has from an earlier conversion.
-    /// </summary>
-    private static string NewName(string name, PhotoRecipe recipe)
-    {
-        var metadata = recipe.Remove switch
-        {
-            MetadataKinds.None => "",
-            MetadataKinds.All => "_nometa",
-            _ => "_lessmeta", // Some details are still there, so the name must not say otherwise.
-        };
-        var ending = recipe.NameEnding + metadata;
-        if (name.EndsWith(ending, StringComparison.OrdinalIgnoreCase))
-            return name;
-        return name.EndsWith(recipe.NameEnding, StringComparison.OrdinalIgnoreCase) ? name + metadata : name + ending;
-    }
-
     /// <summary>Saves in the folder, adding a number instead of replacing anything.</summary>
     private static string Save(
         string folder, string inputPath, byte[] data, PhotoRecipe recipe, CancellationToken cancel)
     {
         var extension = PhotoFormats.ExtensionFor(recipe.Format);
-        var name = NewName(Path.GetFileNameWithoutExtension(inputPath), recipe);
+        var name = (recipe.Endings ?? NameEndings.None).AddTo(Path.GetFileNameWithoutExtension(inputPath));
+        if (name.Length + extension.Length > LongestName)
+            throw new PathTooLongException();
 
         // Written under a temporary name first, so a half-saved photo never looks finished.
         var temporary = Path.Combine(folder, $".worksthere-{Guid.NewGuid():N}.tmp");

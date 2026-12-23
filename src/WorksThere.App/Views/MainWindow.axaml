@@ -69,7 +69,8 @@
       <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" RowSpacing="12">
         <Grid ColumnDefinitions="*,Auto" MinHeight="34">
           <TextBlock Classes="heading" Text="Where Are They Going?" VerticalAlignment="Center" />
-          <Button Grid.Column="1" Classes="plain" Content="About" Command="{Binding ToggleAboutCommand}" />
+          <Button Grid.Column="1" Classes="plain" Content="Settings" Command="{Binding OpenSettingsCommand}"
+                  IsEnabled="{Binding IsIdle}" />
         </Grid>
 
         <ScrollViewer Grid.Row="1">
@@ -138,6 +139,6 @@
       </Grid>
     </Grid>
 
-    <views:AboutView IsVisible="{Binding ShowsAbout}" />
+    <views:SettingsView IsVisible="{Binding ShowsSettings}" />
   </Panel>
 </Window>

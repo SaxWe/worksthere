@@ -37,9 +37,9 @@ public sealed class MainWindowTests : IDisposable
         return path;
     }
 
-    private static (MainWindow Window, MainViewModel Model) Open()
+    private static (MainWindow Window, MainViewModel Model) Open(AppSettings? settings = null)
     {
-        var model = new MainViewModel();
+        var model = new MainViewModel(settings ?? new AppSettings());
         var window = new MainWindow { DataContext = model };
         window.Show();
         return (window, model);
@@ -112,6 +112,45 @@ public sealed class MainWindowTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task File_name_choice_is_used_and_remembered()
+    {
+        var path = Path.Combine(_folder, "settings", "settings.json");
+        var (window, model) = Open(AppSettings.Load(path));
+        Assert.True(model.UsesFullNames);
+
+        model.OpenSettingsCommand.Execute(null);
+        Capture(window, "9-settings");
+        window.GetVisualDescendants().OfType<RadioButton>().ElementAt(1).IsChecked = true;
+        Assert.True(model.UsesShortNames);
+        Assert.False(model.UsesFullNames);
+        model.CloseSettingsCommand.Execute(null);
+
+        (_, model) = Open(AppSettings.Load(path)); // As if the app was opened again.
+        Assert.True(model.UsesShortNames);
+        model.SelectedDestination = Get(DestinationKind.Discord);
+        model.RemoveMetadata = true;
+        await model.AddPathsAsync([Sample("example.heic")]);
+        await model.ConvertCommand.ExecuteAsync(null);
+        Assert.True(File.Exists(Path.Combine(_folder, "example_di_nm.jpg")));
+
+        model.UsesOriginalNames = true;
+        await model.ConvertCommand.ExecuteAsync(null);
+        Assert.True(File.Exists(Path.Combine(_folder, "example.jpg")));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not json")]
+    [InlineData("null")]
+    [InlineData("""{"NameStyle":99}""")]
+    public void Damaged_settings_fall_back_to_the_defaults(string content)
+    {
+        var path = Path.Combine(_folder, "settings.json");
+        File.WriteAllText(path, content);
+        Assert.Equal(NameStyle.Full, AppSettings.Load(path).NameStyle);
+    }
+
+    [AvaloniaFact]
     public void Metadata_choices_stay_sensible()
     {
         var (window, model) = Open();
@@ -177,7 +216,9 @@ public sealed class MainWindowTests : IDisposable
 
         window.RequestedThemeVariant = ThemeVariant.Dark;
         Capture(window, "5-dark");
-        model.ToggleAboutCommand.Execute(null);
+        model.OpenSettingsCommand.Execute(null);
+        Capture(window, "9-settings-dark");
+        model.ShowAboutCommand.Execute(null);
         window.RequestedThemeVariant = ThemeVariant.Light;
         Capture(window, "6-about");
     }

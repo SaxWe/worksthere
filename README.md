@@ -20,7 +20,8 @@ left alone. New files keep details such as the date and place unless you tick
 "Remove Metadata". Its advanced options choose which details go.
 
 Names say what was done: `photo.heic` becomes `photo.jpg`, `photo_discord.jpg`, `photo_email.jpg` or
-`photo_form.jpg`. `_nometa` is added when all metadata is removed, and `_lessmeta` when only some is.
+`photo_form.jpg`. `_nometa` is added when all metadata is removed, and `_lessmeta` when only some is. Settings can
+make these shorter or turn them off.
 
 ## Trying a test version safely
 

@@ -1,0 +1,48 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:WorksThere.App.ViewModels"
+             xmlns:views="using:WorksThere.App.Views"
+             x:Class="WorksThere.App.Views.SettingsView"
+             x:DataType="vm:MainViewModel"
+             Background="{DynamicResource WindowBrush}">
+  <Grid ColumnDefinitions="210,*">
+    <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
+      <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="6" Margin="16,20,16,24">
+        <Button Classes="plain" Content="Back" Command="{Binding CloseSettingsCommand}" />
+        <Button Grid.Row="1" Classes="tab" Classes.selected="{Binding ShowsGeneral}"
+                Content="General" Command="{Binding ShowGeneralCommand}" />
+        <Button Grid.Row="3" Classes="tab" Classes.selected="{Binding ShowsAbout}"
+                Content="About" Command="{Binding ShowAboutCommand}" />
+      </Grid>
+    </Border>
+
+    <ScrollViewer Grid.Column="1" IsVisible="{Binding ShowsGeneral}">
+      <StackPanel MaxWidth="620" HorizontalAlignment="Left" Margin="32,24,24,32" Spacing="14">
+        <TextBlock Text="General" FontSize="26" FontWeight="SemiBold" />
+        <TextBlock Classes="heading" Text="File Names" />
+        <TextBlock TextWrapping="Wrap" Text="Choose what a new file is called. The examples are for “example.heic” sent on Discord with its metadata removed." />
+        <RadioButton GroupName="Names" IsChecked="{Binding UsesFullNames}">
+          <StackPanel Spacing="1">
+            <TextBlock Text="Full Endings" />
+            <TextBlock Classes="quiet" Text="example_discord_nometa.jpg" />
+          </StackPanel>
+        </RadioButton>
+        <RadioButton GroupName="Names" IsChecked="{Binding UsesShortNames}">
+          <StackPanel Spacing="1">
+            <TextBlock Text="Short Endings" />
+            <TextBlock Classes="quiet" Text="example_di_nm.jpg" />
+          </StackPanel>
+        </RadioButton>
+        <RadioButton GroupName="Names" IsChecked="{Binding UsesOriginalNames}">
+          <StackPanel Spacing="1">
+            <TextBlock Text="Keep the Original Name" />
+            <TextBlock Classes="quiet" Text="example.jpg" />
+          </StackPanel>
+        </RadioButton>
+        <TextBlock Classes="quiet" TextWrapping="Wrap" Text="If a name is already taken, a number is added, such as “example (2).jpg”. Nothing is ever replaced." />
+      </StackPanel>
+    </ScrollViewer>
+
+    <views:AboutView Grid.Column="1" IsVisible="{Binding ShowsAbout}" />
+  </Grid>
+</UserControl>

@@ -446,6 +446,32 @@ public sealed class PhotoConverterTests : IDisposable
         Assert.Equal(expected, Path.GetFileName(results[0].OutputPath));
     }
 
+    [Theory]
+    [InlineData(NameStyle.Short, DestinationKind.Discord, MetadataKinds.All, "example_di_nm.jpg")]
+    [InlineData(NameStyle.Short, DestinationKind.Email, MetadataKinds.Camera, "example_em_lm.jpg")]
+    [InlineData(NameStyle.Short, DestinationKind.Form, MetadataKinds.None, "example_fo.jpg")]
+    [InlineData(NameStyle.Original, DestinationKind.Discord, MetadataKinds.All, "example.jpg")]
+    public void Names_follow_the_chosen_style(NameStyle style, DestinationKind kind, MetadataKinds remove, string expected)
+    {
+        var options = new BatchOptions(Get(kind), FormLimitBytes: 1_000_000, Remove: remove, NameStyle: style);
+        var input = PhonePhoto("example.heic");
+        Assert.Equal(expected, Path.GetFileName(RunBatch([input], options)[0].OutputPath));
+
+        // The same name again gets a number.
+        Assert.Equal(expected.Replace(".jpg", " (2).jpg"), Path.GetFileName(RunBatch([input], options)[0].OutputPath));
+    }
+
+    [Fact]
+    public void Too_long_a_name_suggests_shorter_endings()
+    {
+        var recipe = To(PhotoFormat.Jpeg) with { Endings = new NameEndings(new string('x', 250), "") };
+        var result = Convert(PhonePhoto(), recipe);
+
+        Assert.Equal(Outcome.Failed, result.Outcome);
+        Assert.Contains("Settings", result.Message);
+        Assert.Single(Directory.GetFiles(_folder));
+    }
+
     [Fact]
     public void Cancelling_stops_the_run()
     {
