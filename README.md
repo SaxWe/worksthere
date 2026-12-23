@@ -23,6 +23,9 @@ Names say what was done: `photo.heic` becomes `photo.jpg`, `photo_discord.jpg`, 
 `photo_form.jpg`. `_nometa` is added when all metadata is removed, and `_lessmeta` when only some is. Settings can
 make these shorter or turn them off.
 
+Settings can also add "Open in WorksThere" to File Explorer's right-click menu for photos. It's off
+until you turn it on. Before deleting the app's folder, turn it off again to remove the entry.
+
 ## Trying a test version safely
 
 1. Download the test zip from Releases and extract it.

@@ -12,6 +12,8 @@ namespace WorksThere.App.ViewModels;
 public sealed partial class MainViewModel : ObservableObject
 {
     private readonly AppSettings _settings;
+    private readonly Func<bool, bool>? _setExplorerMenu;
+    private readonly List<string> _arrivedWhileWorking = [];
     private CancellationTokenSource? _stop;
 
     public ObservableCollection<FileItem> Files { get; } = [];
@@ -95,9 +97,11 @@ public sealed partial class MainViewModel : ObservableObject
         var count => $"Convert {count} Photos",
     };
 
-    public MainViewModel(AppSettings settings)
+    /// <param name="setExplorerMenu">Adds or removes the right-click entry and says if that worked. Null hides the choice.</param>
+    public MainViewModel(AppSettings settings, Func<bool, bool>? setExplorerMenu = null)
     {
         _settings = settings;
+        _setExplorerMenu = setExplorerMenu;
         Files.CollectionChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(HasFiles));
@@ -122,6 +126,28 @@ public sealed partial class MainViewModel : ObservableObject
     {
         get => _settings.NameStyle == NameStyle.Original;
         set => ChooseNames(value, NameStyle.Original);
+    }
+
+    public bool HasExplorerMenu => _setExplorerMenu is not null && OperatingSystem.IsWindows();
+
+    [ObservableProperty]
+    public partial bool ExplorerMenuFailed { get; private set; }
+
+    public bool UsesExplorerMenu
+    {
+        get => _settings.ExplorerMenu;
+        set
+        {
+            if (value == _settings.ExplorerMenu || _setExplorerMenu is null)
+                return;
+            ExplorerMenuFailed = !_setExplorerMenu(value);
+            if (!ExplorerMenuFailed)
+            {
+                _settings.ExplorerMenu = value;
+                _settings.Save();
+            }
+            OnPropertyChanged();
+        }
     }
 
     private void ChooseNames(bool chosen, NameStyle style)
@@ -217,6 +243,16 @@ public sealed partial class MainViewModel : ObservableObject
         RefreshConvert();
     }
 
+    /// <summary>Adds photos sent from File Explorer. During a conversion they wait for it to finish.</summary>
+    public async Task OpenPathsAsync(IReadOnlyList<string> paths)
+    {
+        ShowsSettings = false;
+        if (IsWorking)
+            _arrivedWhileWorking.AddRange(paths);
+        else if (paths.Count > 0)
+            await AddPathsAsync(paths);
+    }
+
     /// <summary>Adds files, and the photos inside folders.</summary>
     public async Task AddPathsAsync(IEnumerable<string> paths)
     {
@@ -224,8 +260,11 @@ public sealed partial class MainViewModel : ObservableObject
             return;
 
         var (photos, skipped) = await Task.Run(() => FindPhotos(paths.ToList()));
-        if (IsWorking)
+        if (IsWorking) // Convert was pressed in the meantime.
+        {
+            _arrivedWhileWorking.AddRange(photos);
             return;
+        }
 
         var known = Files.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var photo in photos.Where(known.Add))
@@ -308,6 +347,13 @@ public sealed partial class MainViewModel : ObservableObject
             _stop = null;
             IsWorking = false;
             RefreshConvert();
+        }
+
+        if (_arrivedWhileWorking.Count > 0)
+        {
+            List<string> arrived = [.. _arrivedWhileWorking];
+            _arrivedWhileWorking.Clear();
+            await AddPathsAsync(arrived);
         }
     }
 

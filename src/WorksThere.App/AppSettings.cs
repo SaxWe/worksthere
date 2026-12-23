@@ -17,6 +17,9 @@ public sealed class AppSettings
 
     public NameStyle NameStyle { get; set; } = NameStyle.Full;
 
+    /// <summary>Whether File Explorer's right-click menu has "Open in WorksThere".</summary>
+    public bool ExplorerMenu { get; set; }
+
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WorksThere", "settings.json");
 

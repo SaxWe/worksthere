@@ -138,6 +138,96 @@ public sealed class MainWindowTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_folder, "example.jpg")));
     }
 
+    [AvaloniaFact]
+    public void Right_click_switch_is_remembered_only_if_windows_allows_it()
+    {
+        var path = Path.Combine(_folder, "settings.json");
+        var allowed = false;
+        var model = new MainViewModel(AppSettings.Load(path), _ => allowed);
+        Assert.False(model.UsesExplorerMenu);
+
+        model.UsesExplorerMenu = true;
+        Assert.True(model.ExplorerMenuFailed);
+        Assert.False(model.UsesExplorerMenu);
+
+        allowed = true;
+        model.UsesExplorerMenu = true;
+        Assert.False(model.ExplorerMenuFailed);
+        Assert.True(AppSettings.Load(path).ExplorerMenu);
+        model.UsesExplorerMenu = false;
+        Assert.False(AppSettings.Load(path).ExplorerMenu);
+    }
+
+    [Fact]
+    public void Right_click_entry_can_be_added_and_removed()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "File Explorer is only on Windows.");
+        if (!OperatingSystem.IsWindows())
+            return;
+        const string root = @"Software\WorksThereTests";
+        var current = Microsoft.Win32.Registry.CurrentUser;
+        try
+        {
+            using (var other = current.CreateSubKey(root + @"\.jpg\shell\SomeOtherApp")) { }
+            Assert.True(ExplorerMenu.Set(true, @"C:\My Apps\WorksThere.exe", root));
+            foreach (var extension in PhotoFormats.Extensions)
+            {
+                using var command = current.OpenSubKey($@"{root}\{extension}\shell\WorksThere.Open\command");
+                Assert.Equal("\"C:\\My Apps\\WorksThere.exe\" \"%1\"", command!.GetValue(""));
+            }
+
+            Assert.True(ExplorerMenu.Set(false, "", root));
+            Assert.True(ExplorerMenu.Set(false, "", root)); // Already gone is fine.
+            foreach (var extension in PhotoFormats.Extensions)
+                Assert.Null(current.OpenSubKey($@"{root}\{extension}\shell\WorksThere.Open"));
+            Assert.NotNull(current.OpenSubKey(root + @"\.jpg\shell\SomeOtherApp"));
+        }
+        finally
+        {
+            current.DeleteSubKeyTree(root, throwOnMissingSubKey: false);
+        }
+    }
+
+    [Fact]
+    public async Task Later_copies_hand_their_photos_to_the_first()
+    {
+        var name = "WorksThereTest" + Guid.NewGuid().ToString("N")[..8];
+        var received = new System.Collections.Concurrent.ConcurrentBag<string>();
+        using var first = new SingleInstance(name);
+        Assert.True(first.Start([]));
+
+        // Some arrive before the window is ready and some after, all at once like File Explorer does it.
+        async Task Send(int from) => await Task.WhenAll(Enumerable.Range(from, 10).Select(i => Task.Run(() =>
+        {
+            using var later = new SingleInstance(name);
+            Assert.False(later.Start([Path.Combine(_folder, $"photo {i} é.heic")]));
+        })));
+        await Send(0);
+        first.OnReceived(paths => { foreach (var path in paths) received.Add(path); });
+        await Send(10);
+
+        for (var i = 0; i < 100 && received.Count < 20; i++)
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        Assert.Equal(20, received.Distinct().Count());
+        Assert.Contains(Path.Combine(_folder, "photo 13 é.heic"), received);
+    }
+
+    [AvaloniaFact]
+    public async Task Photos_from_explorer_wait_for_a_running_conversion()
+    {
+        var (_, model) = Open();
+        await model.OpenPathsAsync([Sample("a.heic")]);
+        model.OpenSettingsCommand.Execute(null);
+        var converting = model.ConvertCommand.ExecuteAsync(null);
+        await model.OpenPathsAsync([Sample("b.heic")]);
+        Assert.False(model.ShowsSettings);
+        await converting;
+
+        Assert.Equal(["a.heic", "b.heic"], model.Files.Select(f => f.Name));
+        Assert.Equal(FileState.Done, model.Files[0].State);
+        Assert.Equal("Convert 1 Photo", model.ConvertLabel);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("not json")]
