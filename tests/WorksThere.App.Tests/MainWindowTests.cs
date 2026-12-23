@@ -46,7 +46,7 @@ public sealed class MainWindowTests : IDisposable
     }
 
     /// <summary>Set WORKSTHERE_SCREENSHOTS to a folder to keep pictures of the window.</summary>
-    private static void Capture(MainWindow window, string name)
+    private static void Capture(Window window, string name)
     {
         var frame = window.CaptureRenderedFrame();
         Assert.NotNull(frame);
@@ -129,6 +129,24 @@ public sealed class MainWindowTests : IDisposable
         Assert.False(model.RemoveMetadata);
         model.RemoveMetadata = true;
         Assert.True(model.RemoveLocation && model.RemoveDate && model.RemoveCamera && model.RemoveNames);
+    }
+
+    [AvaloniaFact]
+    public async Task Test_viewer_shows_heic_and_notices_new_photos()
+    {
+        var viewer = new PhotoViewer.ViewerWindow(Path.GetDirectoryName(Sample("viewer/first.heic"))!);
+        viewer.Show();
+        for (var i = 0; i < 100 && !viewer.Details.Contains("Metadata"); i++)
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        Capture(viewer, "8-viewer");
+        Assert.Contains("480 × 640", viewer.Details);
+        Assert.Contains("Metadata: location, date taken, camera details.", viewer.Details);
+
+        Sample("viewer/second.heic");
+        viewer.RefreshList();
+        Assert.Equal(2, viewer.GetVisualDescendants().OfType<ListBox>().Single().ItemCount);
+        Assert.StartsWith("first.heic", viewer.Title);
+        viewer.Close();
     }
 
     [AvaloniaFact]

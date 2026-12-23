@@ -429,6 +429,23 @@ public sealed class PhotoConverterTests : IDisposable
         Assert.InRange(results[1].OutputBytes, 1, 100_000);
     }
 
+    [Theory]
+    [InlineData("example", DestinationKind.AnyPc, MetadataKinds.None, "example.jpg")]
+    [InlineData("example", DestinationKind.AnyPc, MetadataKinds.All, "example_nometa.jpg")]
+    [InlineData("example", DestinationKind.Discord, MetadataKinds.None, "example_discord.jpg")]
+    [InlineData("example", DestinationKind.Discord, MetadataKinds.All, "example_discord_nometa.jpg")]
+    [InlineData("example", DestinationKind.Discord, MetadataKinds.Location, "example_discord_lessmeta.jpg")]
+    [InlineData("example", DestinationKind.Email, MetadataKinds.None, "example_email.jpg")]
+    [InlineData("example", DestinationKind.Form, MetadataKinds.None, "example_form.jpg")]
+    [InlineData("example", DestinationKind.SpecificFormat, MetadataKinds.None, "example.jpg")]
+    [InlineData("example_discord", DestinationKind.Discord, MetadataKinds.All, "example_discord_nometa.jpg")]
+    [InlineData("example_discord_nometa", DestinationKind.Discord, MetadataKinds.All, "example_discord_nometa.jpg")]
+    public void Names_say_what_was_done(string name, DestinationKind kind, MetadataKinds remove, string expected)
+    {
+        var results = RunBatch([PhonePhoto(name + ".heic")], new(Get(kind), FormLimitBytes: 1_000_000, Remove: remove));
+        Assert.Equal(expected, Path.GetFileName(results[0].OutputPath));
+    }
+
     [Fact]
     public void Cancelling_stops_the_run()
     {

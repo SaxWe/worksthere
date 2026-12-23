@@ -10,6 +10,7 @@ public sealed record PhotoRecipe(
     long? MaxBytes = null,
     MetadataKinds Remove = MetadataKinds.None,
     bool NeedsUpright = false,
+    string NameEnding = "",
     string? FallbackFolder = null);
 
 public enum Outcome
@@ -281,12 +282,30 @@ public static class PhotoConverter
     private static bool IsReadOnlyFolder(Exception e) =>
         e is UnauthorizedAccessException || e is IOException { HResult: WriteProtected };
 
+    /// <summary>
+    /// Adds what was done to the name, such as "photo_discord_nometa", without repeating
+    /// an ending the photo already has from an earlier conversion.
+    /// </summary>
+    private static string NewName(string name, PhotoRecipe recipe)
+    {
+        var metadata = recipe.Remove switch
+        {
+            MetadataKinds.None => "",
+            MetadataKinds.All => "_nometa",
+            _ => "_lessmeta", // Some details are still there, so the name must not say otherwise.
+        };
+        var ending = recipe.NameEnding + metadata;
+        if (name.EndsWith(ending, StringComparison.OrdinalIgnoreCase))
+            return name;
+        return name.EndsWith(recipe.NameEnding, StringComparison.OrdinalIgnoreCase) ? name + metadata : name + ending;
+    }
+
     /// <summary>Saves in the folder, adding a number instead of replacing anything.</summary>
     private static string Save(
         string folder, string inputPath, byte[] data, PhotoRecipe recipe, CancellationToken cancel)
     {
         var extension = PhotoFormats.ExtensionFor(recipe.Format);
-        var name = Path.GetFileNameWithoutExtension(inputPath);
+        var name = NewName(Path.GetFileNameWithoutExtension(inputPath), recipe);
 
         // Written under a temporary name first, so a half-saved photo never looks finished.
         var temporary = Path.Combine(folder, $".worksthere-{Guid.NewGuid():N}.tmp");

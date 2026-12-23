@@ -38,7 +38,8 @@ public static class BatchConverter
                 picked ? new HashSet<PhotoFormat> { options.Format } : destination.AcceptedAsIs,
                 maxBytes,
                 options.Remove,
-                destination.NeedsUpright);
+                destination.NeedsUpright,
+                destination.NameEnding);
 
             var result = PhotoConverter.Convert(paths[i], recipe, cancel);
             if (destination.LimitCoversAllFiles)

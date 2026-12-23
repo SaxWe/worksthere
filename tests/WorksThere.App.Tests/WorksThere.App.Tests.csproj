@@ -12,6 +12,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/WorksThere.App/WorksThere.App.csproj" />
+    <ProjectReference Include="../../tools/PhotoViewer/PhotoViewer.csproj" />
     <Content Include="../WorksThere.Core.Tests/Samples/*" LinkBase="Samples" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

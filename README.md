@@ -19,6 +19,9 @@ It opens HEIC, AVIF, JPG, PNG, WebP, TIFF and BMP. Photos that already work at t
 left alone. New files keep details such as the date and place unless you tick
 "Remove Metadata". Its advanced options choose which details go.
 
+Names say what was done: `photo.heic` becomes `photo.jpg`, `photo_discord.jpg`, `photo_email.jpg` or
+`photo_form.jpg`. `_nometa` is added when all metadata is removed, and `_lessmeta` when only some is.
+
 ## Trying a test version safely
 
 1. Download the test zip from Releases and extract it.
@@ -39,6 +42,7 @@ pwsh packaging/pack.ps1          # the Windows test package, in artifacts/
 - `src/WorksThere.Core` converts photos. Destinations and their limits are in `Destination.cs`.
 - `src/WorksThere.App` is the window. Colors are in `Theme/Colors.axaml` and shapes and text sizes
   in `Theme/Styles.axaml`.
+- `tools/PhotoViewer` is a small viewer for the sandbox test package. It isn't part of the app.
 - Every package has a fixed version and a recorded checksum in `packages.lock.json`. After changing
   a version on purpose, run `dotnet restore` and commit the updated lock files.
 

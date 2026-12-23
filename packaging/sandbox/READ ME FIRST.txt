@@ -4,9 +4,10 @@ WorksThere test version
 2. Put copies of a few photos in the "test-photos" folder. Never your only copies.
 3. Double-click "Try in Windows Sandbox". Windows may ask if you trust the file.
 4. A separate, temporary Windows opens with no internet. After a short wait,
-   WorksThere and the test photos open by themselves.
+   WorksThere, the test photos and a small photo viewer open by themselves.
 5. Drag photos into WorksThere, pick where they are going and press Convert.
-   The new files appear in the same test-photos folder.
+   The new files appear in the same test-photos folder and in the photo viewer,
+   which also shows what metadata each photo has.
    Added photos after the sandbox opened? They are in C:\WorksThereTest, which is
    read-only, so their new files go to Pictures\WorksThere instead.
 6. Close the sandbox when you are done. Everything inside it is deleted, and

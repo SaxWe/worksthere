@@ -1,37 +1,30 @@
-# Windows Sandbox has no app set up for opening photos, so a double-click tries to print them.
-# This opens JPG, PNG, TIFF and BMP in Windows Photo Viewer and WebP and AVIF in Edge.
-# Only for the sandbox: it changes how the current user's Windows opens photos.
-$classes = 'HKCU:\Software\Classes'
+# Sets up the test photo viewer. Windows Sandbox has no app for opening photos, so without
+# this a double-click tries to print them. Only for the sandbox: it changes how the
+# current user's Windows opens photos.
+param([Parameter(Mandatory)][string]$Package, [Parameter(Mandatory)][string]$Target)
 
-function Set-Opener([string]$Extension, [string]$Command) {
-    # Adding "open" to the file type Windows already uses avoids its "choose an app" question.
-    $key = [Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey($Extension)
-    $type = if ($key) { $key.GetValue('') }
-    if (-not $type) {
-        $type = "WorksThereTest$Extension"
-        New-Item "$classes\$Extension" -Value $type -Force | Out-Null
-    }
-    New-Item "$classes\$type\shell" -Value 'open' -Force | Out-Null
-    New-Item "$classes\$type\shell\open\command" -Value $Command -Force | Out-Null
-}
+# The viewer shares the app's libraries, so it's put together from both folders.
+Copy-Item (Join-Path $Package 'app') $Target -Recurse
+Copy-Item (Join-Path $Package 'sandbox\viewer\*') $Target
+Get-ChildItem $Target -Recurse -File | Unblock-File
 
-# Stops Windows from asking which app to use the first time each type is opened.
+# Stops Windows from asking which app to use, where it allows that.
 foreach ($hive in 'HKLM:', 'HKCU:') {
     $policy = "$hive\SOFTWARE\Policies\Microsoft\Windows\Explorer"
     New-Item $policy -Force -ErrorAction SilentlyContinue | Out-Null
     Set-ItemProperty $policy NoNewAppAlert 1 -Type DWord -ErrorAction SilentlyContinue
 }
 
-$viewer = Join-Path $env:ProgramFiles 'Windows Photo Viewer\PhotoViewer.dll'
-$edge = Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'
-# Photo Viewer expects the file name without quotes, even when it has spaces.
-$viewerCommand = "$env:SystemRoot\System32\rundll32.exe `"$viewer`", ImageView_Fullscreen %1"
-$edgeCommand = "`"$edge`" --no-first-run `"%1`""
-
-foreach ($extension in '.jpg', '.jpeg', '.png', '.tif', '.tiff', '.bmp') {
-    if (Test-Path $viewer) { Set-Opener $extension $viewerCommand }
-    elseif (Test-Path $edge) { Set-Opener $extension $edgeCommand }
-}
-foreach ($extension in '.webp', '.avif') {
-    if (Test-Path $edge) { Set-Opener $extension $edgeCommand }
+$classes = 'HKCU:\Software\Classes'
+$command = "`"$(Join-Path $Target 'PhotoViewer.exe')`" `"%1`""
+foreach ($extension in '.heic', '.heif', '.avif', '.jpg', '.jpeg', '.png', '.webp', '.tif', '.tiff', '.bmp') {
+    # Adding "open" to the file type Windows already uses is more dependable than a new type.
+    $key = [Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey($extension)
+    $type = if ($key) { $key.GetValue('') }
+    if (-not $type) {
+        $type = 'WorksThereTest.Photo'
+        New-Item "$classes\$extension" -Value $type -Force | Out-Null
+    }
+    New-Item "$classes\$type\shell" -Value 'open' -Force | Out-Null
+    New-Item "$classes\$type\shell\open\command" -Value $command -Force | Out-Null
 }

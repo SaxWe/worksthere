@@ -53,6 +53,19 @@ $summary | Set-Content (Join-Path $licenses 'Libraries.txt')
 
 # Everything needed to try the app safely.
 Copy-Item (Join-Path $PSScriptRoot 'sandbox/*') $package -Recurse
+
+# The test photo viewer uses the same libraries as the app, so only its own files are
+# packed. The sandbox script puts them together, which keeps the app's folder as it ships.
+$viewer = Join-Path $root 'artifacts/viewer'
+if (Test-Path $viewer) { Remove-Item $viewer -Recurse -Force }
+dotnet publish (Join-Path $root 'tools/PhotoViewer') -c Release -r win-x64 --self-contained -o $viewer
+if ($LASTEXITCODE -ne 0) { throw 'The photo viewer build failed.' }
+$viewerFiles = New-Item (Join-Path $package 'sandbox/viewer') -ItemType Directory
+foreach ($file in Get-ChildItem $viewer -File | Where-Object Extension -NE '.pdb') {
+    if ($file.Name -like 'PhotoViewer.*') { Copy-Item $file.FullName $viewerFiles }
+    elseif (-not (Test-Path (Join-Path $app $file.Name))) { throw "The photo viewer needs $($file.Name), which the app doesn't have." }
+}
+Remove-Item $viewer -Recurse -Force
 $photos = New-Item (Join-Path $package 'test-photos') -ItemType Directory
 Copy-Item (Join-Path $root 'tests/WorksThere.Core.Tests/Samples/sideways.heic') (Join-Path $photos 'sample.heic')
 

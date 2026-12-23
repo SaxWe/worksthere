@@ -385,6 +385,15 @@
           "xunit.v3.runner.common": "[3.2.2]"
         }
       },
+      "photoviewer": {
+        "type": "Project",
+        "dependencies": {
+          "Avalonia": "[12.2.2, )",
+          "Avalonia.Desktop": "[12.2.2, )",
+          "Avalonia.Themes.Fluent": "[12.2.2, )",
+          "WorksThere.Core": "[0.1.1, )"
+        }
+      },
       "WorksThere": {
         "type": "Project",
         "dependencies": {
@@ -392,7 +401,7 @@
           "Avalonia.Desktop": "[12.2.2, )",
           "Avalonia.Themes.Fluent": "[12.2.2, )",
           "CommunityToolkit.Mvvm": "[8.4.2, )",
-          "WorksThere.Core": "[0.1.0, )"
+          "WorksThere.Core": "[0.1.1, )"
         }
       },
       "worksthere.core": {

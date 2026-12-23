@@ -18,7 +18,7 @@ public enum MetadataKinds
 /// Removes hidden details. When unsure what a detail is, it goes: leaving something
 /// private behind is worse than losing something harmless.
 /// </summary>
-internal static class Metadata
+public static class Metadata
 {
     // Needed to show the photo properly. These say nothing about the person.
     private static readonly HashSet<string> Structural =
@@ -82,6 +82,20 @@ internal static class Metadata
             || image.AttributeNames.Any(IsDetail)
             || image.GetExifProfile()?.Values.Any(v => Covers(kinds, v.Tag)) == true);
 
+    /// <summary>The kinds of details found in a photo, for showing to a person.</summary>
+    public static MetadataKinds Find(MagickImage image)
+    {
+        var found = MetadataKinds.None;
+        foreach (var tag in image.GetExifProfile()?.Values.Select(v => v.Tag.ToString()) ?? [])
+        {
+            if (!Structural.Contains(tag))
+                found |= tag == "MakerNote" ? MetadataKinds.Camera : KindOf(tag);
+        }
+        if (image.ProfileNames.Any(n => !IsColorProfile(n) && n != "exif") || image.AttributeNames.Any(IsDetail))
+            found |= MetadataKinds.NamesAndNotes;
+        return found;
+    }
+
     private static bool IsColorProfile(string name) => name is "icc" or "icm";
 
     private static bool IsDetail(string attribute) =>
@@ -93,9 +107,11 @@ internal static class Metadata
         if (Structural.Contains(name))
             return false;
         // The camera maker's private notes can hold anything.
-        if (name == "MakerNote")
-            return true;
+        return name == "MakerNote" || (kinds & KindOf(name)) != 0;
+    }
 
+    private static MetadataKinds KindOf(string name)
+    {
         var kind = MetadataKinds.None;
         if (name.StartsWith("GPS", StringComparison.Ordinal))
             kind |= MetadataKinds.Location;
@@ -103,8 +119,6 @@ internal static class Metadata
             kind |= MetadataKinds.DateTaken;
         if (NamesAndNotes.Contains(name) || name == "XMP")
             kind |= MetadataKinds.NamesAndNotes;
-        if (kind == MetadataKinds.None)
-            kind = MetadataKinds.Camera;
-        return (kinds & kind) != 0;
+        return kind == MetadataKinds.None ? MetadataKinds.Camera : kind;
     }
 }
