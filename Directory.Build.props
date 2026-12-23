@@ -1,0 +1,16 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Version>0.1.0</Version>
+    <Authors>SaxWe</Authors>
+    <Company>SaxWe</Company>
+    <Product>WorksThere</Product>
+    <Copyright>Copyright (C) 2026 SaxWe</Copyright>
+    <!-- packages.lock.json records a checksum for every package; the build stops if one changes. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <NuGetAuditMode>all</NuGetAuditMode>
+  </PropertyGroup>
+</Project>

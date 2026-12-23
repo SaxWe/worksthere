@@ -1,0 +1,319 @@
+using ImageMagick;
+using WorksThere.Core;
+using Xunit;
+
+namespace WorksThere.Core.Tests;
+
+public sealed class PhotoConverterTests : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("worksthere-test-").FullName;
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    /// <summary>
+    /// A made-up phone photo, stored sideways with a rotation tag, a date and a location.
+    /// Upright it is 480 × 640: red, green / blue, yellow.
+    /// </summary>
+    private string PhonePhoto(string name = "IMG_0001.HEIC")
+    {
+        var path = Path.Combine(_folder, name);
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Samples", "sideways.heic"), path);
+        return path;
+    }
+
+    private string Save(MagickImage image, string name, MagickFormat format)
+    {
+        var path = Path.Combine(_folder, name);
+        File.WriteAllBytes(path, image.ToByteArray(format));
+        return path;
+    }
+
+    /// <summary>Random noise is the hardest thing to compress, so it tests the size limits.</summary>
+    private string NoisePhoto(string name, uint size, MagickFormat format = MagickFormat.Png)
+    {
+        using var image = new MagickImage(MagickColors.Gray, size, size);
+        image.AddNoise(NoiseType.Random);
+        return Save(image, name, format);
+    }
+
+    private static PhotoRecipe To(PhotoFormat format, long? max = null, bool removeLocation = false, bool upright = false) =>
+        new(format, new HashSet<PhotoFormat> { format }, max, removeLocation, upright);
+
+    private static ConversionResult Convert(string path, PhotoRecipe recipe) =>
+        PhotoConverter.Convert(path, recipe, TestContext.Current.CancellationToken);
+
+    private static void AssertColor(MagickImage image, int x, int y, byte r, byte g, byte b)
+    {
+        var color = image.GetPixels().GetPixel(x, y).ToColor()!;
+        Assert.True(Math.Abs(color.R - r) < 12 && Math.Abs(color.G - g) < 12 && Math.Abs(color.B - b) < 12,
+            $"Expected about ({r},{g},{b}) at {x},{y} but got ({color.R},{color.G},{color.B}).");
+    }
+
+    [Theory]
+    [InlineData(PhotoFormat.Jpeg, ".jpg")]
+    [InlineData(PhotoFormat.Png, ".png")]
+    [InlineData(PhotoFormat.WebP, ".webp")]
+    public void Heic_becomes_an_upright_photo_with_its_date_and_colors(PhotoFormat format, string extension)
+    {
+        var input = PhonePhoto();
+        var before = File.ReadAllBytes(input);
+
+        var result = Convert(input, To(format));
+
+        Assert.Equal(Outcome.Converted, result.Outcome);
+        Assert.Equal(Path.Combine(_folder, "IMG_0001" + extension), result.OutputPath);
+        Assert.Equal(before, File.ReadAllBytes(input));
+
+        using var output = new MagickImage(result.OutputPath!);
+        Assert.Equal((480u, 640u), (output.Width, output.Height));
+        Assert.True(output.Orientation is ImageMagick.Orientation.TopLeft or ImageMagick.Orientation.Undefined);
+        AssertColor(output, 100, 100, 200, 30, 30);
+        AssertColor(output, 380, 100, 30, 160, 30);
+        AssertColor(output, 100, 540, 30, 30, 200);
+        AssertColor(output, 380, 540, 220, 200, 30);
+
+        var exif = output.GetExifProfile()!;
+        Assert.Equal("2026:07:04 12:34:56", exif.GetValue(ExifTag.DateTimeOriginal)!.Value);
+        Assert.NotNull(exif.GetValue(ExifTag.GPSLatitude));
+    }
+
+    [Theory]
+    [InlineData(PhotoFormat.Jpeg)]
+    [InlineData(PhotoFormat.Png)]
+    [InlineData(PhotoFormat.WebP)]
+    public void Location_can_be_removed_while_the_date_stays(PhotoFormat format)
+    {
+        var result = Convert(PhonePhoto(), To(format, removeLocation: true));
+
+        using var output = new MagickImage(result.OutputPath!);
+        var exif = output.GetExifProfile()!;
+        Assert.DoesNotContain(exif.Values, v => v.Tag.ToString().StartsWith("GPS"));
+        Assert.NotNull(exif.GetValue(ExifTag.DateTimeOriginal));
+        Assert.DoesNotContain(output.AttributeNames, n => n.Contains("GPS", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Nothing_is_ever_overwritten()
+    {
+        var input = PhonePhoto("photo.heic");
+        var taken = Path.Combine(_folder, "photo.jpg");
+        File.WriteAllText(taken, "keep me");
+
+        var first = Convert(input, To(PhotoFormat.Jpeg));
+        var second = Convert(input, To(PhotoFormat.Jpeg));
+
+        Assert.Equal("keep me", File.ReadAllText(taken));
+        Assert.EndsWith("photo (2).jpg", first.OutputPath);
+        Assert.EndsWith("photo (3).jpg", second.OutputPath);
+        Assert.Empty(Directory.GetFiles(_folder, "*.tmp"));
+    }
+
+    [Theory]
+    [InlineData("50% off [1] #é 写真.heic")]
+    [InlineData("jpg:photo.name.with.dots.heic")]
+    public void Unusual_file_names_work(string name)
+    {
+        if (OperatingSystem.IsWindows())
+            name = name.Replace(':', '_');
+        var result = Convert(PhonePhoto(name), To(PhotoFormat.Jpeg));
+        Assert.Equal(Path.Combine(_folder, Path.ChangeExtension(name, ".jpg")), result.OutputPath);
+    }
+
+    [Theory]
+    [InlineData(PhotoFormat.Jpeg, 2_000_000)]
+    [InlineData(PhotoFormat.Jpeg, 200_000)]
+    [InlineData(PhotoFormat.Jpeg, 60_000)]
+    [InlineData(PhotoFormat.WebP, 200_000)]
+    [InlineData(PhotoFormat.Png, 500_000)]
+    public void Result_fits_the_limit(PhotoFormat format, long max)
+    {
+        var result = Convert(NoisePhoto("noise.bmp", 1500, MagickFormat.Bmp), To(format, max));
+
+        Assert.Equal(Outcome.Converted, result.Outcome);
+        var size = new FileInfo(result.OutputPath!).Length;
+        Assert.Equal(size, result.OutputBytes);
+        Assert.InRange(size, max / 2, max); // Fits, without throwing away much more than needed.
+    }
+
+    [Fact]
+    public void Impossible_limit_fails_and_leaves_nothing_behind()
+    {
+        var result = Convert(NoisePhoto("noise.png", 800), To(PhotoFormat.Jpeg, 1_000));
+
+        Assert.Equal(Outcome.Failed, result.Outcome);
+        Assert.Single(Directory.GetFiles(_folder));
+    }
+
+    [Fact]
+    public void Photo_that_already_works_is_left_alone()
+    {
+        var input = NoisePhoto("photo.jpg", 200, MagickFormat.Jpeg);
+        var result = Convert(input, To(PhotoFormat.Jpeg, 5_000_000, removeLocation: true, upright: true));
+
+        Assert.Equal(Outcome.AlreadyWorks, result.Outcome);
+        Assert.Equal(input, result.OutputPath);
+        Assert.Single(Directory.GetFiles(_folder));
+    }
+
+    [Fact]
+    public void Jpg_is_converted_when_it_has_a_location_to_remove_or_is_sideways()
+    {
+        using var image = new MagickImage(MagickColors.Teal, 300, 200);
+        var exif = new ExifProfile();
+        exif.SetValue(ExifTag.GPSLatitudeRef, "N");
+        exif.SetValue(ExifTag.Orientation, (ushort)6);
+        image.SetProfile(exif);
+        image.Orientation = ImageMagick.Orientation.RightTop;
+        var input = Save(image, "tagged.jpg", MagickFormat.Jpeg);
+
+        Assert.Equal(Outcome.AlreadyWorks, Convert(input, To(PhotoFormat.Jpeg)).Outcome);
+        Assert.Equal(Outcome.Converted, Convert(input, To(PhotoFormat.Jpeg, removeLocation: true)).Outcome);
+
+        var upright = Convert(input, To(PhotoFormat.Jpeg, upright: true));
+        Assert.Equal(Outcome.Converted, upright.Outcome);
+        using var output = new MagickImage(upright.OutputPath!);
+        Assert.Equal((200u, 300u), (output.Width, output.Height));
+    }
+
+    [Fact]
+    public void Wide_colors_become_srgb_and_look_the_same()
+    {
+        using var image = new MagickImage(new MagickColor(120, 150, 100), 50, 50);
+        image.SetProfile(ColorProfiles.AdobeRGB1998);
+        var result = Convert(Save(image, "wide.png", MagickFormat.Png), To(PhotoFormat.Jpeg));
+
+        using var output = new MagickImage(result.OutputPath!);
+        Assert.Contains("sRGB", output.GetColorProfile()!.Description);
+        using var expected = new MagickImage(new MagickColor(120, 150, 100), 1, 1);
+        expected.SetProfile(ColorProfiles.AdobeRGB1998);
+        expected.TransformColorSpace(ColorProfiles.SRGB);
+        var color = expected.GetPixels().GetPixel(0, 0).ToColor()!;
+        Assert.NotEqual(120, color.R);
+        AssertColor(output, 25, 25, color.R, color.G, color.B);
+    }
+
+    [Fact]
+    public void Transparent_areas_become_white_in_a_jpg()
+    {
+        using var image = new MagickImage(MagickColors.Transparent, 40, 40);
+        var result = Convert(Save(image, "clear.png", MagickFormat.Png), To(PhotoFormat.Jpeg));
+
+        using var output = new MagickImage(result.OutputPath!);
+        AssertColor(output, 20, 20, 255, 255, 255);
+    }
+
+    [Theory]
+    [InlineData(MagickFormat.Tiff, "scan.tif")]
+    [InlineData(MagickFormat.Bmp, "old.bmp")]
+    [InlineData(MagickFormat.WebP, "web.webp")]
+    [InlineData(MagickFormat.Avif, "web.avif")]
+    [InlineData(MagickFormat.Png, "wrong-name.heic")]
+    public void Other_formats_open(MagickFormat format, string name)
+    {
+        using var image = new MagickImage(MagickColors.Teal, 64, 48);
+        var result = Convert(Save(image, name, format), To(PhotoFormat.Jpeg));
+
+        Assert.Equal(Outcome.Converted, result.Outcome);
+        using var output = new MagickImage(result.OutputPath!);
+        AssertColor(output, 30, 20, 0, 128, 128);
+    }
+
+    [Fact]
+    public void Extra_pages_are_mentioned()
+    {
+        var path = Path.Combine(_folder, "scan.tiff");
+        using (var pages = new MagickImageCollection())
+        {
+            pages.Add(new MagickImage(MagickColors.Red, 30, 30));
+            pages.Add(new MagickImage(MagickColors.Blue, 30, 30));
+            File.WriteAllBytes(path, pages.ToByteArray(MagickFormat.Tiff));
+        }
+
+        var result = Convert(path, To(PhotoFormat.Jpeg));
+
+        Assert.Contains("Only the first", result.Message);
+        using var output = new MagickImage(result.OutputPath!);
+        AssertColor(output, 15, 15, 255, 0, 0);
+    }
+
+    [Theory]
+    [InlineData("notes.jpg", "just text")]
+    [InlineData("empty.heic", "")]
+    [InlineData("drawing.svg", "<svg xmlns='http://www.w3.org/2000/svg'><image href='http://example.com/x.png'/></svg>")]
+    [InlineData("raw.nef", "II*\0 camera raw")]
+    public void Files_that_are_not_photos_fail_politely(string name, string content)
+    {
+        var path = Path.Combine(_folder, name);
+        File.WriteAllText(path, content);
+
+        var result = Convert(path, To(PhotoFormat.Jpeg));
+
+        Assert.Equal(Outcome.Failed, result.Outcome);
+        Assert.Single(Directory.GetFiles(_folder));
+    }
+
+    [Fact]
+    public void Cut_off_photos_are_reported()
+    {
+        var heic = PhonePhoto("cut.heic");
+        File.WriteAllBytes(heic, File.ReadAllBytes(heic)[..1500]);
+        Assert.Equal(Outcome.Failed, Convert(heic, To(PhotoFormat.Jpeg)).Outcome);
+
+        var jpg = NoisePhoto("cut.jpg", 300, MagickFormat.Jpeg);
+        var bytes = File.ReadAllBytes(jpg);
+        File.WriteAllBytes(jpg, bytes[..(bytes.Length / 2)]);
+        Assert.Contains("damaged", Convert(jpg, To(PhotoFormat.Png)).Message);
+    }
+
+    [Fact]
+    public void Missing_file_fails_politely() =>
+        Assert.Equal(Outcome.Failed, Convert(Path.Combine(_folder, "gone.heic"), To(PhotoFormat.Jpeg)).Outcome);
+
+    private Dictionary<int, ConversionResult> RunBatch(IReadOnlyList<string> paths, BatchOptions options)
+    {
+        var results = new Dictionary<int, ConversionResult>();
+        BatchConverter.Run(paths, options, _ => { }, results.Add, TestContext.Current.CancellationToken);
+        return results;
+    }
+
+    private static Destination Get(DestinationKind kind) => Destination.All.Single(d => d.Kind == kind);
+
+    [Fact]
+    public void Email_photos_fit_together()
+    {
+        var email = Get(DestinationKind.Email) with { LimitBytes = 900_000 };
+        string[] paths = [PhonePhoto(), NoisePhoto("a.png", 1000), NoisePhoto("b.png", 1000)];
+
+        var results = RunBatch(paths, new(email));
+
+        Assert.All(results.Values, r => Assert.Equal(Outcome.Converted, r.Outcome));
+        Assert.InRange(results.Values.Sum(r => r.OutputBytes), 450_000, 900_000);
+        Assert.True(results[2].OutputBytes > 300_000); // The small first photo left room for this one.
+    }
+
+    [Fact]
+    public void Form_uses_the_typed_limit_and_one_failure_does_not_stop_the_rest()
+    {
+        var bad = Path.Combine(_folder, "bad.heic");
+        File.WriteAllText(bad, "nope");
+
+        var results = RunBatch([bad, NoisePhoto("a.png", 900)], new(Get(DestinationKind.Form), FormLimitBytes: 100_000));
+
+        Assert.Equal(Outcome.Failed, results[0].Outcome);
+        Assert.Equal(Outcome.Converted, results[1].Outcome);
+        Assert.InRange(results[1].OutputBytes, 1, 100_000);
+    }
+
+    [Fact]
+    public void Cancelling_stops_the_run()
+    {
+        using var stop = new CancellationTokenSource();
+        string[] paths = [PhonePhoto("1.heic"), PhonePhoto("2.heic")];
+
+        Assert.ThrowsAny<OperationCanceledException>(() => BatchConverter.Run(
+            paths, new(Get(DestinationKind.AnyPc)), _ => { }, (_, _) => stop.Cancel(), stop.Token));
+
+        Assert.True(File.Exists(Path.Combine(_folder, "1.jpg")));
+        Assert.False(File.Exists(Path.Combine(_folder, "2.jpg")));
+    }
+}

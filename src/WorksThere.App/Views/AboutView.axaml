@@ -1,0 +1,35 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:WorksThere.App.ViewModels"
+             x:Class="WorksThere.App.Views.AboutView"
+             x:DataType="vm:MainViewModel"
+             Background="{DynamicResource WindowBrush}">
+  <ScrollViewer>
+    <StackPanel MaxWidth="620" Margin="24,20,24,32" Spacing="14">
+      <Button Classes="plain" Content="Back" Command="{Binding ToggleAboutCommand}" Margin="-8,0,0,0" />
+      <StackPanel Spacing="2">
+        <TextBlock Text="WorksThere" FontSize="26" FontWeight="SemiBold" />
+        <TextBlock Classes="quiet" Text="{Binding Version}" />
+      </StackPanel>
+      <TextBlock TextWrapping="Wrap" Text="Made by SaxWe. Photos are converted on this PC, and this version never goes online." />
+      <TextBlock TextWrapping="Wrap" Text="WorksThere is free software under the GNU General Public License, version 3 or later. It comes with no warranty. You may share and change it under the same license." />
+
+      <TextBlock Classes="heading" Text="Built with" Margin="0,8,0,0" />
+      <TextBlock TextWrapping="Wrap" Text="The converting is done by open source tools. Thank you to the people who make them." />
+      <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="16">
+        <TextBlock Text="libheif, libde265" FontWeight="SemiBold" />
+        <TextBlock Grid.Column="1" TextWrapping="Wrap" Text="Open HEIC photos. By Dirk Farin and struktur AG. LGPL 3." />
+        <TextBlock Grid.Row="1" Text="ImageMagick" FontWeight="SemiBold" />
+        <TextBlock Grid.Row="1" Grid.Column="1" TextWrapping="Wrap" Text="Converts and resizes. By ImageMagick Studio LLC. ImageMagick License." />
+        <TextBlock Grid.Row="2" Text="Magick.NET" FontWeight="SemiBold" />
+        <TextBlock Grid.Row="2" Grid.Column="1" TextWrapping="Wrap" Text="Connects ImageMagick to this app. By Dirk Lemstra. Apache 2.0." />
+        <TextBlock Grid.Row="3" Text="Avalonia" FontWeight="SemiBold" />
+        <TextBlock Grid.Row="3" Grid.Column="1" TextWrapping="Wrap" Text="Draws the window. By AvaloniaUI OÜ. MIT." />
+        <TextBlock Grid.Row="4" Text=".NET" FontWeight="SemiBold" />
+        <TextBlock Grid.Row="4" Grid.Column="1" TextWrapping="Wrap" Text="Runs the app. By the .NET Foundation and contributors. MIT." />
+        <TextBlock Grid.Row="5" Text="And more" FontWeight="SemiBold" />
+        <TextBlock Grid.Row="5" Grid.Column="1" TextWrapping="Wrap" Text="Every other library, with its full license, is in the “licenses” folder next to the app." />
+      </Grid>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

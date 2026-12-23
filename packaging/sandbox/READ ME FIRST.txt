@@ -1,0 +1,14 @@
+WorksThere test version
+
+1. Extract the whole zip file (right-click it, "Extract All").
+2. Put copies of a few photos in the "test-photos" folder. Never your only copies.
+3. Double-click "Try in Windows Sandbox". Windows may ask if you trust the file.
+4. A separate, temporary Windows opens with no internet. After a short wait,
+   WorksThere and the test photos open by themselves.
+5. Drag photos into WorksThere, pick where they are going and press Convert.
+   The new files appear in the same test-photos folder.
+6. Close the sandbox when you are done. Everything inside it is deleted, and
+   nothing on your PC has changed.
+
+You need Windows 10 or 11 Pro with Windows Sandbox turned on. If it is off,
+step 3 tells you how to turn it on.

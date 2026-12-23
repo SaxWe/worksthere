@@ -1,0 +1,158 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Media.Imaging;
+using Avalonia.Styling;
+using Avalonia.VisualTree;
+using WorksThere.App.Tests;
+using WorksThere.App.ViewModels;
+using WorksThere.App.Views;
+using WorksThere.Core;
+using Xunit;
+
+[assembly: AvaloniaTestApplication(typeof(TestAppBuilder))]
+
+namespace WorksThere.App.Tests;
+
+public static class TestAppBuilder
+{
+    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
+        .UseSkia()
+        .UseHarfBuzz()
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
+}
+
+public sealed class MainWindowTests : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("worksthere-app-test-").FullName;
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    private string Sample(string name)
+    {
+        var path = Path.Combine(_folder, name);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Samples", "sideways.heic"), path);
+        return path;
+    }
+
+    private static (MainWindow Window, MainViewModel Model) Open()
+    {
+        var model = new MainViewModel();
+        var window = new MainWindow { DataContext = model };
+        window.Show();
+        return (window, model);
+    }
+
+    /// <summary>Set WORKSTHERE_SCREENSHOTS to a folder to keep pictures of the window.</summary>
+    private static void Capture(MainWindow window, string name)
+    {
+        var frame = window.CaptureRenderedFrame();
+        Assert.NotNull(frame);
+        if (Environment.GetEnvironmentVariable("WORKSTHERE_SCREENSHOTS") is { Length: > 0 } folder)
+            frame.Save(Path.Combine(folder, name + ".png"), PngBitmapEncoderOptions.Default);
+    }
+
+    private static DestinationKind[] Kinds => Enum.GetValues<DestinationKind>();
+    private static Destination Get(DestinationKind kind) => Destination.All.Single(d => d.Kind == kind);
+
+    [AvaloniaFact]
+    public async Task Photos_convert_from_the_window()
+    {
+        var (window, model) = Open();
+        Capture(window, "1-empty");
+        Assert.False(model.ConvertCommand.CanExecute(null));
+
+        var broken = Path.Combine(_folder, "Broken.heic");
+        File.WriteAllText(broken, "not a photo");
+        await model.AddPathsAsync([Sample("IMG_4021.HEIC"), Sample("IMG_4022.HEIC"), broken]);
+        Assert.Equal("Convert 3 photos", model.ConvertLabel);
+        Capture(window, "2-ready");
+
+        await model.ConvertCommand.ExecuteAsync(null);
+
+        Assert.True(File.Exists(Path.Combine(_folder, "IMG_4021.jpg")));
+        Assert.Equal([FileState.Done, FileState.Done, FileState.Failed], model.Files.Select(f => f.State));
+        Assert.Equal("2 photos are ready. 1 couldn't be converted.", model.Notice);
+        Assert.True(model.IsIdle);
+        Assert.Equal("Convert 1 photo", model.ConvertLabel); // Only the failed one is left to try.
+        Capture(window, "3-done");
+    }
+
+    [AvaloniaFact]
+    public async Task Folders_are_searched_and_other_files_are_mentioned()
+    {
+        var (_, model) = Open();
+        Sample("trip/a.heic");
+        Sample("trip/day two/b.HEIC");
+        File.WriteAllText(Path.Combine(_folder, "trip", "clip.mov"), "");
+
+        await model.AddPathsAsync([Path.Combine(_folder, "trip")]);
+        await model.AddPathsAsync([Path.Combine(_folder, "trip", "a.heic")]); // Already in the list.
+
+        Assert.Equal(["a.heic", "b.HEIC"], model.Files.Select(f => f.Name).Order());
+        Assert.Null(model.Notice);
+    }
+
+    [AvaloniaFact]
+    public async Task Form_asks_for_a_valid_size()
+    {
+        var (window, model) = Open();
+        await model.AddPathsAsync([Sample("id.heic")]);
+
+        window.GetVisualDescendants().OfType<ListBox>().Single().SelectedItem = Get(DestinationKind.Form);
+        Assert.True(model.AsksForSize);
+        Assert.True(model.ConvertCommand.CanExecute(null));
+
+        model.SizeText = "lots";
+        Capture(window, "4-form");
+        Assert.True(model.SizeProblem);
+        Assert.False(model.ConvertCommand.CanExecute(null));
+    }
+
+    [AvaloniaFact]
+    public async Task Changing_the_destination_makes_finished_photos_ready_again()
+    {
+        var (_, model) = Open();
+        await model.AddPathsAsync([Sample("a.heic")]);
+        await model.ConvertCommand.ExecuteAsync(null);
+        Assert.Equal(FileState.Done, model.Files[0].State);
+        Assert.False(model.ConvertCommand.CanExecute(null)); // No accidental second copies.
+
+        model.SelectedDestination = Get(DestinationKind.SpecificFormat);
+        Assert.Equal(FileState.Waiting, model.Files[0].State);
+        model.Format = "PNG";
+        await model.ConvertCommand.ExecuteAsync(null);
+        Assert.True(File.Exists(Path.Combine(_folder, "a.png")));
+    }
+
+    [AvaloniaFact]
+    public void Every_destination_and_the_about_screen_can_be_shown_in_both_themes()
+    {
+        var (window, model) = Open();
+        foreach (var kind in Kinds)
+        {
+            model.SelectedDestination = Get(kind);
+            Assert.NotNull(window.CaptureRenderedFrame());
+        }
+
+        window.RequestedThemeVariant = ThemeVariant.Dark;
+        Capture(window, "5-dark");
+        model.ToggleAboutCommand.Execute(null);
+        window.RequestedThemeVariant = ThemeVariant.Light;
+        Capture(window, "6-about");
+    }
+
+    [Theory]
+    [InlineData("2", "MB", 2_000_000L)]
+    [InlineData("1,5", "MB", 1_500_000L)]
+    [InlineData(" 1.5 ", "MB", 1_500_000L)]
+    [InlineData("200", "KB", 200_000L)]
+    [InlineData("0", "MB", null)]
+    [InlineData("-1", "MB", null)]
+    [InlineData("", "MB", null)]
+    [InlineData("5000", "MB", null)]
+    public void Typed_sizes_are_understood(string text, string unit, long? expected) =>
+        Assert.Equal(expected, Sizes.Parse(text, unit));
+}

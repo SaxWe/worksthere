@@ -1,0 +1,32 @@
+<!-- Every color in the app. Change the look here; no other file sets a color. -->
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="WindowBrush" Color="#F3F5F4" />
+      <SolidColorBrush x:Key="PanelBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="LineBrush" Color="#D5DCD9" />
+      <SolidColorBrush x:Key="HoverBrush" Color="#EDF2F0" />
+      <SolidColorBrush x:Key="InkBrush" Color="#15221E" />
+      <SolidColorBrush x:Key="QuietInkBrush" Color="#55655F" />
+      <SolidColorBrush x:Key="AccentBrush" Color="#0F6B5C" />
+      <SolidColorBrush x:Key="AccentHoverBrush" Color="#0B574B" />
+      <SolidColorBrush x:Key="AccentTintBrush" Color="#E2F1ED" />
+      <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="ProblemBrush" Color="#B3341F" />
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="WindowBrush" Color="#131A18" />
+      <SolidColorBrush x:Key="PanelBrush" Color="#1C2522" />
+      <SolidColorBrush x:Key="LineBrush" Color="#34423D" />
+      <SolidColorBrush x:Key="HoverBrush" Color="#25302C" />
+      <SolidColorBrush x:Key="InkBrush" Color="#EAF1EE" />
+      <SolidColorBrush x:Key="QuietInkBrush" Color="#A3B4AE" />
+      <SolidColorBrush x:Key="AccentBrush" Color="#5CC4AE" />
+      <SolidColorBrush x:Key="AccentHoverBrush" Color="#7AD3C0" />
+      <SolidColorBrush x:Key="AccentTintBrush" Color="#1D3A33" />
+      <SolidColorBrush x:Key="OnAccentBrush" Color="#0C1F1A" />
+      <SolidColorBrush x:Key="ProblemBrush" Color="#FF9A86" />
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

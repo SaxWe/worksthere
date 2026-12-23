@@ -1,0 +1,254 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Reflection;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using WorksThere.Core;
+
+namespace WorksThere.App.ViewModels;
+
+/// <summary>Everything the main window shows and does, with nothing about how it looks.</summary>
+public sealed partial class MainViewModel : ObservableObject
+{
+    private CancellationTokenSource? _stop;
+
+    public ObservableCollection<FileItem> Files { get; } = [];
+    public IReadOnlyList<Destination> Destinations => Destination.All;
+    public IReadOnlyList<string> SizeUnits { get; } = ["MB", "KB"];
+    public IReadOnlyList<string> Formats { get; } = ["JPG", "PNG", "WebP"];
+
+    public string Version { get; } =
+        "Version " + Assembly.GetExecutingAssembly().GetName().Version!.ToString(3);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AsksForSize), nameof(AsksForFormat), nameof(SizeProblem))]
+    [NotifyCanExecuteChangedFor(nameof(ConvertCommand))]
+    public partial Destination SelectedDestination { get; set; } = Destination.All[0];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SizeProblem))]
+    [NotifyCanExecuteChangedFor(nameof(ConvertCommand))]
+    public partial string SizeText { get; set; } = "2";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SizeProblem))]
+    [NotifyCanExecuteChangedFor(nameof(ConvertCommand))]
+    public partial string SizeUnit { get; set; } = "MB";
+
+    [ObservableProperty]
+    public partial string Format { get; set; } = "JPG";
+
+    [ObservableProperty]
+    public partial bool RemoveLocation { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsIdle))]
+    [NotifyCanExecuteChangedFor(nameof(ConvertCommand), nameof(CancelCommand), nameof(ClearCommand), nameof(RemoveCommand))]
+    public partial bool IsWorking { get; private set; }
+
+    [ObservableProperty]
+    public partial double Progress { get; private set; }
+
+    [ObservableProperty]
+    public partial string? Notice { get; private set; }
+
+    [ObservableProperty]
+    public partial bool ShowsAbout { get; private set; }
+
+    public bool IsIdle => !IsWorking;
+    public bool HasFiles => Files.Count > 0;
+    public bool AsksForSize => SelectedDestination.Kind == DestinationKind.Form;
+    public bool AsksForFormat => SelectedDestination.Kind == DestinationKind.SpecificFormat;
+    public bool SizeProblem => AsksForSize && Sizes.Parse(SizeText, SizeUnit) is null;
+    public string ConvertLabel => NextBatch().Count switch
+    {
+        0 => "Convert",
+        1 => "Convert 1 photo",
+        var count => $"Convert {count} photos",
+    };
+
+    public MainViewModel() => Files.CollectionChanged += (_, _) =>
+    {
+        OnPropertyChanged(nameof(HasFiles));
+        ClearCommand.NotifyCanExecuteChanged();
+        RefreshConvert();
+    };
+
+    private void RefreshConvert()
+    {
+        OnPropertyChanged(nameof(ConvertLabel));
+        ConvertCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>
+    /// The files that still need converting with the current choices. A shared limit
+    /// has to be divided again when files are added, so then it's all of them.
+    /// </summary>
+    private List<FileItem> NextBatch()
+    {
+        var unfinished = Files.Where(f => f.State != FileState.Done).ToList();
+        return unfinished.Count > 0 && SelectedDestination.LimitCoversAllFiles ? [.. Files] : unfinished;
+    }
+
+    // A new choice means finished files need converting again.
+    partial void OnSelectedDestinationChanged(Destination value) => ResetFiles();
+    partial void OnSizeTextChanged(string value) => ResetFiles();
+    partial void OnSizeUnitChanged(string value) => ResetFiles();
+    partial void OnFormatChanged(string value) => ResetFiles();
+    partial void OnRemoveLocationChanged(bool value) => ResetFiles();
+
+    private void ResetFiles()
+    {
+        if (IsWorking)
+            return;
+        foreach (var file in Files)
+            file.Reset();
+        Notice = null;
+        RefreshConvert();
+    }
+
+    /// <summary>Adds files, and the photos inside folders.</summary>
+    public async Task AddPathsAsync(IEnumerable<string> paths)
+    {
+        if (IsWorking)
+            return;
+
+        var (photos, skipped) = await Task.Run(() => FindPhotos(paths.ToList()));
+        if (IsWorking)
+            return;
+
+        var known = Files.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var photo in photos.Where(known.Add))
+            Files.Add(new FileItem(photo));
+
+        Notice = skipped switch
+        {
+            0 => null,
+            1 => "Skipped 1 file. This version converts photos only.",
+            _ => $"Skipped {skipped} files. This version converts photos only.",
+        };
+    }
+
+    private static (List<string> Photos, int Skipped) FindPhotos(IReadOnlyList<string> paths)
+    {
+        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
+        var photos = new List<string>();
+        var skipped = 0;
+        foreach (var path in paths)
+        {
+            var files = Directory.Exists(path)
+                ? Directory.EnumerateFiles(path, "*", options).Order(StringComparer.CurrentCultureIgnoreCase)
+                : (IEnumerable<string>)[path];
+            foreach (var file in files)
+            {
+                if (PhotoFormats.HasPhotoExtension(file))
+                    photos.Add(Path.GetFullPath(file));
+                else
+                    skipped++;
+            }
+        }
+        return (photos, skipped);
+    }
+
+    private bool CanConvert() => !IsWorking && !SizeProblem && NextBatch().Count > 0;
+
+    [RelayCommand(CanExecute = nameof(CanConvert))]
+    private async Task ConvertAsync()
+    {
+        var batch = NextBatch();
+        var options = new BatchOptions(
+            SelectedDestination,
+            Sizes.Parse(SizeText, SizeUnit),
+            Format switch { "PNG" => PhotoFormat.Png, "WebP" => PhotoFormat.WebP, _ => PhotoFormat.Jpeg },
+            RemoveLocation);
+
+        foreach (var file in batch)
+            file.Reset();
+        Notice = null;
+        Progress = 0;
+        IsWorking = true;
+        using var stop = _stop = new CancellationTokenSource();
+        try
+        {
+            var paths = batch.Select(f => f.Path).ToList();
+            await Task.Run(() => BatchConverter.Run(
+                paths,
+                options,
+                i => Dispatcher.UIThread.Post(batch[i].Start),
+                (i, result) => Dispatcher.UIThread.Post(() =>
+                {
+                    batch[i].Finish(result);
+                    Progress = 100.0 * (i + 1) / batch.Count;
+                }),
+                stop.Token));
+            await Dispatcher.UIThread.InvokeAsync(() => Notice = Summarize(batch), DispatcherPriority.Background);
+        }
+        catch (OperationCanceledException)
+        {
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                foreach (var file in batch.Where(f => f.State == FileState.Working))
+                    file.Reset();
+                Notice = "Stopped. Photos that were already saved are still there.";
+            }, DispatcherPriority.Background);
+        }
+        finally
+        {
+            _stop = null;
+            IsWorking = false;
+            RefreshConvert();
+        }
+    }
+
+    private static string Summarize(IReadOnlyList<FileItem> batch)
+    {
+        var failed = batch.Count(f => f.IsFailed);
+        var done = batch.Count - failed;
+        var ready = done == 1 ? "1 photo is ready" : $"{done} photos are ready";
+        return failed == 0 ? $"{ready}."
+            : done == 0 ? (failed == 1 ? "The photo couldn't be converted." : "None of the photos could be converted.")
+            : $"{ready}. {failed} couldn't be converted.";
+    }
+
+    [RelayCommand(CanExecute = nameof(IsWorking))]
+    private void Cancel() => _stop?.Cancel();
+
+    private bool CanClear() => !IsWorking && Files.Count > 0;
+
+    [RelayCommand(CanExecute = nameof(CanClear))]
+    private void Clear()
+    {
+        Files.Clear();
+        Notice = null;
+    }
+
+    [RelayCommand(CanExecute = nameof(IsIdle))]
+    private void Remove(FileItem file)
+    {
+        Files.Remove(file);
+        Notice = null;
+    }
+
+    [RelayCommand]
+    private void ToggleAbout() => ShowsAbout = !ShowsAbout;
+
+    /// <summary>Opens File Explorer with the finished photo selected.</summary>
+    [RelayCommand]
+    private void ShowInFolder(FileItem file)
+    {
+        if (file.OutputPath is not { } path)
+            return;
+        if (!File.Exists(path))
+        {
+            Notice = "That photo has been moved or deleted.";
+            return;
+        }
+
+        // Explorer needs quotes around the path only, so this can't use ArgumentList.
+        // Windows doesn't allow quotes in file names.
+        using var _ = OperatingSystem.IsWindows()
+            ? Process.Start("explorer.exe", $"/select,\"{path}\"")
+            : Process.Start(new ProcessStartInfo(Path.GetDirectoryName(path)!) { UseShellExecute = true });
+    }
+}

@@ -1,2 +1,64 @@
-# worksthere
-Offline file converter that asks where your file is going, not what format you need. Convert HEIC to JPG, video and audio on your own PC, with no uploads. Free and open source.
+# WorksThere
+
+Convert photos by choosing where they're going, not which format they need.
+
+WorksThere runs entirely on your PC. It never uploads anything, never changes your originals, and
+has no accounts, ads or tracking.
+
+**This is an early test version for Windows 10 and 11. It converts photos; video and audio come next.**
+
+| Going to | What you get |
+| --- | --- |
+| Open on any PC | A high quality JPG |
+| Send on Discord | Under 19 MB each |
+| Attach to an email | Under 14 MB altogether |
+| Upload to a form | A JPG under the size you type |
+| Just pick a format | JPG, PNG or WebP |
+
+It opens HEIC, AVIF, JPG, PNG, WebP, TIFF and BMP. Photos that already work at the destination are
+left alone. New files keep the date taken, and the place too unless you tick
+"Remove where photos were taken".
+
+## Trying a test version safely
+
+1. Download the test zip from Releases and extract it.
+2. Put copies of a few photos in `test-photos`.
+3. Double-click `Try in Windows Sandbox`. The app opens in a temporary Windows with no internet
+   (this needs Windows Pro).
+
+## For developers
+
+You need the .NET SDK version in [`global.json`](global.json).
+
+```
+dotnet test                      # all tests
+dotnet run --project src/WorksThere.App
+pwsh packaging/pack.ps1          # the Windows test package, in artifacts/
+```
+
+- `src/WorksThere.Core` converts photos. Destinations and their limits are in `Destination.cs`.
+- `src/WorksThere.App` is the window. Colors are in `Theme/Colors.axaml` and shapes and text sizes
+  in `Theme/Styles.axaml`.
+- Every package has a fixed version and a recorded checksum in `packages.lock.json`. After changing
+  a version on purpose, run `dotnet restore` and commit the updated lock files.
+
+## Credits
+
+WorksThere is made by SaxWe and built on other people's open source work:
+
+- [libheif](https://github.com/strukturag/libheif) and
+  [libde265](https://github.com/strukturag/libde265), by Dirk Farin and struktur AG, open HEIC photos (LGPL 3)
+- [ImageMagick](https://imagemagick.org), by ImageMagick Studio LLC, converts and resizes (ImageMagick License)
+- [Magick.NET](https://github.com/dlemstra/Magick.NET), by Dirk Lemstra, connects ImageMagick to .NET (Apache 2.0)
+- [Avalonia](https://github.com/AvaloniaUI/Avalonia), by AvaloniaUI OÜ, draws the window (MIT)
+- [.NET](https://github.com/dotnet/runtime), by the .NET Foundation and contributors (MIT)
+
+Each build has a `licenses` folder with the full list and every license text.
+
+## License
+
+Copyright (C) 2026 SaxWe
+
+WorksThere is free software: you can redistribute it and/or modify it under the terms of the GNU
+General Public License as published by the Free Software Foundation, either version 3 of the License,
+or (at your option) any later version. It comes with no warranty. See [LICENSE](LICENSE).

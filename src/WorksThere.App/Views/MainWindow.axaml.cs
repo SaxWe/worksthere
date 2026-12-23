@@ -1,0 +1,54 @@
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
+using WorksThere.App.ViewModels;
+using WorksThere.Core;
+
+namespace WorksThere.App.Views;
+
+public sealed partial class MainWindow : Window
+{
+    public MainWindow()
+    {
+        InitializeComponent();
+        AddHandler(DragDrop.DragOverEvent, OnDragOver);
+        AddHandler(DragDrop.DragLeaveEvent, (_, _) => ShowDropping(false));
+        AddHandler(DragDrop.DropEvent, OnDrop);
+    }
+
+    private MainViewModel? Model => DataContext as MainViewModel;
+
+    private void ShowDropping(bool dropping) => DropArea.Classes.Set("dropping", dropping);
+
+    private void OnDragOver(object? sender, DragEventArgs e)
+    {
+        var accepts = Model is { IsIdle: true } && e.DataTransfer.Contains(DataFormat.File);
+        e.DragEffects = accepts ? DragDropEffects.Copy : DragDropEffects.None;
+        ShowDropping(accepts);
+    }
+
+    private async void OnDrop(object? sender, DragEventArgs e)
+    {
+        ShowDropping(false);
+        await AddAsync(e.DataTransfer.TryGetFiles() ?? []);
+    }
+
+    private async void OnAddPhotos(object? sender, RoutedEventArgs e) =>
+        await AddAsync(await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Choose photos",
+            AllowMultiple = true,
+            FileTypeFilter =
+            [
+                new("Photos") { Patterns = PhotoFormats.Extensions.Select(x => "*" + x).ToList() },
+                FilePickerFileTypes.All,
+            ],
+        }));
+
+    private async Task AddAsync(IEnumerable<IStorageItem> items)
+    {
+        if (Model is { } model)
+            await model.AddPathsAsync(items.Select(i => i.TryGetLocalPath()).OfType<string>());
+    }
+}
