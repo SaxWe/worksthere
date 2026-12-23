@@ -123,7 +123,7 @@ public static class PhotoConverter
                 var folder = recipe.FallbackFolder ?? PicturesFolder;
                 Directory.CreateDirectory(folder);
                 output = Save(folder, inputPath, encoded, recipe, cancel);
-                notes.Add($"It's in {folder}, because Windows doesn't allow saving next to the original.");
+                notes.Add("It's in Pictures > WorksThere because the original folder is locked.");
             }
             catch (Exception again) when (IsReadOnlyFolder(again))
             {

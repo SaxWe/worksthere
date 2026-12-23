@@ -189,7 +189,7 @@ public sealed class PhotoConverterTests : IDisposable
 
             Assert.Equal(Outcome.Converted, result.Outcome);
             Assert.Equal(Path.Combine(fallback, "photo.jpg"), result.OutputPath);
-            Assert.Contains(fallback, result.Message);
+            Assert.Contains("Pictures > WorksThere", result.Message);
             Assert.Single(Directory.GetFiles(folder));
 
             var stuck = Convert(input, recipe with { FallbackFolder = Path.Combine(folder, "inside") });
