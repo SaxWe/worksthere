@@ -23,6 +23,27 @@ public static class Sizes
         return bytes is >= Smallest and <= Largest ? (long)bytes : null;
     }
 
+    /// <summary>Reads a typed time such as "5", "1:30" or "1:02:03.5".</summary>
+    public static TimeSpan? ParseTime(string? text)
+    {
+        var parts = (text ?? "").Trim().Replace(',', '.').Split(':');
+        if (parts.Length > 3)
+            return null;
+        double seconds = 0;
+        for (var i = 0; i < parts.Length; i++)
+        {
+            var style = i == parts.Length - 1 ? NumberStyles.AllowDecimalPoint : NumberStyles.None;
+            if (!double.TryParse(parts[i], style, CultureInfo.InvariantCulture, out var number) || (i > 0 && number >= 60))
+                return null;
+            seconds = seconds * 60 + number;
+        }
+        return seconds < 1_000_000 ? TimeSpan.FromSeconds(seconds) : null;
+    }
+
+    public static string DescribeTime(TimeSpan time) => time.TotalHours >= 1
+        ? $"{(int)time.TotalHours}:{time.Minutes:00}:{time.Seconds:00}"
+        : $"{time.Minutes}:{time.Seconds:00}";
+
     /// <summary>Reads a typed width or height in pixels.</summary>
     public static uint? ParsePixels(string? text) =>
         uint.TryParse((text ?? "").Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var pixels)

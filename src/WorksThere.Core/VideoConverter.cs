@@ -13,10 +13,11 @@ public sealed record VideoRecipe(
     PhotoQuality Quality = PhotoQuality.High,
     NameEndings? Endings = null,
     string? SaveFolder = null,
-    string? FallbackFolder = null);
+    string? FallbackFolder = null,
+    Trim? Trim = null);
 
 /// <summary>
-/// Converts one video at a time to an MP4 that plays nearly everywhere (H.264 and AAC), or to a GIF.
+/// Converts one video at a time to an MP4 that plays nearly everywhere (H.264 and AAC), a GIF, a sticker or an MP3.
 /// Never changes the original and never uses the network.
 /// </summary>
 public static class VideoConverter
@@ -74,12 +75,18 @@ public static class VideoConverter
         if (video.Duration <= TimeSpan.Zero)
             return ConversionResult.Fail("This video couldn't be read. It may be damaged or incomplete.");
 
+        if (recipe.Format == VideoFormat.Mp3 && video.AudioCodec is null)
+            return ConversionResult.Fail("This video has no sound.");
+        if ((recipe.Trim ?? new()).In(video.Duration) is not { } part)
+            return ConversionResult.Fail("The trim times leave nothing to convert. Check the start and end.");
+
         // Cutting it would lose something, so that's left to the person.
-        var tooLong = recipe.MaxLength is { } longest && video.Duration > longest
+        var tooLong = recipe.MaxLength is { } longest && part.Length > longest
             ? $" It's longer than the {longest.TotalMinutes:0} minutes allowed there."
             : "";
         var length = new FileInfo(inputPath).Length;
-        var playsAnywhere = recipe.Format == VideoFormat.Mp4
+        // A copied video can only be cut at certain frames, so trimming means encoding.
+        var playsAnywhere = recipe.Format == VideoFormat.Mp4 && part.Length == video.Duration
             && PlaysAnywhere(video, length, recipe.MaxBytes, recipe.MaxPicture ?? new());
         if (playsAnywhere && recipe.Remove == MetadataKinds.None && IsMp4(inputPath, video))
             return new(Outcome.AlreadyWorks, inputPath, length, "Already works there, so no copy was needed." + tooLong);
@@ -91,11 +98,13 @@ public static class VideoConverter
         long bytes = 0;
         var saved = FileSaver.Save(inputPath, options, temporary =>
         {
-            var job = new Job(inputPath, temporary, video, recipe, progress, cancel);
+            var job = new Job(inputPath, temporary, video, part, recipe, progress, cancel);
             if (recipe.Format == VideoFormat.Gif)
                 (width, height) = MakeGif(job);
             else if (recipe.Format == VideoFormat.Sticker)
                 MakeSticker(job);
+            else if (recipe.Format == VideoFormat.Mp3)
+                MakeMp3(job);
             else if (!playsAnywhere || !CopyStreams(job)) // Copying is quick and loses nothing.
                 (width, height) = MakeMp4(job);
             bytes = new FileInfo(temporary).Length;
@@ -108,7 +117,7 @@ public static class VideoConverter
             notes.Add(note);
         if (width + 1 < video.Width || height + 1 < video.Height) // One pixel can go to make the sides even.
             notes.Add($"Made smaller to fit ({video.Width} × {video.Height} before).");
-        if (recipe.Format == VideoFormat.Sticker && video.Duration.TotalSeconds > StickerSeconds + 0.05)
+        if (recipe.Format == VideoFormat.Sticker && part.Length.TotalSeconds > StickerSeconds + 0.05)
             notes.Add("Stickers can only have the first 3 seconds.");
         if (tooLong.Length > 0)
             notes.Add(tooLong.Trim());
@@ -169,17 +178,22 @@ public static class VideoConverter
     }
 
     private sealed record Job(
-        string Input, string Output, VideoInfo Video, VideoRecipe Recipe, Action<double> Progress, CancellationToken Cancel)
+        string Input, string Output, VideoInfo Video, (TimeSpan Start, TimeSpan Length) Part, VideoRecipe Recipe,
+        Action<double> Progress, CancellationToken Cancel)
     {
-        public double Seconds => Video.Duration.TotalSeconds;
+        public double Seconds => Part.Length.TotalSeconds;
         public long MaxBytes => Recipe.MaxBytes ?? long.MaxValue;
+
+        private string[] Cut => Part.Length == Video.Duration
+            ? []
+            : ["-ss", Exact(Part.Start.TotalSeconds), "-t", Exact(Part.Length.TotalSeconds)];
 
         /// <summary>Runs FFmpeg for this video. Returns false if the file became too large.</summary>
         public bool Run(IEnumerable<string> arguments, double from = 0, double to = 1, bool stopsWhenTooLarge = false)
         {
             var tooLarge = false;
             var (worked, text) = VideoTool.Run(
-                ["-y", .. VideoTool.Input(Input), "-progress", "pipe:1", "-nostats", .. arguments],
+                ["-y", .. Cut, .. VideoTool.Input(Input), "-progress", "pipe:1", "-nostats", .. arguments],
                 Cancel,
                 (reached, written) =>
                 {
@@ -331,6 +345,33 @@ public static class VideoConverter
         throw new ConversionFailedException("This video has too much going on for a sticker. Try a calmer or shorter one.");
     }
 
+    /// <summary>Bits per second.</summary>
+    internal static int Mp3Rate(PhotoQuality quality) => quality switch
+    {
+        PhotoQuality.Highest => 320_000,
+        PhotoQuality.High => 192_000,
+        PhotoQuality.Medium => 128_000,
+        _ => 96_000,
+    };
+
+    private static void MakeMp3(Job job)
+    {
+        var rate = Mp3Rate(job.Recipe.Quality);
+        // MP3 only has these speeds, and the file is as large as they say.
+        int[] speeds = [320_000, 256_000, 192_000, 160_000, 128_000, 96_000, 64_000, 48_000, 32_000];
+        var most = job.Recipe.MaxBytes is null ? rate : (job.MaxBytes - 5_000) * 8 / job.Seconds;
+        var speed = speeds.FirstOrDefault(s => s <= Math.Min(rate, most));
+        if (speed == 0)
+            throw new ConversionFailedException("This video is too long for sound that small. Try a larger size limit.");
+        job.Run(
+        [
+            "-map", "0:a:0", "-vn", "-c:a", "libmp3lame", "-ac", "2", "-ar", "44100", "-b:a", Whole(speed),
+            .. Tags(job), "-f", "mp3", job.Output,
+        ]);
+        if (new FileInfo(job.Output).Length > job.MaxBytes)
+            throw new ConversionFailedException("The sound couldn't be made that small. Try a larger size limit.");
+    }
+
     private static string GifFilter(VideoInfo video, (uint Width, uint Height) size, double framesPerSecond) =>
         $"[0:V:0]{Upright(video)}fps={framesPerSecond.ToString("0.###", CultureInfo.InvariantCulture)},"
         + $"scale={size.Width}:{size.Height}:flags=lanczos,setsar=1,split[a][b];"
@@ -351,16 +392,21 @@ public static class VideoConverter
     private static (uint Width, uint Height) Even((uint Width, uint Height) size) =>
         (Math.Max(2, size.Width & ~1u), Math.Max(2, size.Height & ~1u)); // H.264 needs even sides.
 
+    private static string Exact(double number) => number.ToString("0.###", CultureInfo.InvariantCulture);
+
     private static string Whole(double number) => Math.Floor(number).ToString(CultureInfo.InvariantCulture);
 
     /// <summary>Says which hidden details the new file keeps. When unsure what a detail is, it goes.</summary>
-    private static IEnumerable<string> Details(Job job)
+    private static IEnumerable<string> Details(Job job) =>
+        [.. Tags(job), "-movflags", job.Recipe.Remove == MetadataKinds.All ? "+faststart" : "+faststart+use_metadata_tags"];
+
+    private static IEnumerable<string> Tags(Job job)
     {
         var remove = job.Recipe.Remove;
         if (remove == MetadataKinds.All)
-            return ["-map_metadata", "-1", "-map_chapters", "-1", "-movflags", "+faststart"];
+            return ["-map_metadata", "-1", "-map_chapters", "-1"];
 
-        List<string> arguments = ["-movflags", "+faststart+use_metadata_tags"];
+        List<string> arguments = [];
         foreach (var tag in job.Video.Tags.Keys.Where(t => remove.HasFlag(KindOf(t))))
             arguments.AddRange(["-metadata", tag + "=", "-metadata:s", tag + "="]);
         // FFmpeg leaves this one out unless it's told the date.

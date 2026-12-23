@@ -9,10 +9,10 @@ has no accounts, ads or tracking.
 
 | Going to | What you get |
 | --- | --- |
-| Open on Any PC | A JPG, or an MP4 for videos |
+| Works Everywhere | JPG or MP4, for almost any device |
 | Send on Social Media | A file that fits the site you pick, such as Discord, Instagram or X |
 | Attach to an Email | Under 14 MB altogether, in one zip if you want |
-| Format/Resize | JPG, PNG, WebP, MP4 or GIF, with a size limit, width or height if you want |
+| Format/Resize | JPG, PNG, WebP, MP4, GIF or MP3, with a size limit, width or height if you want |
 
 The cog on each one changes its settings, such as a size limit or the photo quality. Each social media site has
 its own, such as your Discord plan. Reddit doesn't publish a limit for photos, so none is applied there. The limits and where
@@ -20,6 +20,7 @@ they come from are in [`SocialSite.cs`](src/WorksThere.Core/SocialSite.cs).
 
 Discord can turn videos into GIFs, and Telegram can make stickers. When X or Instagram would cut off a photo,
 the list offers to crop it or add borders. Nothing is cropped unless you ask.
+Videos can be trimmed in the list.
 
 The list shows each file's size and about how large it will be. The estimate comes from small parts of the file.
 

@@ -159,7 +159,7 @@ public sealed class MainWindowTests : IDisposable
     {
         var path = Path.Combine(_folder, "settings.json");
         var model = new MainViewModel(AppSettings.Load(path));
-        Get(model, DestinationKind.AnyPc).Quality = "Highest";
+        Get(model, DestinationKind.Everywhere).Quality = "Highest";
         Get(model, DestinationKind.Email).SizeText = "7.5";
         Get(model, DestinationKind.Email).SizeText = ""; // An email always needs a limit.
         Assert.True(Get(model, DestinationKind.Email).SizeProblem);
@@ -167,7 +167,7 @@ public sealed class MainWindowTests : IDisposable
         Get(model, DestinationKind.FormatResize).Quality = "Low";
 
         model = new MainViewModel(AppSettings.Load(path)); // As if the app was opened again.
-        Assert.Equal("Highest quality JPG or MP4", Get(model, DestinationKind.AnyPc).Description);
+        Assert.Equal("Highest", Get(model, DestinationKind.Everywhere).Quality);
         Assert.Equal(7_500_000, Get(model, DestinationKind.Email).LimitBytes);
         var format = Get(model, DestinationKind.FormatResize);
         Assert.Equal("WebP, low quality", format.Description);
@@ -405,7 +405,9 @@ public sealed class MainWindowTests : IDisposable
     [InlineData("""{"Format":"Heic"}""")]
     [InlineData("""{"Site":"Elsewhere"}""")]
     [InlineData("""{"SiteChoices":null}""")]
-    [InlineData("""{"AnyPcQuality":"Tiny"}""")]
+    [InlineData("""{"EverywhereQuality":"Tiny"}""")]
+    [InlineData("""{"FormatVideos":"Sticker"}""")]
+    [InlineData("""{"MetadataKinds":0}""")]
     public void Damaged_settings_fall_back_to_the_defaults(string content)
     {
         var path = Path.Combine(_folder, "settings.json");
@@ -419,7 +421,7 @@ public sealed class MainWindowTests : IDisposable
         var path = Path.Combine(_folder, "settings.json");
         File.WriteAllText(path, """{"NameStyle":"Short","AnyPcQuality":"Smaller"}""");
         var settings = AppSettings.Load(path);
-        Assert.Equal((NameStyle.Short, PhotoQuality.Medium), (settings.NameStyle, settings.AnyPcQuality));
+        Assert.Equal((NameStyle.Short, PhotoQuality.Medium), (settings.NameStyle, settings.EverywhereQuality));
     }
 
     [AvaloniaFact]
@@ -563,6 +565,65 @@ public sealed class MainWindowTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task A_video_can_be_trimmed_and_become_an_mp3()
+    {
+        var clip = Path.Combine(_folder, "clip.mp4");
+        VideoTool.Run(["-f", "lavfi", "-i", "testsrc2=s=320x240:d=8", "-f", "lavfi", "-i", "sine=d=8", "-pix_fmt", "yuv420p", clip],
+            TestContext.Current.CancellationToken);
+        var (window, model) = Open();
+        await model.AddPathsAsync([clip, Sample("a.heic")]);
+        for (var i = 0; i < 400 && model.Files.Any(f => f.Sample is null); i++)
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        var video = model.Files[0];
+        Assert.Equal((true, false), (video.CanTrim, model.Files[1].CanTrim));
+        Assert.EndsWith("already works there", video.Status);
+
+        video.IsTrimming = true;
+        Assert.EndsWith("already works there", video.Status); // Empty boxes keep all of it.
+        Assert.Equal("0:08", video.LengthText);
+        video.TrimStart = "0:05";
+        video.TrimEnd = "0:03";
+        Assert.True(video.TrimProblem);
+        Assert.False(model.ConvertCommand.CanExecute(null));
+        Capture(window, "4-trim");
+        video.TrimEnd = "0:07";
+        Assert.False(video.TrimProblem);
+        Assert.Contains("→ about", video.Status);
+
+        var format = Get(model, DestinationKind.FormatResize);
+        model.SelectedDestination = format;
+        Assert.Equal(3, format.VideoKindNames.Count);
+        Assert.Equal(2, Get(model, DestinationKind.Social).VideoKindNames.Count);
+        format.VideoKind = "MP3 Sound Only";
+        await model.ConvertCommand.ExecuteAsync(null);
+        Assert.InRange(new FileInfo(Path.Combine(_folder, "clip.mp3")).Length, 45_000, 55_000); // Two seconds.
+    }
+
+    [AvaloniaFact]
+    public void Choices_are_remembered_or_reset()
+    {
+        var path = Path.Combine(_folder, "settings.json");
+        MainViewModel Reopen() => new(AppSettings.Load(path), _ => true);
+        var model = Reopen();
+        model.SelectedDestination = Get(model, DestinationKind.Email);
+        model.RemoveMetadata = true;
+        model.RemoveDate = false;
+        model.UsesShortNames = true;
+
+        model = Reopen();
+        Assert.Equal(DestinationKind.Email, model.SelectedDestination.Kind);
+        Assert.Equal((true, true, false), (model.RemoveMetadata, model.RemoveLocation, model.RemoveDate));
+        model.ResetsWhenClosed = true;
+        model.UsesExplorerMenu = true;
+        Assert.True(model.UsesShortNames); // Nothing changes until the app closes.
+
+        model = Reopen();
+        Assert.Equal(DestinationKind.Everywhere, model.SelectedDestination.Kind);
+        Assert.Equal((false, true, true), (model.RemoveMetadata, model.UsesFullNames, model.UsesExplorerMenu));
+        Assert.True(model.ResetsWhenClosed);
+    }
+
+    [AvaloniaFact]
     public async Task Closing_during_a_conversion_leaves_nothing_half_made()
     {
         var clip = Path.Combine(_folder, "clip.mkv");
@@ -656,6 +717,16 @@ public sealed class MainWindowTests : IDisposable
         window.RequestedThemeVariant = ThemeVariant.Light;
         Capture(window, "6-about");
     }
+
+    [Theory]
+    [InlineData("5", 5.0)]
+    [InlineData("1:30", 90.0)]
+    [InlineData("1:02:03,5", 3723.5)]
+    [InlineData("1:75", null)]
+    [InlineData("-1", null)]
+    [InlineData("", null)]
+    public void Typed_times_are_understood(string text, double? seconds) =>
+        Assert.Equal(seconds, Sizes.ParseTime(text)?.TotalSeconds);
 
     [Theory]
     [InlineData("2", "MB", 2_000_000L)]

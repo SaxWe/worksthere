@@ -12,7 +12,7 @@ public enum FileState
 }
 
 /// <summary>One row in the file list.</summary>
-public sealed partial class FileItem(string path, Action? fixChanged = null) : ObservableObject
+public sealed partial class FileItem(string path, Action? choiceChanged = null) : ObservableObject
 {
     private static readonly (ShapeFix Fix, string Name)[] Fixes =
         [(ShapeFix.LeaveAsIs, "Leave As Is"), (ShapeFix.Crop, "Crop"), (ShapeFix.AddBorders, "Add Borders")];
@@ -22,14 +22,14 @@ public sealed partial class FileItem(string path, Action? fixChanged = null) : O
     public string Name { get; } = System.IO.Path.GetFileName(path);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsFailed), nameof(IsWorking), nameof(CanShow))]
+    [NotifyPropertyChangedFor(nameof(IsFailed), nameof(IsWorking), nameof(CanShow), nameof(CanTrim))]
     public partial FileState State { get; private set; }
 
     [ObservableProperty]
     public partial string Status { get; private set; } = Describe(LengthOf(path), null);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanShow))]
+    [NotifyPropertyChangedFor(nameof(CanShow), nameof(CanTrim))]
     public partial string? OutputPath { get; private set; }
 
     /// <summary>From 0 to 100. Photos are too quick to have steps, so theirs just shows activity.</summary>
@@ -46,14 +46,52 @@ public sealed partial class FileItem(string path, Action? fixChanged = null) : O
     public IReadOnlyList<string> FixNames { get; } = [.. Fixes.Select(f => f.Name)];
     public ShapeFix Fix => NeedsFix ? Fixes.Single(f => f.Name == FixName).Fix : ShapeFix.LeaveAsIs;
 
-    partial void OnFixNameChanged(string value) => fixChanged?.Invoke();
+    partial void OnFixNameChanged(string value) => choiceChanged?.Invoke();
+
+    /// <summary>Finished videos show their folder button in the same place.</summary>
+    public bool CanTrim => IsVideo && !CanShow;
+
+    /// <summary>Whether the start and end boxes are open. Closing them keeps the whole video.</summary>
+    [ObservableProperty]
+    public partial bool IsTrimming { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TrimProblem))]
+    public partial string TrimStart { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TrimProblem))]
+    public partial string TrimEnd { get; set; } = "";
+
+    /// <summary>The video's length, shown as the end when none is typed.</summary>
+    public string LengthText => Sample?.Duration is { } length ? Sizes.DescribeTime(length) : "End";
+
+    public Trim? Trim => IsVideo && IsTrimming ? new(Sizes.ParseTime(TrimStart), Sizes.ParseTime(TrimEnd)) : null;
+
+    public bool TrimProblem => IsTrimming
+        && (IsUnreadable(TrimStart) || IsUnreadable(TrimEnd) || Trim!.In(Sample?.Duration ?? TimeSpan.MaxValue) is null);
+
+    private static bool IsUnreadable(string? text) => !string.IsNullOrWhiteSpace(text) && Sizes.ParseTime(text) is null;
+
+    partial void OnIsTrimmingChanged(bool value) => TrimChanged();
+    partial void OnTrimStartChanged(string value) => TrimChanged();
+    partial void OnTrimEndChanged(string value) => TrimChanged();
+
+    private void TrimChanged()
+    {
+        OnPropertyChanged(nameof(TrimProblem));
+        choiceChanged?.Invoke();
+    }
 
     public bool IsWorking => State == FileState.Working;
     public bool IsFailed => State == FileState.Failed;
     public bool CanShow => State == FileState.Done && OutputPath is not null;
 
     /// <summary>What a small part of the file says about its size after converting. Null until it's known.</summary>
-    public FileSample? Sample { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LengthText))]
+    public partial FileSample? Sample { get; set; }
+
     public bool WasSampled { get; set; }
 
     public long? Length { get; } = LengthOf(path);

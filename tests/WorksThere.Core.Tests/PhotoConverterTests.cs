@@ -434,8 +434,8 @@ public sealed class PhotoConverterTests : IDisposable
     }
 
     [Theory]
-    [InlineData("example", DestinationKind.AnyPc, MetadataKinds.None, "example.jpg")]
-    [InlineData("example", DestinationKind.AnyPc, MetadataKinds.All, "example_nometa.jpg")]
+    [InlineData("example", DestinationKind.Everywhere, MetadataKinds.None, "example.jpg")]
+    [InlineData("example", DestinationKind.Everywhere, MetadataKinds.All, "example_nometa.jpg")]
     [InlineData("example", DestinationKind.Social, MetadataKinds.None, "example_discord.jpg")]
     [InlineData("example", DestinationKind.Social, MetadataKinds.All, "example_discord_nometa.jpg")]
     [InlineData("example", DestinationKind.Social, MetadataKinds.Location, "example_discord_lessmeta.jpg")]
@@ -566,7 +566,7 @@ public sealed class PhotoConverterTests : IDisposable
         string[] paths = [PhonePhoto("1.heic"), PhonePhoto("2.heic")];
 
         Assert.ThrowsAny<OperationCanceledException>(() => BatchConverter.Run(
-            paths, new(Get(DestinationKind.AnyPc)), _ => { }, (_, _) => stop.Cancel(), stop.Token));
+            paths, new(Get(DestinationKind.Everywhere)), _ => { }, (_, _) => stop.Cancel(), stop.Token));
 
         Assert.True(File.Exists(Path.Combine(_folder, "1.jpg")));
         Assert.False(File.Exists(Path.Combine(_folder, "2.jpg")));

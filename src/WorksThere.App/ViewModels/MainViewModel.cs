@@ -17,6 +17,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly List<string> _arrivedWhileWorking = [];
     private CancellationTokenSource? _stop;
     private bool _isSampling;
+    private readonly bool _isReady; // False while the saved choices are being read.
     private readonly CancellationTokenSource _closing = new();
 
     public ObservableCollection<FileItem> Files { get; } = [];
@@ -87,7 +88,13 @@ public sealed partial class MainViewModel : ObservableObject
         _picturesFolder = picturesFolder ?? FileSaver.PicturesFolder;
         _settings = settings;
         Destinations = [.. Destination.All.Select(d => new DestinationCard(d, settings, DestinationSettingsChanged))];
-        SelectedDestination = Destinations[0];
+        RemoveLocation = settings.MetadataKinds.HasFlag(MetadataKinds.Location);
+        RemoveDate = settings.MetadataKinds.HasFlag(MetadataKinds.DateTaken);
+        RemoveCamera = settings.MetadataKinds.HasFlag(MetadataKinds.Camera);
+        RemoveNames = settings.MetadataKinds.HasFlag(MetadataKinds.NamesAndNotes);
+        RemoveMetadata = settings.RemoveMetadata;
+        SelectedDestination = Destinations.Single(d => d.Kind == settings.Destination);
+        _isReady = true;
         _setExplorerMenu = setExplorerMenu;
         Files.CollectionChanged += (_, _) =>
         {
@@ -226,7 +233,7 @@ public sealed partial class MainViewModel : ObservableObject
         foreach (var file in Files)
         {
             file.NeedsFix = file.Sample is { } sample && !sample.ShowsIn(options.Destination.Shape);
-            file.Expect(file.Sample?.EstimateFor(options, Files.Count, file.Fix));
+            file.Expect(file.TrimProblem ? null : file.Sample?.EstimateFor(options, Files.Count, file.Fix, file.Trim));
         }
     }
 
@@ -249,7 +256,35 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     // A new choice means finished files need converting again.
-    partial void OnSelectedDestinationChanged(DestinationCard value) => ResetFiles();
+    partial void OnSelectedDestinationChanged(DestinationCard value)
+    {
+        SaveChoices();
+        ResetFiles();
+    }
+
+    private void SaveChoices()
+    {
+        if (!_isReady)
+            return;
+        _settings.Destination = SelectedDestination.Kind;
+        _settings.RemoveMetadata = RemoveMetadata;
+        if (ChosenMetadata != MetadataKinds.None)
+            _settings.MetadataKinds = ChosenMetadata;
+        _settings.Save();
+    }
+
+    public bool ResetsWhenClosed
+    {
+        get => _settings.ResetWhenClosed;
+        set
+        {
+            if (value == _settings.ResetWhenClosed)
+                return;
+            _settings.ResetWhenClosed = value;
+            _settings.Save();
+            OnPropertyChanged();
+        }
+    }
 
     private void DestinationSettingsChanged(DestinationCard card, bool selects)
     {
@@ -269,6 +304,7 @@ public sealed partial class MainViewModel : ObservableObject
         // Ticking it with nothing chosen would do nothing, so go back to removing everything.
         if (value && ChosenMetadata == MetadataKinds.None)
             RemoveLocation = RemoveDate = RemoveCamera = RemoveNames = true;
+        SaveChoices();
         ResetFiles();
     }
 
@@ -276,6 +312,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (ChosenMetadata == MetadataKinds.None)
             RemoveMetadata = false;
+        SaveChoices();
         ResetFiles();
     }
 
@@ -310,7 +347,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void ResetFiles()
     {
-        if (IsWorking)
+        if (IsWorking || !_isReady)
             return;
         foreach (var file in Files)
             file.Reset();
@@ -374,7 +411,7 @@ public sealed partial class MainViewModel : ObservableObject
         return (found, skipped);
     }
 
-    private bool CanConvert() => !IsWorking && NextBatch().Count > 0;
+    private bool CanConvert() => !IsWorking && NextBatch() is { Count: > 0 } batch && !batch.Any(f => f.TrimProblem);
 
     [RelayCommand(CanExecute = nameof(CanConvert))]
     private async Task ConvertAsync()
@@ -391,6 +428,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             var paths = batch.Select(f => f.Path).ToList();
             var fixes = batch.Select(f => f.Fix).ToList();
+            var trims = batch.Select(f => f.Trim).ToList();
 
             // Large files take longer, so they count for more of the total.
             var work = batch.Select(f => f.Length is > 0 and { } length ? (double)length : 1).ToList();
@@ -415,7 +453,8 @@ public sealed partial class MainViewModel : ObservableObject
                     batch[i].Progress = 100 * share;
                     Progress = 100 * (done + work[i] * share) / all;
                 }),
-                fixes));
+                fixes,
+                trims));
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 Notice = Summarize(batch, zip);

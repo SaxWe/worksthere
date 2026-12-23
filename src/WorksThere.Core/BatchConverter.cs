@@ -41,7 +41,8 @@ public sealed record BatchOptions(
 public static class BatchConverter
 {
     /// <summary>
-    /// Converts photos and videos in order. <paramref name="fixes"/> has one for each path. One failure doesn't stop the rest.
+    /// Converts photos and videos in order. <paramref name="fixes"/> and
+    /// <paramref name="trims"/> have one for each path. One failure doesn't stop the rest.
     /// </summary>
     /// <returns>The zip if one was asked for and there was something to put in it.</returns>
     public static ConversionResult? Run(
@@ -51,7 +52,8 @@ public static class BatchConverter
         Action<int, ConversionResult> finished,
         CancellationToken cancel = default,
         Action<int, double>? progress = null,
-        IReadOnlyList<ShapeFix>? fixes = null)
+        IReadOnlyList<ShapeFix>? fixes = null,
+        IReadOnlyList<Trim?>? trims = null)
     {
         var destination = options.Destination;
         var limit = options.PhotoLimit;
@@ -121,7 +123,8 @@ public static class BatchConverter
                 destination.Video?.MaxLength,
                 options.Quality,
                 endings,
-                saveFolder),
+                saveFolder,
+                Trim: trims?[i]),
             share => progress?.Invoke(i, share),
             cancel);
     }

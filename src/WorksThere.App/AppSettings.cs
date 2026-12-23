@@ -27,9 +27,9 @@ public sealed class AppSettings
     /// <summary>The name of the option picked for each site's own setting, such as the Discord plan.</summary>
     public Dictionary<SocialSiteKind, string> SiteChoices { get; set; } = [];
 
-    /// <summary>Whether videos become GIFs on Discord, and with "Format/Resize".</summary>
+    /// <summary>What videos become on Discord, and with "Format/Resize".</summary>
     public bool DiscordGifs { get; set; }
-    public bool FormatGifs { get; set; }
+    public VideoFormat FormatVideos { get; set; }
 
     /// <summary>The name of the tallest photo shape picked for each site that has one.</summary>
     public Dictionary<SocialSiteKind, string> SiteShapes { get; set; } = [];
@@ -38,7 +38,7 @@ public sealed class AppSettings
     public BorderColor Border { get; set; }
 
     public Dictionary<SocialSiteKind, PhotoQuality> SiteQualities { get; set; } = [];
-    public long EmailLimitBytes { get; set; } = 14 * Destination.Megabyte;
+    public long EmailLimitBytes { get; set; } = 14 * Core.Destination.Megabyte;
 
     public bool ZipEmails { get; set; }
 
@@ -47,9 +47,18 @@ public sealed class AppSettings
     public uint? ResizeWidth { get; set; }
     public uint? ResizeHeight { get; set; }
 
-    public PhotoQuality AnyPcQuality { get; set; } = PhotoQuality.High;
+    public PhotoQuality EverywhereQuality { get; set; } = PhotoQuality.High;
     public PhotoQuality FormatQuality { get; set; } = PhotoQuality.High;
     public PhotoFormat Format { get; set; } = PhotoFormat.Jpeg;
+
+    public DestinationKind Destination { get; set; }
+
+    /// <summary>Which hidden details go when "Remove Metadata" is ticked.</summary>
+    public MetadataKinds MetadataKinds { get; set; } = MetadataKinds.All;
+    public bool RemoveMetadata { get; set; }
+
+    /// <summary>Whether everything goes back to the defaults when the app closes.</summary>
+    public bool ResetWhenClosed { get; set; }
 
     /// <summary>Whether File Explorer's right-click menu has "Open in WorksThere".</summary>
     public bool ExplorerMenu { get; set; }
@@ -63,15 +72,20 @@ public sealed class AppSettings
         AppSettings? settings = null;
         try
         {
-            // Medium was called Smaller until version 0.1.3.
+            // Medium was called Smaller, and Works Everywhere was Any PC, until version 0.1.3.
             settings = JsonSerializer.Deserialize<AppSettings>(
-                File.ReadAllText(path).Replace("\"Smaller\"", "\"Medium\""), Json);
+                File.ReadAllText(path).Replace("\"Smaller\"", "\"Medium\"").Replace("\"AnyPcQuality\"", "\"EverywhereQuality\""), Json);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
         }
         if (settings is null || !settings.IsValid())
             settings = new AppSettings();
+        if (settings.ResetWhenClosed)
+        {
+            // Done when opening, so it also works if the PC was turned off. Windows' own menu isn't the app's to reset.
+            settings = new AppSettings { ResetWhenClosed = true, ExplorerMenu = settings.ExplorerMenu };
+        }
         settings._path = path;
         return settings;
     }
@@ -79,12 +93,15 @@ public sealed class AppSettings
     private bool IsValid() =>
         Enum.IsDefined(NameStyle)
         && Enum.IsDefined(Site)
+        && Enum.IsDefined(Destination)
+        && FormatVideos is (VideoFormat.Mp4 or VideoFormat.Gif or VideoFormat.Mp3)
+        && MetadataKinds is > MetadataKinds.None and <= MetadataKinds.All
         && SiteChoices is not null
         && SiteShapes is not null
         && Enum.IsDefined(Border)
         && SiteQualities is not null
         && SiteQualities.Values.All(Enum.IsDefined)
-        && Enum.IsDefined(AnyPcQuality)
+        && Enum.IsDefined(EverywhereQuality)
         && Enum.IsDefined(FormatQuality)
         && Format is (PhotoFormat.Jpeg or PhotoFormat.Png or PhotoFormat.WebP)
         && EmailLimitBytes is >= Sizes.Smallest and <= Sizes.Largest

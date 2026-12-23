@@ -27,6 +27,9 @@ public sealed class FileSample
     private double _mp4Rate; // Bytes per second at full size and high quality.
     private double _gifRate;
 
+    /// <summary>How long the video is, or null for a photo.</summary>
+    public TimeSpan? Duration => _video?.Duration;
+
     private FileSample(string path, uint width, uint height)
     {
         _path = path;
@@ -96,7 +99,7 @@ public sealed class FileSample
     public bool ShowsIn(PhotoShape? shape) => _photo is null || shape is null || shape.Shows(_width, _height);
 
     /// <summary>The expected result when this is one of <paramref name="files"/> files with the same choices.</summary>
-    public Estimate EstimateFor(BatchOptions options, int files = 1, ShapeFix fix = ShapeFix.LeaveAsIs)
+    public Estimate EstimateFor(BatchOptions options, int files = 1, ShapeFix fix = ShapeFix.LeaveAsIs, Trim? trim = null)
     {
         var max = _video is null ? options.PhotoLimit : options.MovieLimit;
         if (options.Destination.LimitCoversAllFiles)
@@ -116,13 +119,16 @@ public sealed class FileSample
         double bytes;
         if (_video is { } video)
         {
+            var length = (trim ?? new()).In(video.Duration)?.Length ?? TimeSpan.Zero;
+            if (options.VideoFormat == VideoFormat.Mp3)
+                return new((long)Math.Min(VideoConverter.Mp3Rate(options.Quality) / 8.0 * length.TotalSeconds, max ?? double.MaxValue));
             var isGif = options.VideoFormat == VideoFormat.Gif;
-            if (!isGif && VideoConverter.PlaysAnywhere(video, _length, max, picture))
+            if (!isGif && length == video.Duration && VideoConverter.PlaysAnywhere(video, _length, max, picture))
                 return new(_length, options.Remove == MetadataKinds.None && VideoConverter.IsMp4(_path, video));
             bytes = isGif
-                ? _gifRate * video.Duration.TotalSeconds
+                ? _gifRate * length.TotalSeconds
                 : (_mp4Rate * shrunk * VideoConverter.SizeFactor(options.Quality) + (video.AudioCodec is null ? 0 : 20_000))
-                    * video.Duration.TotalSeconds;
+                    * length.TotalSeconds;
         }
         else
         {

@@ -2,7 +2,7 @@ namespace WorksThere.Core;
 
 public enum DestinationKind
 {
-    AnyPc,
+    Everywhere,
     Social,
     Email,
     FormatResize,
@@ -42,7 +42,7 @@ public sealed record Destination(
 
     public static IReadOnlyList<Destination> All { get; } =
     [
-        new(DestinationKind.AnyPc, "Open on Any PC",
+        new(DestinationKind.Everywhere, "Works Everywhere",
             Set(PhotoFormat.Jpeg, PhotoFormat.Png)),
 
         // The limits depend on the site. They are in SocialSite.

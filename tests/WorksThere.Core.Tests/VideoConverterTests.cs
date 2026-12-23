@@ -202,6 +202,49 @@ public sealed class VideoConverterTests : IDisposable
         Assert.Equal(3, Directory.GetFiles(_folder).Length);
     }
 
+    [Theory]
+    [InlineData(VideoFormat.Mp4, null)]
+    [InlineData(VideoFormat.Mp4, 60_000L)]
+    [InlineData(VideoFormat.Gif, null)]
+    [InlineData(VideoFormat.Mp3, null)]
+    public void Trimming_keeps_only_the_chosen_part(VideoFormat format, long? max)
+    {
+        // Black for 2 seconds, then white.
+        Ffmpeg("-f", "lavfi", "-i", "color=black:s=320x180:d=2[a];color=white:s=320x180:d=3[b];[a][b]concat", "-f", "lavfi", "-i", "sine=d=5",
+            "-pix_fmt", "yuv420p", At("clip.mp4"));
+        var result = Convert(At("clip.mp4"), new(format, max, Trim: new(TimeSpan.FromSeconds(2.5), TimeSpan.FromSeconds(4))));
+        Assert.Equal(Outcome.Converted, result.Outcome);
+        if (format == VideoFormat.Mp3)
+        {
+            Assert.Equal(".mp3", Path.GetExtension(result.OutputPath));
+            Assert.InRange(result.OutputBytes, 192_000 / 8 * 1.4, 192_000 / 8 * 1.7);
+            return;
+        }
+        Assert.InRange(Read(result.OutputPath!).Duration.TotalSeconds, 1.4, 1.6);
+        Ffmpeg("-i", result.OutputPath!, "-frames:v", "1", At("first.png"));
+        using var first = new ImageMagick.MagickImage(At("first.png"));
+        Assert.True(first.GetPixels().GetPixel(10, 10).ToColor()!.R > 240);
+    }
+
+    [Fact]
+    public void Impossible_trims_and_missing_sound_are_explained()
+    {
+        var input = Make("silent.mp4", "320x240", 2, sound: false);
+        Assert.Contains("trim", Convert(input, new(Trim: new(TimeSpan.FromSeconds(3)))).Message);
+        Assert.Equal("This video has no sound.", Convert(input, new(VideoFormat.Mp3)).Message);
+        Assert.Equal(Outcome.AlreadyWorks, Convert(input, new(Trim: new(End: TimeSpan.FromSeconds(9)))).Outcome);
+    }
+
+    [Fact]
+    public void Mp3_keeps_or_loses_its_tags_and_fits_a_limit()
+    {
+        var input = Make("song.mkv", "320x240", 4, extra: ["-metadata", "title=Secret Title"]);
+        string Text(ConversionResult r) => System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(r.OutputPath!)).Replace("\0", "");
+        Assert.Contains("Secret Title", Text(Convert(input, new(VideoFormat.Mp3))));
+        Assert.DoesNotContain("Secret Title", Text(Convert(input, new(VideoFormat.Mp3, Remove: MetadataKinds.All))));
+        Assert.InRange(Convert(input, new(VideoFormat.Mp3, 40_000)).OutputBytes, 20_000, 40_000);
+    }
+
     [Fact]
     public void Too_long_videos_are_converted_with_a_note()
     {

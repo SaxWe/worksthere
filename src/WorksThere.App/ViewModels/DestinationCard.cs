@@ -25,7 +25,12 @@ public sealed partial class DestinationCard : ObservableObject
     private static readonly Dictionary<SocialSiteKind, string[]> SiteChoiceNames =
         SocialSite.All.ToDictionary(s => s.Kind, s => s.Choices.Select(c => c.Name).ToArray());
 
-    private static readonly (bool Gif, string Name)[] VideoKinds = [(false, "MP4 Video"), (true, "GIF Without Sound")];
+    private static readonly (VideoFormat Format, string Name)[] VideoKinds =
+    [
+        (VideoFormat.Mp4, "MP4 Video"),
+        (VideoFormat.Gif, "GIF Without Sound"),
+        (VideoFormat.Mp3, "MP3 Sound Only"),
+    ];
 
     private static readonly Dictionary<SocialSiteKind, string[]> SiteShapeNames =
         SocialSite.All.ToDictionary(s => s.Kind, s => (s.Shapes ?? []).Select(c => c.Name).ToArray());
@@ -34,6 +39,7 @@ public sealed partial class DestinationCard : ObservableObject
     private readonly AppSettings _settings;
     private readonly Action<DestinationCard, bool> _changed;
     private bool _showing;
+    private string[]? _videoKindNames;
 
     /// <param name="changed">Called after a choice, with true when it means the files are going here.</param>
     public DestinationCard(Destination destination, AppSettings settings, Action<DestinationCard, bool> changed)
@@ -58,13 +64,14 @@ public sealed partial class DestinationCard : ObservableObject
     public bool AsksPixels => AsksFormat;
     public bool AsksFormat => Kind == DestinationKind.FormatResize;
     public bool AsksVideoKind => AsksFormat || (AsksSite && _settings.Site == SocialSiteKind.Discord);
-    public bool AsksQuality => Kind == DestinationKind.AnyPc || (AsksSite && !PickedChoice.IsSticker) || (AsksFormat && PickedFormat != PhotoFormat.Png);
+    public bool AsksQuality => Kind == DestinationKind.Everywhere || (AsksSite && !PickedChoice.IsSticker) || (AsksFormat && PickedFormat != PhotoFormat.Png);
 
     /// <summary>What the person gets with the current choices.</summary>
     public string Description => Kind switch
     {
         DestinationKind.Social when LimitBytes is { } limit => (PickedChoice.IsSticker ? "Stickers under " : "Under ") + Sizes.Describe(limit) + " each",
-        DestinationKind.AnyPc or DestinationKind.Social => $"{Quality} quality JPG or MP4",
+        DestinationKind.Everywhere => "JPG or MP4, for almost any device",
+        DestinationKind.Social => $"{Quality} quality JPG or MP4",
         DestinationKind.Email => $"Under {Sizes.Describe(LimitBytes!.Value)} altogether",
         _ => string.Join(", ", FormatParts()),
     };
@@ -87,7 +94,7 @@ public sealed partial class DestinationCard : ObservableObject
 
     public string Hint => Kind switch
     {
-        DestinationKind.AnyPc => "Videos become MP4 files that play nearly anywhere.",
+        DestinationKind.Everywhere => "Photos become JPG and videos become MP4.",
         DestinationKind.Social => PickedSite.Hint,
         DestinationKind.Email => "For all files together. Many mail services stop at 20 to 25 MB, and sending adds about a third.",
         _ => "Sizes are for each file. Everything keeps its shape and is never enlarged."
@@ -111,7 +118,9 @@ public sealed partial class DestinationCard : ObservableObject
     }
 
     public VideoFormat PickedVideoFormat =>
-        AsksVideoKind && (AsksSite ? _settings.DiscordGifs : _settings.FormatGifs) ? VideoFormat.Gif : VideoFormat.Mp4;
+        AsksFormat ? _settings.FormatVideos
+        : AsksVideoKind && _settings.DiscordGifs ? VideoFormat.Gif
+        : VideoFormat.Mp4;
 
     public long? LimitBytes => Kind switch
     {
@@ -133,7 +142,7 @@ public sealed partial class DestinationCard : ObservableObject
 
     public PhotoQuality PickedQuality => Kind switch
     {
-        DestinationKind.AnyPc => _settings.AnyPcQuality,
+        DestinationKind.Everywhere => _settings.EverywhereQuality,
         DestinationKind.Social => _settings.SiteQualities.GetValueOrDefault(_settings.Site, PhotoQuality.High),
         DestinationKind.FormatResize => _settings.FormatQuality,
         _ => PhotoQuality.High,
@@ -158,7 +167,8 @@ public sealed partial class DestinationCard : ObservableObject
     public IReadOnlyList<string> BorderNames { get; } = Enum.GetNames<BorderColor>();
     public IReadOnlyList<string> QualityNames { get; } = [.. Qualities.Select(q => q.Name)];
     public IReadOnlyList<string> FormatNames { get; } = [.. Formats.Select(f => f.Name)];
-    public IReadOnlyList<string> VideoKindNames { get; } = [.. VideoKinds.Select(v => v.Name)];
+    public IReadOnlyList<string> VideoKindNames => _videoKindNames ??=
+        [.. VideoKinds.Where(v => AsksFormat || v.Format != VideoFormat.Mp3).Select(v => v.Name)];
     public IReadOnlyList<string> SizeUnits { get; } = ["MB", "KB"];
     public string SizeTitle => AsksFormat ? "Size Limit (Optional)" : "Size Limit";
     public string? SizePlaceholder => AsksFormat ? "None" : null;
@@ -204,8 +214,8 @@ public sealed partial class DestinationCard : ObservableObject
         set => Choose(value, Quality, () =>
         {
             var quality = Qualities.Single(q => q.Name == value).Quality;
-            if (Kind == DestinationKind.AnyPc)
-                _settings.AnyPcQuality = quality;
+            if (Kind == DestinationKind.Everywhere)
+                _settings.EverywhereQuality = quality;
             else if (AsksSite)
                 _settings.SiteQualities[_settings.Site] = quality;
             else
@@ -227,14 +237,14 @@ public sealed partial class DestinationCard : ObservableObject
 
     public string VideoKind
     {
-        get => VideoKinds.Single(v => v.Gif == (PickedVideoFormat == VideoFormat.Gif)).Name;
+        get => VideoKinds.Single(v => v.Format == PickedVideoFormat).Name;
         set => Choose(value, VideoKind, () =>
         {
-            var gif = VideoKinds.Single(v => v.Name == value).Gif;
+            var format = VideoKinds.Single(v => v.Name == value).Format;
             if (AsksSite)
-                _settings.DiscordGifs = gif;
+                _settings.DiscordGifs = format == VideoFormat.Gif;
             else
-                _settings.FormatGifs = gif;
+                _settings.FormatVideos = format;
         });
     }
 
