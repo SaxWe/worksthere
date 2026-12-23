@@ -10,9 +10,7 @@
         <TextBlock Classes="quiet" Text="{Binding Version}" />
       </StackPanel>
       <TextBlock TextWrapping="Wrap" Text="Made by SaxWe." />
-      <!-- When the updater is added, the last sentence becomes:
-           "This app only goes online to check for updates, which can be turned off in Settings." -->
-      <TextBlock TextWrapping="Wrap" Text="Your files are converted on this PC and never uploaded. WorksThere does not collect or share your data. This version never goes online." />
+      <TextBlock TextWrapping="Wrap" Text="Your files are converted on this PC and never uploaded. WorksThere does not collect or share your data. This app only goes online to check for updates, which can be turned off in Settings." />
       <TextBlock TextWrapping="Wrap" Text="WorksThere is free software under the GNU General Public License, version 3 or later. It comes with no warranty. You may share and change it under the same license." />
 
       <TextBlock Classes="heading" Text="Built With" Margin="0,8,0,0" />

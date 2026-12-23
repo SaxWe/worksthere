@@ -44,18 +44,25 @@ make these shorter or turn them off.
 New files go next to the originals, or to a WorksThere folder in Pictures if you choose that in Settings.
 
 Settings can also add "Open in WorksThere" to File Explorer's right-click menu for the files it opens. It's off
-until you turn it on. Before deleting the app's folder, turn it off again to remove the entry.
+until you turn it on. On Windows 11 it's in the main menu if the version is signed, and under "Show more options"
+otherwise. Uninstalling WorksThere removes it.
 
 Settings has an Appearance page. The Standard theme has a light, dark and black mode and any accent color you
 like, which is made lighter or darker where text would be hard to read. Eight more themes bring their own
 colors, font and background: Midnight, Forest, Retro, Terminal, Sunset, Paper, Candy and Blueprint.
 
+WorksThere looks for a new version on GitHub when it opens, and installs it after you close it. That's the only thing
+it goes online for, and you can turn it off in Settings.
+
 ## Trying a test version safely
 
 1. Download the test zip from Releases and extract it.
 2. `test-photos` has a made-up sample in every format. Add copies of your own files if you like.
-3. Double-click `Try in Windows Sandbox`. The app opens in a temporary Windows with no internet
+3. Double-click `Try in Windows Sandbox`. The app is installed in a temporary Windows with no internet
    (this needs Windows Pro).
+
+`Test Every Feature in Windows Sandbox` does it all by itself: it installs the app, uses every feature on the samples,
+updates it, uninstalls it and opens a report.
 
 ## For developers
 
@@ -64,12 +71,16 @@ You need the .NET SDK version in [`global.json`](global.json).
 ```
 dotnet test                      # all tests (needs FFmpeg on the PATH, or its path in WORKSTHERE_FFMPEG)
 dotnet run --project src/WorksThere.App
-pwsh packaging/pack.ps1          # the Windows test package, in artifacts/
+pwsh packaging/pack.ps1          # the installer and the test package, in artifacts/ (on Windows, with the Windows SDK)
 ```
 
 - `src/WorksThere.Core` converts photos. Destinations and their limits are in `Destination.cs`.
 - `src/WorksThere.App` is the window. Every theme's colors, fonts and corners are in `Theme/Themes.cs`, and
   text sizes and spacing in `Theme/Styles.axaml`.
+- `src/WorksThere.Menu` is the entry in the main right-click menu of Windows 11. It's described in
+  `packaging/menu/AppxManifest.xml`.
+- `FeatureTest.cs` in the app is the test that uses every feature. `dotnet test` runs it too, without Windows' own parts.
+- [Velopack](https://velopack.io) makes the installer and the updates. `packaging/pack.ps1` says how to sign them.
 - `tools/PhotoViewer` is a small viewer for the sandbox test package. It isn't part of the app.
 - Every package has a fixed version and a recorded checksum in `packages.lock.json`. After changing
   a version on purpose, run `dotnet restore` and commit the updated lock files.
@@ -92,6 +103,7 @@ WorksThere is made by SaxWe and built on other people's open source work:
 - [Avalonia](https://github.com/AvaloniaUI/Avalonia), by AvaloniaUI OÜ, draws the window (MIT)
 - The themes use the fonts Arimo, Bitter, Figtree, Fredoka, IBM Plex, Nunito, Nunito Sans, Sora and Source Serif 4, by
   their authors (SIL Open Font License 1.1)
+- [Velopack](https://github.com/velopack/velopack), by Velopack Ltd. and contributors, installs and updates the app (MIT)
 - [.NET](https://github.com/dotnet/runtime), by the .NET Foundation and contributors (MIT)
 
 Each build has a `licenses` folder with the full list and every license text.

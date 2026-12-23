@@ -13,6 +13,7 @@ public sealed partial class MainViewModel : ObservableObject
 {
     private readonly AppSettings _settings;
     private readonly Func<bool, bool>? _setExplorerMenu;
+    private readonly Func<bool, Task<bool>>? _setMainMenu;
     private readonly string _picturesFolder;
     private readonly List<string> _arrivedWhileWorking = [];
     private CancellationTokenSource? _stop;
@@ -25,8 +26,7 @@ public sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<FileItem> Files { get; } = [];
     public IReadOnlyList<DestinationCard> Destinations { get; }
 
-    public string Version { get; } =
-        "Version " + Assembly.GetExecutingAssembly().GetName().Version!.ToString(3);
+    public string Version { get; }
 
     [ObservableProperty]
     public partial DestinationCard SelectedDestination { get; set; }
@@ -83,6 +83,7 @@ public sealed partial class MainViewModel : ObservableObject
     public bool ShowsGeneral => !ShowsAbout && !ShowsSystem && !ShowsAppearance;
 
     public AppearanceViewModel Appearance { get; }
+    public UpdatesViewModel Updates { get; }
 
     public bool IsIdle => !IsWorking;
     public bool HasFiles => Files.Count > 0;
@@ -93,13 +94,18 @@ public sealed partial class MainViewModel : ObservableObject
     private static string CountOf(int files) => files == 1 ? "1 file" : $"{files} files";
 
     /// <param name="setExplorerMenu">Adds or removes the right-click entry and says if that worked. Null hides the choice.</param>
+    /// <param name="setMainMenu">Moves the entry to the main menu of Windows 11, or takes it away, and says if it's there now.</param>
+    /// <param name="updates">Null hides the choices about updates.</param>
     /// <param name="picturesFolder">Used instead of Pictures\WorksThere by the tests.</param>
     public MainViewModel(
-        AppSettings settings, Func<bool, bool>? setExplorerMenu = null, string? picturesFolder = null)
+        AppSettings settings, Func<bool, bool>? setExplorerMenu = null, string? picturesFolder = null, IUpdates? updates = null,
+        Func<bool, Task<bool>>? setMainMenu = null)
     {
         _picturesFolder = picturesFolder ?? FileSaver.PicturesFolder;
         _settings = settings;
         Appearance = new(settings);
+        Updates = new(settings, updates);
+        Version = "Version " + (updates?.Version ?? Assembly.GetExecutingAssembly().GetName().Version!.ToString(3));
         Destinations = [.. Destination.All.Select(d => new DestinationCard(d, settings, DestinationSettingsChanged))];
         RemoveLocation = settings.MetadataKinds.HasFlag(MetadataKinds.Location);
         RemoveDate = settings.MetadataKinds.HasFlag(MetadataKinds.DateTaken);
@@ -109,6 +115,9 @@ public sealed partial class MainViewModel : ObservableObject
         SelectedDestination = Destinations.Single(d => d.Kind == settings.Destination);
         _isReady = true;
         _setExplorerMenu = setExplorerMenu;
+        _setMainMenu = setMainMenu;
+        if (settings.ExplorerMenu)
+            SetMainMenu();
         Files.CollectionChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(HasFiles));
@@ -182,8 +191,33 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 _settings.ExplorerMenu = value;
                 _settings.Save();
+                SetMainMenu();
             }
             OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Finishes when Windows has made the latest change to its menu.</summary>
+    public Task MainMenuWork { get; private set; } = Task.CompletedTask;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ExplorerMenuNote))]
+    public partial bool IsInMainMenu { get; private set; }
+
+    public string ExplorerMenuNote => IsInMainMenu
+        ? "It's in the main right-click menu."
+        : "On Windows 11, it's under “Show more options”.";
+
+    /// <summary>Moving the entry takes Windows a few seconds, so that happens one change at a time in the background.</summary>
+    private void SetMainMenu()
+    {
+        if (_setMainMenu is not null)
+            MainMenuWork = MoveAsync(MainMenuWork);
+
+        async Task MoveAsync(Task before)
+        {
+            await before;
+            IsInMainMenu = await _setMainMenu!(_settings.ExplorerMenu);
         }
     }
 
@@ -485,7 +519,8 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             var paths = batch.Select(f => f.Path).ToList();
-            var fixes = batch.Select(f => f.Fix).ToList();
+            // A file that wasn't looked at yet gets what the destination says, or a quick press would skip the crop.
+            var fixes = batch.Select(f => f.Sample is null ? SelectedDestination.PickedFix : f.Fix).ToList();
             var trims = batch.Select(f => f.Trim).ToList();
             var crops = batch.Select(f => f.Crop).ToList();
 

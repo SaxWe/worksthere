@@ -53,6 +53,8 @@ internal static class OfficeApp
 
     private static bool IsSlides(string path) => SlideExtensions.Has(path);
 
+    public static bool CanRead(string path) => Find(path).Count > 0;
+
     private static IReadOnlyList<Maker> Find(string path)
     {
         List<Maker> makers = [];

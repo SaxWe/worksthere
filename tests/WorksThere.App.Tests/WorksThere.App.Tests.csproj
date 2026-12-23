@@ -15,5 +15,7 @@
     <ProjectReference Include="../../src/WorksThere.App/WorksThere.App.csproj" />
     <ProjectReference Include="../../tools/PhotoViewer/PhotoViewer.csproj" />
     <Content Include="../WorksThere.Core.Tests/Samples/*" LinkBase="Samples" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../packaging/samples/**" LinkBase="AllSamples" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../packaging/menu/AppxManifest.xml" Link="AppxManifest.xml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -1,13 +1,12 @@
 # Runs inside the sandbox. The shared folder is read-only, and WorksThere saves next to
-# the originals, so everything is copied to the sandbox's own desktop first.
+# the originals, so the test files are copied to the sandbox's own desktop first.
 $shared = 'C:\WorksThereTest'
-$copy = Join-Path ([Environment]::GetFolderPath('Desktop')) 'WorksThere test'
-$photos = Join-Path $copy 'test-photos'
-Copy-Item $shared $copy -Recurse
-Get-ChildItem $copy -Recurse -File | Unblock-File
+$photos = Join-Path ([Environment]::GetFolderPath('Desktop')) 'test-photos'
+Copy-Item (Join-Path $shared 'test-photos') $photos -Recurse
+Get-ChildItem $photos -Recurse -File | Unblock-File
 
-& (Join-Path $PSScriptRoot 'photo-viewer.ps1') -Package $shared -Target 'C:\PhotoViewer'
+$app = & (Join-Path $PSScriptRoot 'install.ps1') -Package $shared
+& (Join-Path $PSScriptRoot 'photo-viewer.ps1') -App (Split-Path $app) -Viewer (Join-Path $shared 'sandbox\viewer') -Target 'C:\PhotoViewer'
 
 Start-Process explorer.exe -ArgumentList "`"$photos`""
 Start-Process 'C:\PhotoViewer\PhotoViewer.exe' -ArgumentList "`"$photos`""
-Start-Process (Join-Path $copy 'app\WorksThere.exe')

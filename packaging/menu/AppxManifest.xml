@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only tells Windows 11 about the entry in its main right-click menu. The app itself is installed by its own
+     installer. pack.ps1 fills in the version and the publisher, which must be the one in the certificate. -->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+         xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+         xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
+         IgnorableNamespaces="uap uap10 rescap com desktop4 desktop5">
+  <Identity Name="SaxWe.WorksThere.Menu" Publisher="CN=WorksThere" Version="0.0.0.0" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>WorksThere Right-Click Menu</DisplayName>
+    <PublisherDisplayName>SaxWe</PublisherDisplayName>
+    <Logo>logo-50.png</Logo>
+    <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
+  </Properties>
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="unvirtualizedResources" />
+  </Capabilities>
+  <Applications>
+    <Application Id="WorksThere" Executable="WorksThere.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
+      <uap:VisualElements AppListEntry="none" DisplayName="WorksThere" Description="Convert files by choosing where they're going"
+                          BackgroundColor="transparent" Square150x150Logo="logo-150.png" Square44x44Logo="logo-44.png" />
+      <Extensions>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:SurrogateServer DisplayName="WorksThere right-click menu">
+              <com:Class Id="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" Path="WorksThere.Menu.dll" ThreadingModel="STA" />
+            </com:SurrogateServer>
+          </com:ComServer>
+        </com:Extension>
+        <desktop4:Extension Category="windows.fileExplorerContextMenus">
+          <desktop4:FileExplorerContextMenus>
+            <desktop5:ItemType Type=".heic"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".heif"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".hif"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".avif"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".jpg"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".jpeg"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".jfif"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".png"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".webp"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".tif"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".tiff"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".bmp"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".mp4"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".mov"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".m4v"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".mkv"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".webm"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".avi"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".wmv"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".mpg"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".mpeg"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".mts"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".m2ts"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".3gp"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".flv"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".gif"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".mp3"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".m4a"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".wav"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".flac"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".aac"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".ogg"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".oga"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".opus"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".wma"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".aif"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".aiff"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".m4b"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".mka"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".weba"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".caf"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".amr"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".qta"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".pdf"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".xlsx"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".xlsm"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".xlsb"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".xls"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".csv"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".tsv"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".md"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".markdown"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".html"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".htm"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".epub"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".txt"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".docx"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".doc"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".docm"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".rtf"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".odt"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".pptx"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".ppt"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".pptm"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".ppsx"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".odp"><desktop5:Verb Id="WorksThereOpen" Clsid="6f0c4a0e-1f7b-4e53-9f0a-3c1a3f0f7d52" /></desktop5:ItemType>
+          </desktop4:FileExplorerContextMenus>
+        </desktop4:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>

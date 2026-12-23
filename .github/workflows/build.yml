@@ -19,7 +19,7 @@ env:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -37,12 +37,13 @@ jobs:
         shell: pwsh
         run: |
           ./packaging/pack.ps1
-          "PACKAGE=$((Get-ChildItem artifacts -Directory).FullName)" >> $env:GITHUB_ENV
-          "NAME=$((Get-ChildItem artifacts -Directory).Name)" >> $env:GITHUB_ENV
+          $package = Get-Item artifacts/*-test
+          "PACKAGE=$($package.FullName)" >> $env:GITHUB_ENV
+          "NAME=$($package.Name)" >> $env:GITHUB_ENV
 
       - name: Check that the app opens
         shell: pwsh
-        run: ./packaging/check-app.ps1 -App "$env:PACKAGE/app/WorksThere.exe" -Screenshot "$env:RUNNER_TEMP/window.png"
+        run: ./packaging/check-app.ps1 -App artifacts/app/WorksThere.exe -Screenshot "$env:RUNNER_TEMP/window.png"
 
       - name: Check the sandbox settings
         shell: powershell # The older PowerShell that every Windows PC has.
@@ -51,11 +52,17 @@ jobs:
           [xml]$settings = Get-Content "$env:RUNNER_TEMP\test.wsb"
           if ($settings.Configuration.Networking -ne 'Disable') { throw 'The internet must be off.' }
           if ($settings.Configuration.MappedFolders.MappedFolder.HostFolder -ne $env:PACKAGE) { throw 'Wrong folder.' }
+          & "$env:PACKAGE\sandbox\start.ps1" -SettingsFile "$env:RUNNER_TEMP\test-all.wsb" -NoLaunch -TestEverything
+          [xml]$settings = Get-Content "$env:RUNNER_TEMP\test-all.wsb"
+          if ($settings.Configuration.Networking -ne 'Disable') { throw 'The internet must be off.' }
+          $folders = @($settings.Configuration.MappedFolders.MappedFolder)
+          if ($folders.Count -ne 2 -or $folders[0].ReadOnly -ne 'true' -or $folders[1].HostFolder -notlike "$env:PACKAGE\test-results\*") { throw 'Wrong folders.' }
+          Remove-Item "$env:PACKAGE\test-results" -Recurse
 
           # A name with spaces, as people have.
           $photo = "$env:RUNNER_TEMP\my test photo.heic"
           Copy-Item "$env:PACKAGE\test-photos\sample.heic" $photo
-          & "$env:PACKAGE\sandbox\photo-viewer.ps1" -Package $env:PACKAGE -Target "$env:RUNNER_TEMP\PhotoViewer"
+          & "$env:PACKAGE\sandbox\photo-viewer.ps1" -App artifacts\app -Viewer "$env:PACKAGE\sandbox\viewer" -Target "$env:RUNNER_TEMP\PhotoViewer"
           & packaging\check-app.ps1 -App "$env:RUNNER_TEMP\PhotoViewer\PhotoViewer.exe" -Open $photo -Title 'my test photo.heic - Photo Viewer'
 
           foreach ($extension in '.mp4', '.mov', '.webm', '.gif', '.mp3', '.m4a', '.wav', '.flac', '.pdf', '.html') {
@@ -75,7 +82,7 @@ jobs:
           # Turn it on the way the app remembers it, then open the app so it adds the entry.
           New-Item "$env:APPDATA\WorksThere" -ItemType Directory -Force | Out-Null
           '{"ExplorerMenu":true}' | Set-Content "$env:APPDATA\WorksThere\settings.json"
-          & packaging\check-app.ps1 -App "$env:PACKAGE\app\WorksThere.exe"
+          & packaging\check-app.ps1 -App artifacts\app\WorksThere.exe
 
           $folder = (New-Item "$env:RUNNER_TEMP\right click" -ItemType Directory).FullName
           foreach ($name in 'one.heic', 'two.jpg', 'three.mp4') { Copy-Item "$env:PACKAGE\test-photos\sample.heic" "$folder\$name" }
@@ -104,6 +111,52 @@ jobs:
           $apps | Stop-Process
           if (-not $found) { throw 'The three files did not arrive in one window.' }
           Write-Host 'Three right-clicked files opened in one window.'
+          Remove-Item "$env:APPDATA\WorksThere" -Recurse
+
+      # The same as "Test Every Feature in Windows Sandbox".
+      - name: Install the app and test every feature
+        shell: powershell
+        timeout-minutes: 20
+        run: |
+          & "$env:PACKAGE\sandbox\test-everything.ps1" -Package $env:PACKAGE -Results "$env:RUNNER_TEMP\results" -NoOpen
+          $rows = Get-Content "$env:RUNNER_TEMP\results\results.jsonl" -Encoding UTF8 | ForEach-Object { $_ | ConvertFrom-Json }
+          $rows | Where-Object Result -NE 'Passed' | Format-List Group, Name, Result, Note
+          if ($rows | Where-Object Result -EQ 'Failed') { throw 'Some features failed.' }
+          if (@($rows).Count -lt 100) { throw "Only $(@($rows).Count) steps ran." }
+
+      - name: Check the main right-click menu
+        shell: powershell
+        run: |
+          $app = & "$env:PACKAGE\sandbox\install.ps1" -Package $env:PACKAGE -Silent
+          New-Item "$env:APPDATA\WorksThere" -ItemType Directory -Force | Out-Null
+          '{"ExplorerMenu":true}' | Set-Content "$env:APPDATA\WorksThere\settings.json"
+          $process = Start-Process $app -PassThru
+          for ($i = 0; $i -lt 90 -and -not (Get-AppxPackage SaxWe.WorksThere.Menu); $i++) { Start-Sleep 1 }
+          Get-AppxPackage SaxWe.WorksThere.Menu | Format-List PackageFullName, SignatureKind, Status
+          Start-Sleep 5
+          Stop-Process $process
+          if (Test-Path 'HKCU:\Software\Classes\SystemFileAssociations\.heic\shell\WorksThere.Open') { throw 'The entry is in both menus.' }
+
+          $photo = "$env:RUNNER_TEMP\right click\one.heic"
+          & packaging\check-main-menu.ps1 -File $photo
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          for ($i = 0; $i -lt 40 -and -not $found; $i++) {
+              Start-Sleep -Milliseconds 500
+              $process = @(Get-Process WorksThere -ErrorAction SilentlyContinue)
+              if ($process.Count -ne 1 -or $process[0].MainWindowHandle -eq 0) { continue }
+              $window = [Windows.Automation.AutomationElement]::FromHandle($process[0].MainWindowHandle)
+              $button = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), 'Convert 1 File'
+              $found = $window.FindFirst('Descendants', $button)
+          }
+          $process | Stop-Process
+          if (-not $found) { throw 'The file did not arrive in the app.' }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: feature-test-results
+          path: ${{ runner.temp }}/results
+          retention-days: 14
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

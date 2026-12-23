@@ -70,6 +70,9 @@ public sealed class AppSettings
     public PaperSize Paper { get; set; }
     public bool CombinePdf { get; set; }
 
+    /// <summary>The only thing the app ever goes online for.</summary>
+    public bool CheckForUpdates { get; set; } = true;
+
     /// <summary>The look of the app. Mode and color are for the Standard theme.</summary>
     public ThemeKind Theme { get; set; }
     public ThemeMode Mode { get; set; }
@@ -109,8 +112,7 @@ public sealed class AppSettings
             settings = new AppSettings();
         if (settings.ResetWhenClosed)
         {
-            // Done when opening, so it also works if the PC was turned off. Windows' own menu isn't the app's to
-            // reset, and the look says nothing about how files are converted.
+            // Done when opening, so it also works if the PC was turned off. Only choices about converting are reset.
             settings = new AppSettings
             {
                 ResetWhenClosed = true,
@@ -119,6 +121,7 @@ public sealed class AppSettings
                 Mode = settings.Mode,
                 Color = settings.Color,
                 CustomColor = settings.CustomColor,
+                CheckForUpdates = settings.CheckForUpdates,
             };
         }
         settings._path = path;
@@ -154,6 +157,18 @@ public sealed class AppSettings
         && Enum.IsDefined(Paper)
         && EmailLimitBytes is >= Sizes.Smallest and <= Sizes.Largest
         && (ResizeLimitBytes is null or (>= Sizes.Smallest and <= Sizes.Largest));
+
+    /// <summary>Removes the saved choices when the app is uninstalled.</summary>
+    public static void DeleteFolder()
+    {
+        try
+        {
+            Directory.Delete(Path.GetDirectoryName(DefaultPath)!, recursive: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
 
     /// <summary>Saves the choices. If that isn't possible they still apply until the app closes.</summary>
     public void Save()

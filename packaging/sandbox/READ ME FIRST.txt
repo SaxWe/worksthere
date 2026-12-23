@@ -1,27 +1,49 @@
 WorksThere test version
 
-1. Extract the whole zip file (right-click it, "Extract All").
-2. The "samples" folder in "test-photos" has a made-up file in every format WorksThere
+Extract the whole zip file first (right-click it, "Extract All"). Then there are two ways to test.
+Both open a separate, temporary Windows with no internet. Nothing on your PC changes.
+
+
+TEST EVERY FEATURE BY ITSELF
+
+1. Double-click "Test Every Feature in Windows Sandbox". Windows may ask if you trust the file.
+2. Leave the sandbox alone for about 10 minutes. WorksThere is installed, uses every feature on
+   the sample files, updates itself to a practice version and is uninstalled again. The
+   top of its window says which step it's at.
+3. A report opens on your own PC, with every step and a picture of anything that failed. It
+   stays in the "test-results" folder. That folder is the only place on your PC
+   that this sandbox can write to. If something failed, send the report's folder.
+
+
+TRY IT YOURSELF
+
+1. The "samples" folder in "test-photos" has a made-up file in every format WorksThere
    opens. To try your own files too, put copies of them in "test-photos". Never your only copies.
-3. Double-click "Try in Windows Sandbox". Windows may ask if you trust the file.
-4. A separate, temporary Windows opens with no internet. After a short wait,
+2. Double-click "Try in Windows Sandbox". After a short wait the installer runs, and
    WorksThere, the test photos and a small photo viewer open by themselves.
-5. Drag files into WorksThere, pick where they are going and press Convert.
+3. Drag files into WorksThere, pick where they are going and press Convert.
    The new files appear in the same test-photos folder and in the photo viewer,
    which also shows what metadata each photo has. Double-click a video, GIF or sound
    file to play it in Edge, where PDFs and web pages open too. MKV files and H.265
    videos may not play there. The sandbox has no app for Excel files and ebooks.
    To see what's in a new one, add it to WorksThere and save it as CSV or HTML.
-   You can also drag the whole samples folder into WorksThere. The files in "Should
-   Not Open" are broken on purpose, so WorksThere can say what's wrong with them.
    Added files after the sandbox opened? They are in C:\WorksThereTest, which is
    read-only, so their new files go to Pictures\WorksThere instead.
-6. Word and PowerPoint files need Microsoft Office or LibreOffice, and the sandbox has
-   neither. To try them, download LibreOffice for Windows on your own PC from
-   libreoffice.org, and put the .msi file in the test-photos folder before step 3.
-   In the sandbox, double-click it, install it, then convert the files in samples\Documents.
-7. Close the sandbox when you are done. Everything inside it is deleted, and
-   nothing on your PC has changed.
+4. A practice update is included. WorksThere says that a new version is ready soon after it
+   opens. Press "Restart Now", or close the app and open it again from the desktop.
+   Settings, About shows the new version number. Nothing else is different in it.
+5. For the right-click menu, open Settings, System and tick "Open in WorksThere". It takes a few
+   seconds to appear. On Windows 11 it's in the main menu, not under "Show more options".
+6. Close the sandbox when you are done. Everything inside it is deleted.
+
+
+WORD AND POWERPOINT FILES
+
+They need Microsoft Office or LibreOffice, and the sandbox has neither. To test them, download
+LibreOffice for Windows on your own PC from libreoffice.org, and put the .msi file in the
+test-photos folder before you start. "Test Every Feature" installs it by itself. In the other
+sandbox, double-click it to install it.
+
 
 You need Windows 10 or 11 Pro with Windows Sandbox turned on. If it is off,
-step 3 tells you how to turn it on.
+the launchers tell you how to turn it on.

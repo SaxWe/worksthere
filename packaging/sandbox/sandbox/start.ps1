@@ -1,8 +1,25 @@
 # Opens Windows Sandbox with the internet and clipboard sharing off, and this folder read-only.
 # Sandbox settings files need the full folder path, so one is made here each time.
-param([string]$SettingsFile = (Join-Path $env:TEMP 'WorksThere test.wsb'), [switch]$NoLaunch)
+param([string]$SettingsFile = (Join-Path $env:TEMP 'WorksThere test.wsb'), [switch]$NoLaunch, [switch]$TestEverything)
 
 $ErrorActionPreference = 'Stop'
+$script = 'inside.ps1'
+$shared = ''
+$opener = ''
+if ($TestEverything) {
+    # The report has to outlive the sandbox, so the sandbox may write in this one new folder.
+    $script = 'test-everything.ps1'
+    $opener = 'cmd.exe /c start ' # Shows what it's doing. Otherwise the sandbox hides it.
+    $results = Join-Path (Split-Path $PSScriptRoot) "test-results\$(Get-Date -Format 'yyyy-MM-dd HH.mm.ss')"
+    New-Item $results -ItemType Directory -Force | Out-Null
+    $shared = @"
+    <MappedFolder>
+      <HostFolder>$([Security.SecurityElement]::Escape($results))</HostFolder>
+      <SandboxFolder>C:\WorksThereResults</SandboxFolder>
+      <ReadOnly>false</ReadOnly>
+    </MappedFolder>
+"@
+}
 $folder = [Security.SecurityElement]::Escape((Split-Path $PSScriptRoot))
 
 @"
@@ -18,9 +35,10 @@ $folder = [Security.SecurityElement]::Escape((Split-Path $PSScriptRoot))
       <SandboxFolder>C:\WorksThereTest</SandboxFolder>
       <ReadOnly>true</ReadOnly>
     </MappedFolder>
+$shared
   </MappedFolders>
   <LogonCommand>
-    <Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\WorksThereTest\sandbox\inside.ps1</Command>
+    <Command>${opener}powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\WorksThereTest\sandbox\$script</Command>
   </LogonCommand>
 </Configuration>
 "@ | Set-Content -LiteralPath $SettingsFile -Encoding UTF8
@@ -36,3 +54,17 @@ if (-not (Test-Path "$env:SystemRoot\System32\WindowsSandbox.exe") -and -not (Te
 }
 
 Start-Process -FilePath $SettingsFile
+
+if ($TestEverything) {
+    Write-Host 'The sandbox is starting. It installs WorksThere and tests every feature by itself.'
+    Write-Host 'This takes about 10 minutes. Please leave its window open, and do not click in it.'
+    $report = Join-Path $results 'report.html'
+    for ($i = 0; $i -lt 3600 -and -not (Test-Path $report); $i++) { Start-Sleep -Seconds 1 }
+    if (-not (Test-Path $report)) {
+        Write-Host 'No report arrived after an hour. The sandbox may have been closed too early.'
+        exit 1
+    }
+    Start-Sleep -Seconds 2
+    Write-Host "Finished. The report stays in: $results"
+    Start-Process $report
+}

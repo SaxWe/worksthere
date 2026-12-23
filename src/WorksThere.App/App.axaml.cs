@@ -43,14 +43,14 @@ public sealed class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var settings = AppSettings.Load(AppSettings.DefaultPath);
-            // Written again each time, in case the app's folder has moved.
-            if (settings.ExplorerMenu)
-                SetExplorerMenu(true);
-
-            var model = new MainViewModel(settings, SetExplorerMenu);
+            var test = desktop.Args is [FeatureTest.Argument, var samples, var results] ? (Samples: samples, Results: results, Work: FeatureTest.CreateWorkFolder()) : default;
+            var settings = AppSettings.Load(test.Work is null ? AppSettings.DefaultPath : Path.Combine(test.Work, "settings.json"));
+            var model = new MainViewModel(
+                settings, SetExplorerMenu, picturesFolder: test.Work is null ? null : Path.Combine(test.Work, "Pictures"), updates: OperatingSystem.IsWindows() ? new ReleaseUpdates() : null, setMainMenu: SetMainMenuAsync);
             var window = new MainWindow { DataContext = model };
             Follow(model.Appearance, window);
+            model.Updates.CloseRequested += window.Close;
+            window.Closed += (_, _) => model.Updates.Closed();
             desktop.MainWindow = window;
             Program.Instance?.OnReceived(paths => Dispatcher.UIThread.Post(() =>
             {
@@ -59,6 +59,21 @@ public sealed class App : Application
                 window.Activate();
                 _ = model.OpenPathsAsync(paths);
             }));
+            if (test.Work is not null)
+            {
+                window.Opened += async (_, _) =>
+                {
+                    var everything = new FeatureTest(window, model, test.Samples, test.Results, test.Work);
+                    await everything.RunAsync();
+                    await model.FinishAsync();
+                    Directory.Delete(test.Work, recursive: true);
+                    desktop.Shutdown(everything.Failures == 0 ? 0 : 1);
+                };
+                base.OnFrameworkInitializationCompleted();
+                return;
+            }
+
+            _ = model.Updates.StartAsync();
             // Files dropped on the app's icon arrive as arguments.
             if (desktop.Args is { Length: > 0 } paths)
                 _ = model.AddPathsAsync(paths);
@@ -68,4 +83,20 @@ public sealed class App : Application
 
     private static bool SetExplorerMenu(bool on) =>
         OperatingSystem.IsWindows() && ExplorerMenu.Set(on, Environment.ProcessPath!);
+
+    /// <summary>The entry is in one of the two menus, never in both.</summary>
+    private static async Task<bool> SetMainMenuAsync(bool on)
+    {
+        if (!OperatingSystem.IsWindows())
+            return false;
+        if (!on)
+        {
+            await MainMenu.RemoveAsync();
+            return false;
+        }
+        var isThere = await MainMenu.AddAsync();
+        // Written again each time, in case the app's folder has moved.
+        ExplorerMenu.Set(!isThere, Environment.ProcessPath!);
+        return isThere;
+    }
 }

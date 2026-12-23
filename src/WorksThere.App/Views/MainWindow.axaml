@@ -12,6 +12,15 @@
         DragDrop.AllowDrop="True">
   <Panel>
     <theme:Backdrop>
+    <DockPanel>
+      <Border DockPanel.Dock="Top" Classes="panel" Margin="24,16,24,0" Padding="16,8" DataContext="{Binding Updates}"
+              IsVisible="{Binding Ready, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Text="{Binding ReadyNote}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+          <Button Grid.Column="1" Classes="plain" Content="Restart Now" Command="{Binding RestartNowCommand}"
+                  IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsIdle}" />
+        </Grid>
+      </Border>
     <Grid ColumnDefinitions="*,340" ColumnSpacing="24" Margin="24,20,24,24">
 
       <!-- Files -->
@@ -179,6 +188,7 @@
         </StackPanel>
       </Grid>
     </Grid>
+    </DockPanel>
     </theme:Backdrop>
 
     <views:SettingsView IsVisible="{Binding ShowsSettings}" />
