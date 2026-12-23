@@ -2,26 +2,29 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:WorksThere.App.ViewModels"
              xmlns:views="using:WorksThere.App.Views"
+             xmlns:theme="using:WorksThere.App.Theme"
              x:Class="WorksThere.App.Views.SettingsView"
-             x:DataType="vm:MainViewModel"
-             Background="{DynamicResource WindowBrush}">
+             x:DataType="vm:MainViewModel">
+  <theme:Backdrop>
   <Grid ColumnDefinitions="210,*">
     <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
-      <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="6" Margin="16,20,16,24">
+      <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" RowSpacing="6" Margin="16,20,16,24">
         <Button Classes="plain" Content="Back" Command="{Binding CloseSettingsCommand}" />
         <Button Grid.Row="1" Classes="tab" Classes.selected="{Binding ShowsGeneral}"
                 Content="General" Command="{Binding ShowGeneralCommand}" />
+        <Button Grid.Row="2" Classes="tab" Classes.selected="{Binding ShowsAppearance}"
+                Content="Appearance" Command="{Binding ShowAppearanceCommand}" />
         <!-- System stays the last one when others are added. -->
-        <Button Grid.Row="2" Classes="tab" Classes.selected="{Binding ShowsSystem}"
+        <Button Grid.Row="3" Classes="tab" Classes.selected="{Binding ShowsSystem}"
                 Content="System" Command="{Binding ShowSystemCommand}" />
-        <Button Grid.Row="4" Classes="tab" Classes.selected="{Binding ShowsAbout}"
+        <Button Grid.Row="5" Classes="tab" Classes.selected="{Binding ShowsAbout}"
                 Content="About" Command="{Binding ShowAboutCommand}" />
       </Grid>
     </Border>
 
     <ScrollViewer Grid.Column="1" IsVisible="{Binding ShowsGeneral}">
       <StackPanel MaxWidth="620" HorizontalAlignment="Left" Margin="32,24,24,32" Spacing="14">
-        <TextBlock Text="General" FontSize="26" FontWeight="SemiBold" />
+        <TextBlock Text="General" Classes="title" />
         <TextBlock Classes="heading" Text="Save To" />
         <RadioButton GroupName="Folder" IsChecked="{Binding SavesToOriginalFolder}">
           <StackPanel Spacing="1">
@@ -62,12 +65,12 @@
 
     <ScrollViewer Grid.Column="1" IsVisible="{Binding ShowsSystem}">
       <StackPanel MaxWidth="620" HorizontalAlignment="Left" Margin="32,24,24,32" Spacing="14">
-        <TextBlock Text="System" FontSize="26" FontWeight="SemiBold" />
+        <TextBlock Text="System" Classes="title" />
         <TextBlock Classes="heading" Text="Saved Settings" />
         <CheckBox IsChecked="{Binding ResetsWhenClosed}">
           <StackPanel Spacing="1">
             <TextBlock Text="Reset Settings When Closed" TextWrapping="Wrap" />
-            <TextBlock Classes="quiet" Text="Otherwise every choice is still there the next time you open the app. The File Explorer choice is never reset." TextWrapping="Wrap" />
+            <TextBlock Classes="quiet" Text="Otherwise every choice is still there the next time you open the app. The theme and the File Explorer choice are never reset." TextWrapping="Wrap" />
           </StackPanel>
         </CheckBox>
 
@@ -85,6 +88,8 @@
       </StackPanel>
     </ScrollViewer>
 
+    <views:AppearanceView Grid.Column="1" DataContext="{Binding Appearance}" IsVisible="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).ShowsAppearance}" />
     <views:AboutView Grid.Column="1" IsVisible="{Binding ShowsAbout}" />
   </Grid>
+  </theme:Backdrop>
 </UserControl>

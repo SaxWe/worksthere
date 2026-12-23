@@ -2,9 +2,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:WorksThere.App.ViewModels"
              xmlns:views="using:WorksThere.App.Views"
+             xmlns:theme="using:WorksThere.App.Theme"
              x:Class="WorksThere.App.Views.CropView"
-             x:DataType="vm:CropViewModel"
-             Background="{DynamicResource WindowBrush}">
+             x:DataType="vm:CropViewModel">
+  <theme:Backdrop>
   <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14" Margin="24,20,24,24">
     <StackPanel Spacing="2">
       <TextBlock Classes="heading" Text="{Binding File.Name, StringFormat='Crop {0}'}" TextTrimming="CharacterEllipsis" />
@@ -37,4 +38,5 @@
               Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ClosePanelCommand}" />
     </Grid>
   </Grid>
+  </theme:Backdrop>
 </UserControl>

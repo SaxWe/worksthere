@@ -76,7 +76,13 @@ public sealed partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowsGeneral))]
     public partial bool ShowsSystem { get; private set; }
 
-    public bool ShowsGeneral => !ShowsAbout && !ShowsSystem;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsGeneral))]
+    public partial bool ShowsAppearance { get; private set; }
+
+    public bool ShowsGeneral => !ShowsAbout && !ShowsSystem && !ShowsAppearance;
+
+    public AppearanceViewModel Appearance { get; }
 
     public bool IsIdle => !IsWorking;
     public bool HasFiles => Files.Count > 0;
@@ -93,6 +99,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         _picturesFolder = picturesFolder ?? FileSaver.PicturesFolder;
         _settings = settings;
+        Appearance = new(settings);
         Destinations = [.. Destination.All.Select(d => new DestinationCard(d, settings, DestinationSettingsChanged))];
         RemoveLocation = settings.MetadataKinds.HasFlag(MetadataKinds.Location);
         RemoveDate = settings.MetadataKinds.HasFlag(MetadataKinds.DateTaken);
@@ -676,13 +683,16 @@ public sealed partial class MainViewModel : ObservableObject
     private void CloseSettings() => ShowsSettings = false;
 
     [RelayCommand]
-    private void ShowGeneral() => (ShowsSystem, ShowsAbout) = (false, false);
+    private void ShowGeneral() => (ShowsAppearance, ShowsSystem, ShowsAbout) = (false, false, false);
 
     [RelayCommand]
-    private void ShowSystem() => (ShowsSystem, ShowsAbout) = (true, false);
+    private void ShowAppearance() => (ShowsAppearance, ShowsSystem, ShowsAbout) = (true, false, false);
 
     [RelayCommand]
-    private void ShowAbout() => (ShowsSystem, ShowsAbout) = (false, true);
+    private void ShowSystem() => (ShowsAppearance, ShowsSystem, ShowsAbout) = (false, true, false);
+
+    [RelayCommand]
+    private void ShowAbout() => (ShowsAppearance, ShowsSystem, ShowsAbout) = (false, false, true);
 
     /// <summary>Opens the page that helps with a failed file, in the browser. Only when the person presses its button.</summary>
     [RelayCommand]

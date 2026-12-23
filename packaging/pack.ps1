@@ -62,6 +62,10 @@ Copy-Item (Join-Path $ffmpeg 'ffmpeg.exe') $app
 $target = New-Item (Join-Path $licenses 'FFmpeg') -ItemType Directory
 Copy-Item (Join-Path $ffmpeg 'LICENSE'), (Join-Path $ffmpeg 'README.txt') $target
 $summary += 'FFmpeg, with x264, x265, libaom, libvpx, Opus and LAME', '  By the FFmpeg developers, VideoLAN, MulticoreWare, the Alliance for Open Media, the WebM project, Xiph.Org and the LAME project. Built by Gyan Doshi. License: GPL 3', '  https://ffmpeg.org', ''
+
+# The fonts of the themes.
+Copy-Item (Join-Path $PSScriptRoot 'licenses/fonts') (Join-Path $licenses 'Fonts') -Recurse
+$summary += 'Fonts: Arimo, Bitter, Figtree, Fredoka, IBM Plex Mono, IBM Plex Sans, Nunito, Nunito Sans, Sora and Source Serif 4', '  By the authors named in the Fonts folder. License: SIL Open Font License 1.1', '  https://fonts.google.com', ''
 $summary | Set-Content (Join-Path $licenses 'Libraries.txt')
 
 # Everything needed to try the app safely.

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using WorksThere.App.Theme;
 using WorksThere.App.ViewModels;
 using WorksThere.Core;
 
@@ -69,6 +70,13 @@ public sealed class AppSettings
     public PaperSize Paper { get; set; }
     public bool CombinePdf { get; set; }
 
+    /// <summary>The look of the app. Mode and color are for the Standard theme.</summary>
+    public ThemeKind Theme { get; set; }
+    public ThemeMode Mode { get; set; }
+    public ThemeColor Color { get; set; }
+    public string CustomColor { get; set; } = FirstCustomColor;
+    public const string FirstCustomColor = "#E0B400";
+
     public DestinationKind Destination { get; set; }
 
     /// <summary>Which hidden details go when "Remove Metadata" is ticked.</summary>
@@ -101,8 +109,17 @@ public sealed class AppSettings
             settings = new AppSettings();
         if (settings.ResetWhenClosed)
         {
-            // Done when opening, so it also works if the PC was turned off. Windows' own menu isn't the app's to reset.
-            settings = new AppSettings { ResetWhenClosed = true, ExplorerMenu = settings.ExplorerMenu };
+            // Done when opening, so it also works if the PC was turned off. Windows' own menu isn't the app's to
+            // reset, and the look says nothing about how files are converted.
+            settings = new AppSettings
+            {
+                ResetWhenClosed = true,
+                ExplorerMenu = settings.ExplorerMenu,
+                Theme = settings.Theme,
+                Mode = settings.Mode,
+                Color = settings.Color,
+                CustomColor = settings.CustomColor,
+            };
         }
         settings._path = path;
         return settings;
@@ -114,6 +131,10 @@ public sealed class AppSettings
         && Enum.IsDefined(Destination)
         && Enum.IsDefined(FormatVideos) && FormatVideos != VideoFormat.Sticker
         && FormatSound.IsSound()
+        && Enum.IsDefined(Theme)
+        && Enum.IsDefined(Mode)
+        && Enum.IsDefined(Color)
+        && Avalonia.Media.Color.TryParse(CustomColor, out _)
         && Enum.IsDefined(FormatSheets)
         && Enum.IsDefined(FormatText)
         && DiscordPhotos is (null or PhotoFormat.Jpeg or PhotoFormat.Png or PhotoFormat.WebP)

@@ -46,6 +46,10 @@ New files go next to the originals, or to a WorksThere folder in Pictures if you
 Settings can also add "Open in WorksThere" to File Explorer's right-click menu for the files it opens. It's off
 until you turn it on. Before deleting the app's folder, turn it off again to remove the entry.
 
+Settings has an Appearance page. The Standard theme has a light, dark and black mode and any accent color you
+like, which is made lighter or darker where text would be hard to read. Eight more themes bring their own
+colors, font and background: Midnight, Forest, Retro, Terminal, Sunset, Paper, Candy and Blueprint.
+
 ## Trying a test version safely
 
 1. Download the test zip from Releases and extract it.
@@ -64,8 +68,8 @@ pwsh packaging/pack.ps1          # the Windows test package, in artifacts/
 ```
 
 - `src/WorksThere.Core` converts photos. Destinations and their limits are in `Destination.cs`.
-- `src/WorksThere.App` is the window. Colors are in `Theme/Colors.axaml` and shapes and text sizes
-  in `Theme/Styles.axaml`.
+- `src/WorksThere.App` is the window. Every theme's colors, fonts and corners are in `Theme/Themes.cs`, and
+  text sizes and spacing in `Theme/Styles.axaml`.
 - `tools/PhotoViewer` is a small viewer for the sandbox test package. It isn't part of the app.
 - Every package has a fixed version and a recorded checksum in `packages.lock.json`. After changing
   a version on purpose, run `dotnet restore` and commit the updated lock files.
@@ -86,6 +90,8 @@ WorksThere is made by SaxWe and built on other people's open source work:
 - [ReverseMarkdown](https://github.com/mysticmind/reversemarkdown-net), by Babu Annamalai, writes Markdown (MIT)
 - [AngleSharp](https://anglesharp.github.io), by Florian Rappl and contributors, reads web pages and ebooks (MIT)
 - [Avalonia](https://github.com/AvaloniaUI/Avalonia), by AvaloniaUI OÜ, draws the window (MIT)
+- The themes use the fonts Arimo, Bitter, Figtree, Fredoka, IBM Plex, Nunito, Nunito Sans, Sora and Source Serif 4, by
+  their authors (SIL Open Font License 1.1)
 - [.NET](https://github.com/dotnet/runtime), by the .NET Foundation and contributors (MIT)
 
 Each build has a `licenses` folder with the full list and every license text.
