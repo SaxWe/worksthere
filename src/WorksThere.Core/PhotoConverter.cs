@@ -39,12 +39,6 @@ public static class PhotoConverter
     private const uint ShrunkQuality = 80;
     private const uint SmallestSide = 200;
     private const long LargestInput = 1_000_000_000;
-    private const int LongestName = 250; // Windows allows 255. This leaves room for a number.
-    private const int WriteProtected = unchecked((int)0x80070013);
-
-    /// <summary>The WorksThere folder inside Pictures.</summary>
-    public static string PicturesFolder => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "WorksThere");
 
     static PhotoConverter()
     {
@@ -115,27 +109,16 @@ public static class PhotoConverter
             return ConversionResult.Fail("This photo can't be made that small. Try a larger size limit.");
 
         var notes = new List<string>();
-        string output;
-        try
-        {
-            var folder = recipe.SaveFolder ?? Path.GetDirectoryName(Path.GetFullPath(inputPath))!;
-            Directory.CreateDirectory(folder);
-            output = Save(folder, inputPath, encoded, recipe, cancel);
-        }
-        catch (Exception e) when (IsReadOnlyFolder(e))
-        {
-            try
-            {
-                var folder = recipe.FallbackFolder ?? PicturesFolder;
-                Directory.CreateDirectory(folder);
-                output = Save(folder, inputPath, encoded, recipe, cancel);
-                notes.Add("It's in Pictures > WorksThere because the original folder is locked.");
-            }
-            catch (Exception again) when (IsReadOnlyFolder(again))
-            {
-                return ConversionResult.Fail("Windows didn't allow saving this photo. Try the other folder under Save To in Settings.");
-            }
-        }
+        var saved = FileSaver.Save(
+            inputPath,
+            new(recipe.Endings ?? NameEndings.None, PhotoFormats.ExtensionFor(recipe.Format), recipe.SaveFolder,
+                recipe.FallbackFolder, KeepsDate: !recipe.Remove.HasFlag(MetadataKinds.DateTaken)),
+            temporary => File.WriteAllBytes(temporary, encoded),
+            cancel);
+        if (saved.Path is not { } output)
+            return ConversionResult.Fail(saved.Note!);
+        if (saved.Note is { } note)
+            notes.Add(note);
 
         if (damaged)
             notes.Add("Part of this photo may be damaged, so check the result.");
@@ -302,51 +285,6 @@ public static class PhotoConverter
                 return image.ToByteArray(MagickFormat.Png);
             default:
                 throw new ArgumentOutOfRangeException(nameof(format), format, "The app can't save this format.");
-        }
-    }
-
-    // Access denied, or a write-protected drive such as a locked memory card.
-    private static bool IsReadOnlyFolder(Exception e) =>
-        e is UnauthorizedAccessException || e is IOException { HResult: WriteProtected };
-
-    /// <summary>Saves in the folder, adding a number instead of replacing anything.</summary>
-    private static string Save(
-        string folder, string inputPath, byte[] data, PhotoRecipe recipe, CancellationToken cancel)
-    {
-        var extension = PhotoFormats.ExtensionFor(recipe.Format);
-        var name = (recipe.Endings ?? NameEndings.None).AddTo(Path.GetFileNameWithoutExtension(inputPath));
-        if (name.Length + extension.Length > LongestName)
-            throw new PathTooLongException();
-
-        // Written under a temporary name first, so a half-saved photo never looks finished.
-        var temporary = Path.Combine(folder, $".worksthere-{Guid.NewGuid():N}.tmp");
-        try
-        {
-            File.WriteAllBytes(temporary, data);
-            // Keeps photos in order by date, unless the date is meant to go.
-            if (!recipe.Remove.HasFlag(MetadataKinds.DateTaken))
-                File.SetLastWriteTimeUtc(temporary, File.GetLastWriteTimeUtc(inputPath));
-            cancel.ThrowIfCancellationRequested();
-
-            for (var number = 1; ; number++)
-            {
-                var candidate = Path.Combine(folder, number == 1 ? name + extension : $"{name} ({number}){extension}");
-                if (File.Exists(candidate) || Directory.Exists(candidate))
-                    continue;
-                try
-                {
-                    File.Move(temporary, candidate, overwrite: false);
-                    return candidate;
-                }
-                catch (IOException) when (File.Exists(candidate))
-                {
-                    // Another program just took this name. Try the next one.
-                }
-            }
-        }
-        finally
-        {
-            File.Delete(temporary);
         }
     }
 }

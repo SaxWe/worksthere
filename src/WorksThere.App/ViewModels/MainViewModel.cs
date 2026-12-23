@@ -83,7 +83,7 @@ public sealed partial class MainViewModel : ObservableObject
     public MainViewModel(
         AppSettings settings, Func<bool, bool>? setExplorerMenu = null, string? picturesFolder = null)
     {
-        _picturesFolder = picturesFolder ?? PhotoConverter.PicturesFolder;
+        _picturesFolder = picturesFolder ?? FileSaver.PicturesFolder;
         _settings = settings;
         Destinations = [.. Destination.All.Select(d => new DestinationCard(d, settings, DestinationSettingsChanged))];
         SelectedDestination = Destinations[0];

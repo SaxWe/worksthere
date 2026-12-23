@@ -2,4 +2,9 @@
   <ItemGroup>
     <PackageReference Include="Magick.NET-Q8-x64" Version="15.1.2" />
   </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="WorksThere.Core.Tests" />
+    <InternalsVisibleTo Include="WorksThere.App.Tests" />
+  </ItemGroup>
 </Project>

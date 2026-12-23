@@ -1,0 +1,185 @@
+using System.Diagnostics;
+using WorksThere.Core;
+using Xunit;
+
+namespace WorksThere.Core.Tests;
+
+public sealed class VideoConverterTests : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("worksthere-video-test-").FullName;
+
+    static VideoConverterTests()
+    {
+        // The app only uses the FFmpeg it comes with. Tests get theirs from the PC.
+        VideoTool.Program = Environment.GetEnvironmentVariable("WORKSTHERE_FFMPEG") ?? "ffmpeg";
+    }
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    private string At(string name) => Path.Combine(_folder, name);
+
+    private string Make(string name, string size = "640x360", double seconds = 2, bool sound = true, params string[] extra)
+    {
+        string[] arguments =
+        [
+            "-v", "error", "-f", "lavfi", "-i", FormattableString.Invariant($"testsrc2=s={size}:r=30:d={seconds}"),
+            .. sound ? ["-f", "lavfi", "-i", FormattableString.Invariant($"sine=d={seconds}")] : Array.Empty<string>(),
+            "-pix_fmt", "yuv420p", "-preset", "ultrafast", .. extra, At(name),
+        ];
+        Ffmpeg(arguments);
+        return At(name);
+    }
+
+    private static void Ffmpeg(params string[] arguments)
+    {
+        var (worked, text) = VideoTool.Run(arguments, TestContext.Current.CancellationToken);
+        Assert.True(worked, text);
+    }
+
+    private static ConversionResult Convert(string path, VideoRecipe recipe, Action<double>? progress = null) =>
+        VideoConverter.Convert(path, recipe, progress, TestContext.Current.CancellationToken);
+
+    private static VideoInfo Read(string path) => VideoTool.Read(path, TestContext.Current.CancellationToken)!;
+
+    [Fact]
+    public void Other_kinds_of_video_become_an_mp4_that_plays_anywhere()
+    {
+        var input = Make("trip é [1].mkv", extra: ["-c:v", "libvpx", "-c:a", "libopus"]);
+        var before = File.ReadAllBytes(input);
+        var steps = new List<double>();
+        var result = Convert(input, new(), steps.Add);
+
+        Assert.Equal((Outcome.Converted, At("trip é [1].mp4"), null), (result.Outcome, result.OutputPath, result.Message));
+        var video = Read(result.OutputPath!);
+        Assert.Equal(("h264", "yuv420p", "aac", 640u, 360u), (video.VideoCodec, video.PixelFormat, video.AudioCodec, video.Width, video.Height));
+        Assert.InRange(video.Duration.TotalSeconds, 1.9, 2.2);
+        Assert.Equal(before, File.ReadAllBytes(input));
+        Assert.Equal(1, steps[^1], 1);
+        Assert.Equal(2, Directory.GetFiles(_folder).Length); // Nothing temporary is left.
+        Assert.Equal(Outcome.AlreadyWorks, Convert(result.OutputPath!, new()).Outcome);
+    }
+
+    [Fact]
+    public void A_video_that_only_has_the_wrong_wrapper_is_copied_without_loss()
+    {
+        var input = Make("clip.mov", seconds: 1);
+        var result = Convert(input, new());
+        Ffmpeg("-i", input, "-map", "0:v", "-f", "framemd5", At("a.txt"));
+        Ffmpeg("-i", result.OutputPath!, "-map", "0:v", "-f", "framemd5", At("b.txt"));
+        static string[] Frames(string path) => [.. File.ReadLines(path).Where(l => !l.StartsWith('#')).Select(l => l.Split(',')[^1])];
+        Assert.Equal(Frames(At("a.txt")), Frames(At("b.txt")));
+    }
+
+    [Theory]
+    [InlineData(3_000_000)]
+    [InlineData(600_000)]
+    [InlineData(150_000)]
+    public void Size_limits_are_kept_and_used_well(long max)
+    {
+        var input = Make("noisy.mkv", "1280x720", 6, extra: ["-vf", "noise=alls=40:allf=t"]);
+        var result = Convert(input, new(MaxBytes: max));
+        Assert.Equal(Outcome.Converted, result.Outcome);
+        Assert.InRange(result.OutputBytes, max * 0.6, max);
+        var video = Read(result.OutputPath!);
+        Assert.InRange(video.Duration.TotalSeconds, 5.9, 6.2);
+        Assert.Equal(1280 / 720.0, video.Width / (double)video.Height, 1);
+        Assert.Equal(video.Width < 1280, result.Message is not null);
+    }
+
+    [Fact]
+    public void An_impossible_size_is_explained()
+    {
+        var result = Convert(Make("long.mkv", "320x240", 20), new(MaxBytes: 60_000));
+        Assert.Equal(Outcome.Failed, result.Outcome);
+        Assert.Contains("too long", result.Message);
+        Assert.Single(Directory.GetFiles(_folder));
+    }
+
+    [Fact]
+    public void Turned_videos_stay_upright_and_fit_a_picture_limit()
+    {
+        Make("flat.mp4", "1280x720", 1);
+        Ffmpeg("-display_rotation", "90", "-i", At("flat.mp4"), "-c", "copy", At("turned.mov"));
+        Assert.Equal((720u, 1280u), (Read(At("turned.mov")).Width, Read(At("turned.mov")).Height));
+
+        var result = Convert(At("turned.mov"), new(MaxPicture: new(Width: 361)));
+        var video = Read(result.OutputPath!);
+        Assert.Equal((360u, 640u), (video.Width, video.Height));
+        Assert.Equal("Made smaller to fit (720 × 1280 before).", result.Message);
+    }
+
+    [Fact]
+    public void Hdr_becomes_normal_color()
+    {
+        var input = Make("hdr.mov", extra:
+        [
+            "-c:v", "libx265", "-pix_fmt", "yuv420p10le", "-x265-params", "log-level=error",
+            "-color_trc", "arib-std-b67", "-color_primaries", "bt2020", "-colorspace", "bt2020nc",
+        ]);
+        Assert.True(Read(input).IsHdr);
+        var video = Read(Convert(input, new()).OutputPath!);
+        Assert.Equal(("h264", "yuv420p", false), (video.VideoCodec, video.PixelFormat, video.IsHdr));
+    }
+
+    [Theory]
+    [InlineData(".mov", MetadataKinds.All)]
+    [InlineData(".mov", MetadataKinds.Location)]
+    [InlineData(".mkv", MetadataKinds.All)]
+    [InlineData(".mov", MetadataKinds.DateTaken)]
+    [InlineData(".mov", MetadataKinds.Camera | MetadataKinds.NamesAndNotes)]
+    public void Hidden_details_go_when_asked(string extension, MetadataKinds remove)
+    {
+        var input = Make("tagged" + extension, seconds: 1, extra:
+        [
+            "-metadata", "title=Secret Title", "-metadata", "location=+40.7000-074.0000/",
+            "-metadata", "com.apple.quicktime.make=SecretMaker", "-metadata", "creation_time=2021-02-03T04:05:06Z",
+            "-movflags", "use_metadata_tags",
+        ]);
+        var output = Convert(input, new(Remove: remove)).OutputPath!;
+        var bytes = System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(output));
+        var tags = string.Join(" ", Read(output).Tags.Keys);
+        Assert.Equal(remove.HasFlag(MetadataKinds.Location), !bytes.Contains("+40.7"));
+        Assert.Equal(remove.HasFlag(MetadataKinds.NamesAndNotes), !bytes.Contains("Secret Title"));
+        Assert.Equal(remove.HasFlag(MetadataKinds.Camera), !bytes.Contains("SecretMaker"));
+        Assert.Equal(remove.HasFlag(MetadataKinds.DateTaken), !tags.Contains("creation_time") && !bytes.Contains("2021-02"));
+    }
+
+    [Fact]
+    public void Gifs_fit_the_limit_and_move()
+    {
+        var input = Make("clip.mkv", "1280x720", 3);
+        var large = Convert(input, new(VideoFormat.Gif));
+        Assert.Equal(".gif", Path.GetExtension(large.OutputPath));
+        var video = Read(large.OutputPath!);
+        Assert.Equal(("gif", 640u, 360u, 25.0), (video.VideoCodec, video.Width, video.Height, video.FramesPerSecond));
+
+        var small = Convert(input, new(VideoFormat.Gif, MaxBytes: large.OutputBytes / 3));
+        Assert.InRange(small.OutputBytes, 1, large.OutputBytes / 3);
+        Assert.InRange(Read(small.OutputPath!).Duration.TotalSeconds, 2.8, 3.2);
+    }
+
+    [Fact]
+    public void Files_that_arent_videos_are_refused()
+    {
+        File.WriteAllText(At("notes.mp4"), "not a video");
+        Make("other.mp4", seconds: 1);
+        File.WriteAllText(At("list.mp4"), $"#EXTM3U\n#EXTINF:1,\n{At("other.mp4")}\n");
+        Ffmpeg("-f", "lavfi", "-i", "sine=d=1", At("song.m4a"));
+        File.Move(At("song.m4a"), At("song.mp4"));
+        foreach (var name in (string[])["notes.mp4", "list.mp4", "song.mp4"])
+            Assert.Equal("This isn't a video WorksThere can open.", Convert(At(name), new()).Message);
+        Assert.Equal("This file is no longer there.", Convert(At("gone.mp4"), new()).Message);
+    }
+
+    [Fact]
+    public void Stopping_leaves_nothing_behind()
+    {
+        var input = Make("long.mkv", "1280x720", 10);
+        using var stop = new CancellationTokenSource();
+        var time = Stopwatch.StartNew();
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            VideoConverter.Convert(input, new(Quality: PhotoQuality.Highest), _ => stop.Cancel(), stop.Token));
+        Assert.True(time.Elapsed < TimeSpan.FromSeconds(8));
+        Assert.Single(Directory.GetFiles(_folder));
+    }
+}
