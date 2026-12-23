@@ -22,10 +22,12 @@ public sealed record PhotoRecipe(
     BorderColor Border = BorderColor.White,
     bool IsSticker = false,
     bool Compresses = false,
-    CropPlace? Crop = null)
+    CropPlace? Crop = null,
+    long? LargestPng = null,
+    bool KeepsTransparency = false)
 {
-    /// <summary>Whether a photo that already works gets a smaller copy. PNG has no quality to lower.</summary>
-    internal bool MakesSmaller(PhotoFormat source) => Compresses && !IsSticker && source == Format && source != PhotoFormat.Png;
+    /// <summary>Whether a photo that already works gets a smaller copy.</summary>
+    internal bool MakesSmaller(PhotoFormat source) => Compresses && !IsSticker && source == Format && !source.IsLossless();
 }
 
 public enum Outcome
@@ -37,11 +39,13 @@ public enum Outcome
 
 /// <param name="OutputPath">The file to use: the new one, or the original if it already works.</param>
 /// <param name="Message">A note for the person, in plain words. Null when there is nothing to add.</param>
-public sealed record ConversionResult(Outcome Outcome, string? OutputPath, long OutputBytes, string? Message = null)
+/// <param name="Details">Technical facts about a failure, for the person to send. Never names or places.</param>
+public sealed record ConversionResult(Outcome Outcome, string? OutputPath, long OutputBytes, string? Message = null, string? Details = null)
 {
     internal const string AlreadySmall = "Already as small as this quality makes it, so no copy was needed.";
 
-    public static ConversionResult Fail(string message) => new(Outcome.Failed, null, 0, message);
+    public static ConversionResult Fail(string message, string? details = null) =>
+        new(Outcome.Failed, null, 0, message, details);
 }
 
 /// <summary>Converts one photo at a time. Never changes the original and never uses the network.</summary>
@@ -111,6 +115,8 @@ public static class PhotoConverter
         image.Warning += (_, e) => damaged |= e.Exception is MagickCorruptImageWarningException;
         image.Read(data, ReadSettings(source));
 
+        if (recipe.KeepsTransparency && !recipe.Format.IsLossless() && HasTransparency(image))
+            recipe = recipe with { Format = PhotoFormat.Png };
         Prepare(image, recipe);
         cancel.ThrowIfCancellationRequested();
 
@@ -173,11 +179,14 @@ public static class PhotoConverter
         return new(Outcome.Converted, output, encoded.Length, notes.Count == 0 ? null : string.Join(" ", notes));
     }
 
+    /// <summary>True when something can be seen through the picture. Many files only have room for that.</summary>
+    internal static bool HasTransparency(MagickImage image) => image.HasAlpha && !image.IsOpaque;
+
     private static bool AlreadyWorks(string path, byte[] data, PhotoFormat source, PhotoRecipe recipe)
     {
         if (!recipe.AcceptedAsIs.Contains(source) || !PhotoFormats.ExtensionMatches(path, source))
             return false;
-        if (data.Length > recipe.MaxBytes)
+        if (data.Length > recipe.MaxBytes || (source == PhotoFormat.Png && data.Length > recipe.LargestPng))
             return false;
         if (!recipe.NeedsUpright && recipe.MaxPicture is null && recipe.Fix == ShapeFix.LeaveAsIs && recipe.Remove == MetadataKinds.None)
             return true;
@@ -246,7 +255,7 @@ public static class PhotoConverter
         if (image.GetColorProfile() is not null || image.ColorSpace == ColorSpace.CMYK)
             image.TransformColorSpace(ColorProfiles.SRGB);
 
-        if (recipe.Format == PhotoFormat.Jpeg && image.HasAlpha)
+        if (recipe.Format is PhotoFormat.Jpeg or PhotoFormat.Bmp && image.HasAlpha)
         {
             image.BackgroundColor = MagickColors.White;
             image.Alpha(AlphaAction.Remove);
@@ -273,7 +282,7 @@ public static class PhotoConverter
         if (recipe.MaxBytes is not { } max || data.Length <= max)
             return (data, false);
 
-        if (recipe.Format != PhotoFormat.Png) // PNG has no quality to lower.
+        if (!recipe.Format.IsLossless())
         {
             byte[]? best = null;
             uint low = LowestQuality, high = recipe.Quality.Number() - 1;
@@ -336,6 +345,15 @@ public static class PhotoConverter
         }
     }
 
+    // The same number looks better in AVIF than in JPG.
+    private static uint AvifQuality(uint quality) => quality switch
+    {
+        >= 98 => 85,
+        >= 92 => 70 + (quality - 92) * 15 / 6,
+        >= 80 => 55 + (quality - 80) * 15 / 12,
+        _ => 40 + (Math.Clamp(quality, 57, 80) - 57) * 15 / 23,
+    };
+
     internal static byte[] EncodeAt(MagickImage image, PhotoFormat format, uint quality)
     {
         switch (format)
@@ -349,6 +367,15 @@ public static class PhotoConverter
             case PhotoFormat.Png:
                 image.Quality = 75; // For PNG this only sets how hard to compress. Nothing is lost.
                 return image.ToByteArray(MagickFormat.Png);
+            case PhotoFormat.Avif:
+                image.Quality = AvifQuality(quality);
+                image.Settings.SetDefine(MagickFormat.Heic, "speed", "8"); // Many times quicker, and hardly larger.
+                return image.ToByteArray(MagickFormat.Avif);
+            case PhotoFormat.Tiff:
+                image.Settings.Compression = CompressionMethod.Zip;
+                return image.ToByteArray(MagickFormat.Tiff);
+            case PhotoFormat.Bmp:
+                return image.ToByteArray(MagickFormat.Bmp3);
             default:
                 throw new ArgumentOutOfRangeException(nameof(format), format, "The app can't save this format.");
         }

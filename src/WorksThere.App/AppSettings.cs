@@ -31,6 +31,14 @@ public sealed class AppSettings
     public bool DiscordGifs { get; set; }
     public VideoFormat FormatVideos { get; set; }
 
+    /// <summary>What photos become on Discord. Null picks by itself.</summary>
+    public PhotoFormat? DiscordPhotos { get; set; }
+
+    /// <summary>The advanced video choices of "Format/Resize". Null means the usual one.</summary>
+    public VideoEncoding? Encoding { get; set; }
+    public int? FrameRate { get; set; }
+    public double? Megabits { get; set; }
+
     /// <summary>The aspect ratio and resolution picked for each destination and site, by its name in the code.</summary>
     public Dictionary<string, PictureChoices> Pictures { get; set; } = [];
 
@@ -92,7 +100,11 @@ public sealed class AppSettings
         Enum.IsDefined(NameStyle)
         && Enum.IsDefined(Site)
         && Enum.IsDefined(Destination)
-        && FormatVideos is (VideoFormat.Mp4 or VideoFormat.Gif or VideoFormat.Mp3)
+        && Enum.IsDefined(FormatVideos) && FormatVideos != VideoFormat.Sticker
+        && DiscordPhotos is (null or PhotoFormat.Jpeg or PhotoFormat.Png or PhotoFormat.WebP)
+        && (Encoding is null || Enum.IsDefined(Encoding.Value))
+        && (FrameRate is null or (>= 1 and <= 240))
+        && (Megabits is null || Sizes.IsMegabits(Megabits.Value))
         && MetadataKinds is > MetadataKinds.None and <= MetadataKinds.All
         && SiteChoices is not null
         && Pictures is not null
@@ -102,7 +114,7 @@ public sealed class AppSettings
         && SiteQualities.Values.All(Enum.IsDefined)
         && Enum.IsDefined(EverywhereQuality)
         && Enum.IsDefined(FormatQuality)
-        && Format is (PhotoFormat.Jpeg or PhotoFormat.Png or PhotoFormat.WebP)
+        && Enum.IsDefined(Format) && Format != PhotoFormat.Heic
         && EmailLimitBytes is >= Sizes.Smallest and <= Sizes.Largest
         && (ResizeLimitBytes is null or (>= Sizes.Smallest and <= Sizes.Largest));
 

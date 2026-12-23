@@ -16,7 +16,7 @@
       </Grid>
     </StackPanel>
 
-    <StackPanel IsVisible="{Binding AsksFormat}" Spacing="6">
+    <StackPanel IsVisible="{Binding AsksPhotoFormat}" Spacing="6">
       <Grid ColumnDefinitions="120,*">
         <TextBlock Text="Save Photos As" VerticalAlignment="Center" />
         <ComboBox Grid.Column="1" ItemsSource="{Binding FormatNames}" SelectedItem="{Binding Format}" HorizontalAlignment="Stretch"
@@ -95,6 +95,32 @@
       </Grid>
       <TextBlock Classes="quiet problem" IsVisible="{Binding SizeProblem}" TextWrapping="Wrap"
                  Text="Type a size such as 2 or 1.5." />
+    </StackPanel>
+
+    <StackPanel IsVisible="{Binding AsksAdvanced}" Spacing="12">
+      <CheckBox IsChecked="{Binding ShowsAdvanced}" Content="Show Advanced Video Choices" />
+      <StackPanel IsVisible="{Binding ShowsAdvancedChoices}" Spacing="6">
+        <Grid ColumnDefinitions="120,*">
+          <TextBlock Text="Encoding" VerticalAlignment="Center" />
+          <ComboBox Grid.Column="1" ItemsSource="{Binding EncodingNames}" SelectedItem="{Binding Encoding}" HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="Encoding" />
+        </Grid>
+        <TextBlock Classes="quiet" Text="{Binding EncodingHint}" TextWrapping="Wrap" />
+        <Grid ColumnDefinitions="120,*">
+          <TextBlock Text="Frame Rate" VerticalAlignment="Center" />
+          <ComboBox Grid.Column="1" ItemsSource="{Binding FrameRateNames}" SelectedItem="{Binding FrameRate}" HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="Frame Rate" />
+        </Grid>
+        <TextBlock Classes="quiet" Text="The most frames per second. Slower videos keep their own." TextWrapping="Wrap" />
+        <Grid ColumnDefinitions="120,*,Auto" ColumnSpacing="0">
+          <TextBlock Text="Bitrate" VerticalAlignment="Center" />
+          <TextBox Grid.Column="1" Text="{Binding MegabitsText}" PlaceholderText="Automatic" AutomationProperties.Name="Bitrate" />
+          <TextBlock Grid.Column="2" Text="Mbps" VerticalAlignment="Center" Margin="8,0,0,0" />
+        </Grid>
+        <TextBlock Classes="quiet problem" IsVisible="{Binding MegabitsProblem}" TextWrapping="Wrap"
+                   Text="Type a number such as 8, or leave it empty." />
+        <TextBlock Classes="quiet" Text="Automatic follows the quality. A 1080p video is often 5 to 10 Mbps." TextWrapping="Wrap" />
+      </StackPanel>
     </StackPanel>
 
     <TextBlock Classes="quiet" Text="{Binding Hint}" TextWrapping="Wrap" />

@@ -56,7 +56,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIdle))]
-    [NotifyCanExecuteChangedFor(nameof(ConvertCommand), nameof(CancelCommand), nameof(ClearCommand), nameof(RemoveCommand), nameof(OpenTrimCommand), nameof(OpenCropCommand), nameof(OpenPreviewCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConvertCommand), nameof(CancelCommand), nameof(ClearCommand), nameof(RemoveCommand), nameof(OpenTrimCommand), nameof(OpenCropCommand), nameof(CropAnywayCommand), nameof(OpenPreviewCommand))]
     public partial bool IsWorking { get; private set; }
 
     [ObservableProperty]
@@ -72,7 +72,11 @@ public sealed partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowsGeneral))]
     public partial bool ShowsAbout { get; private set; }
 
-    public bool ShowsGeneral => !ShowsAbout;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsGeneral))]
+    public partial bool ShowsSystem { get; private set; }
+
+    public bool ShowsGeneral => !ShowsAbout && !ShowsSystem;
 
     public bool IsIdle => !IsWorking;
     public bool HasFiles => Files.Count > 0;
@@ -201,7 +205,10 @@ public sealed partial class MainViewModel : ObservableObject
         SelectedDestination.PickedVideoFormat,
         SelectedDestination.PickedBorder,
         SelectedDestination.Zip,
-        SelectedDestination.PickedResolution);
+        SelectedDestination.PickedResolution,
+        SelectedDestination.PickedEncoding,
+        SelectedDestination.PickedFrameRate,
+        SelectedDestination.PickedVideoRate);
 
     /// <summary>
     /// Looks at files one at a time in the background, so the window stays quick. Measuring
@@ -220,7 +227,7 @@ public sealed partial class MainViewModel : ObservableObject
                 file.WasSampled = true;
                 file.Sample = await InBackground(cancel => FileSample.Take(file.Path, cancel));
             }
-            else if (Files.FirstOrDefault(f => NeedsMeasuring(f, options)) is { Sample: { } sample } video)
+            else if (Files.FirstOrDefault(f => NeedsMeasuring(f, options)) is { Sample: { } sample })
             {
                 using var stop = _measuring = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
                 await InBackground(_ =>
@@ -229,8 +236,6 @@ public sealed partial class MainViewModel : ObservableObject
                     return sample;
                 });
                 _measuring = null;
-                if (!stop.IsCancellationRequested)
-                    video.Measured.Add(options.VideoFormat);
             }
             else
             {
@@ -255,7 +260,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private static bool NeedsMeasuring(FileItem file, BatchOptions options) =>
         file is { State: FileState.Waiting, TrimProblem: false, Sample: { } sample }
-        && !file.Measured.Contains(options.VideoFormat)
+        && sample.NeedsMeasuring(options)
         && sample.EstimateFor(options, 1, file.Fix, file.Trim, file.Crop) is null;
 
     private void ShowEstimates()
@@ -265,8 +270,9 @@ public sealed partial class MainViewModel : ObservableObject
         var options = Options;
         foreach (var file in Files)
         {
-            file.AskForFix(
-                file.Sample is { } sample && !sample.Matches(options), SelectedDestination.PickedFix, SelectedDestination.FixNote);
+            var isCutOff = file.Sample is { } sample && !sample.Matches(options);
+            var shape = file.Sample?.ShapeToOffer(options);
+            file.AskForFix(isCutOff, shape, SelectedDestination.PickedFix, SelectedDestination.FixNote(isCutOff, shape));
             file.Expect(
                 file.TrimProblem ? null : file.Sample?.EstimateFor(options, Files.Count, file.Fix, file.Trim, file.Crop),
                 isComing: !file.WasSampled || (file.Sample is not null && NeedsMeasuring(file, options)));
@@ -585,11 +591,14 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(IsIdle))]
     private void OpenCrop(FileItem file)
     {
-        if (!file.CanPlaceCrop || SelectedDestination.PickedShape is not { } shape)
+        if (!file.CanPlaceCrop || file.WantedShape is not { } shape)
             return;
         ClosePanel();
         CropPanel = new(file, shape);
     }
+
+    [RelayCommand(CanExecute = nameof(IsIdle))]
+    private void CropAnyway(FileItem file) => file.CropAnyway();
 
     [ObservableProperty]
     public partial PreviewViewModel? PreviewPanel { get; private set; }
@@ -635,7 +644,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void OpenSettings()
     {
-        ShowsAbout = false;
+        ShowGeneral();
         ShowsSettings = true;
     }
 
@@ -643,10 +652,13 @@ public sealed partial class MainViewModel : ObservableObject
     private void CloseSettings() => ShowsSettings = false;
 
     [RelayCommand]
-    private void ShowGeneral() => ShowsAbout = false;
+    private void ShowGeneral() => (ShowsSystem, ShowsAbout) = (false, false);
 
     [RelayCommand]
-    private void ShowAbout() => ShowsAbout = true;
+    private void ShowSystem() => (ShowsSystem, ShowsAbout) = (true, false);
+
+    [RelayCommand]
+    private void ShowAbout() => (ShowsSystem, ShowsAbout) = (false, true);
 
     /// <summary>Opens File Explorer with the finished photo selected.</summary>
     [RelayCommand]

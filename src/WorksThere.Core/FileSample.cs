@@ -24,8 +24,11 @@ public sealed class FileSample
     private PhotoFormat? _photo;
     private readonly Dictionary<(PhotoFormat, PhotoQuality), double> _bytesPerPixel = [];
     private VideoInfo? _video;
-    private double? _mp4Rate; // Bytes per second at full size and high quality.
+    private bool _isTransparent;
+    private readonly Dictionary<VideoEncoding, double?> _videoRates = []; // Bytes per second at full size and high quality.
     private double? _gifRate;
+    private bool _triedGif;
+    private readonly HashSet<PhotoFormat> _tried = [];
 
     /// <summary>How long the video is, or null for a photo.</summary>
     public TimeSpan? Duration => _video?.Duration;
@@ -60,11 +63,18 @@ public sealed class FileSample
 
         using var part = Mosaic(image);
         part.Strip();
+        sample._isTransparent = PhotoConverter.HasTransparency(image);
         foreach (var format in (PhotoFormat[])[PhotoFormat.Jpeg, PhotoFormat.WebP, PhotoFormat.Png])
-            foreach (var quality in format == PhotoFormat.Png ? [PhotoQuality.High] : Enum.GetValues<PhotoQuality>())
-                sample._bytesPerPixel[(format, quality)] =
-                    PhotoConverter.EncodeAt(part, format, quality.Number()).Length / ((double)part.Width * part.Height);
+            sample.Measure(part, format);
         return sample;
+    }
+
+    private void Measure(MagickImage part, PhotoFormat format)
+    {
+        _tried.Add(format);
+        foreach (var quality in format.IsLossless() ? [PhotoQuality.High] : Enum.GetValues<PhotoQuality>())
+            _bytesPerPixel[(format, quality)] =
+                PhotoConverter.EncodeAt(part, format, quality.Number()).Length / ((double)part.Width * part.Height);
     }
 
     /// <summary>Puts pieces from all over the photo together, or copies the whole photo if it is small.</summary>
@@ -93,29 +103,70 @@ public sealed class FileSample
         return new FileSample(path, video.Width, video.Height) { _video = video };
     }
 
-    /// <summary>Encodes short pieces of a video, which can take a few seconds. Only what the choices need, and only once.</summary>
-    public void Measure(BatchOptions options, CancellationToken cancel = default)
+    private PhotoFormat FormatFor(BatchOptions options) =>
+        options.Destination.KeepsTransparency && _isTransparent && !options.PhotoFormatInUse.IsLossless()
+            ? PhotoFormat.Png
+            : options.PhotoFormatInUse;
+
+    /// <summary>True when an estimate for these choices needs <see cref="Measure(BatchOptions, CancellationToken)"/> first.</summary>
+    public bool NeedsMeasuring(BatchOptions options)
     {
         if (_video is null)
+            return !_tried.Contains(FormatFor(options));
+        var format = options.VideoFormatFor(_path);
+        return format == VideoFormat.Gif ? !_triedGif : !_videoRates.ContainsKey(VideoEncodings.Pick(format, options.Encoding));
+    }
+
+    /// <summary>Encodes small parts of the file, which can take a few seconds. Only what the choices need, and only once.</summary>
+    public void Measure(BatchOptions options, CancellationToken cancel = default)
+    {
+        if (!NeedsMeasuring(options))
             return;
+        var format = options.VideoFormatFor(_path);
+        var encoding = VideoEncodings.Pick(format, options.Encoding);
         try
         {
-            if (options.VideoFormat == VideoFormat.Gif)
-                _gifRate ??= VideoConverter.SampleGifRate(_path, _video, ClipSeconds, cancel);
+            if (_video is null)
+            {
+                using var image = PhotoConverter.Open(_path)?.Image;
+                if (image is null)
+                    return;
+                image.AutoOrient();
+                using var part = Mosaic(image);
+                part.Strip();
+                Measure(part, FormatFor(options));
+            }
+            else if (format == VideoFormat.Gif)
+            {
+                _gifRate = VideoConverter.SampleGifRate(_path, _video, ClipSeconds, cancel);
+            }
             else
-                _mp4Rate ??= VideoConverter.SampleMp4Rate(_path, _video, ClipSeconds, cancel);
+            {
+                _videoRates[encoding] = VideoConverter.SampleVideoRate(_path, _video, encoding, ClipSeconds, cancel);
+            }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Win32Exception)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Win32Exception or MagickException)
         {
-            // Converting the video says what's wrong.
+            // Converting the file says what's wrong.
         }
+        // Nothing is tried twice. Being cancelled doesn't count.
+        _tried.Add(FormatFor(options));
+        _triedGif |= format == VideoFormat.Gif;
+        if (_video is not null && format != VideoFormat.Gif)
+            _videoRates.TryAdd(encoding, null);
     }
 
     /// <summary>False when this file has another shape than the site shows or the person picked.</summary>
     public bool Matches(BatchOptions options) =>
         options.Destination.Shape is not { } shape
-        || (_video is not null && (shape.PhotosOnly || options.VideoFormat == VideoFormat.Mp3))
+        || (_video is not null && (shape.PhotosOnly || options.VideoFormat.IsSound()))
         || shape.Shows(_width, _height);
+
+    /// <summary>The shape this file could be cropped to, or null when it has it already.</summary>
+    public PictureShape? ShapeToOffer(BatchOptions options) =>
+        _video is not null && options.VideoFormat.IsSound() ? null
+        : options.Destination.ShapeFor(_video is not null) is { } shape && !shape.Shows(_width, _height) ? shape
+        : null;
 
     /// <summary>The expected result, or null when it needs measuring first. This is one of <paramref name="files"/> files with the same choices.</summary>
     public Estimate? EstimateFor(BatchOptions options, int files = 1, ShapeFix fix = ShapeFix.LeaveAsIs, Trim? trim = null, CropPlace? crop = null)
@@ -126,11 +177,11 @@ public sealed class FileSample
         var picture = (_video is null ? options.PhotoPicture : options.MoviePicture) ?? new();
         if (options.Destination.MakesStickers)
             return new(max ?? 0); // Only the limit is known, and stickers are small anyway.
-        var fixing = fix != ShapeFix.LeaveAsIs && !Matches(options);
-        var (fixedWidth, fixedHeight) = fixing ? options.Destination.Shape!.Apply(fix, _width, _height, crop) : (_width, _height);
+        var shape = fix == ShapeFix.LeaveAsIs ? null : ShapeToOffer(options);
+        var (fixedWidth, fixedHeight) = shape?.Apply(fix, _width, _height, crop) ?? (_width, _height);
         var (width, height) = picture.Fit(fixedWidth, fixedHeight);
         var pixels = (double)width * height;
-        if (fixing && fix == ShapeFix.AddBorders)
+        if (shape is not null && fix == ShapeFix.AddBorders)
             pixels *= (double)_width * _height / ((double)fixedWidth * fixedHeight); // Plain borders take almost nothing.
         // Shrinking packs more detail into each pixel, so size falls more slowly than the number of pixels.
         var shrunk = Math.Pow(pixels / ((double)_width * _height), 0.8);
@@ -140,34 +191,66 @@ public sealed class FileSample
         if (_video is { } video)
         {
             var length = (trim ?? new()).In(video.Duration)?.Length ?? TimeSpan.Zero;
-            if (options.VideoFormat == VideoFormat.Mp3)
-                return new((long)Math.Min(VideoConverter.Mp3Rate(options.Quality) / 8.0 * length.TotalSeconds, max ?? double.MaxValue));
-            var isGif = options.VideoFormat == VideoFormat.Gif;
-            if (!isGif && !fixing && length == video.Duration && VideoConverter.PlaysAnywhere(video, _length, max, picture))
+            var format = options.VideoFormatFor(_path);
+            if (format.IsSound())
             {
-                works = new(_length, options.Remove == MetadataKinds.None && VideoConverter.IsMp4(_path, video));
-                if (!options.Compresses)
+                var plain = video.SampleRate * 16.0 * video.Channels; // Bits per second of a WAV. FLAC saves about a third.
+                var speed = format switch
+                {
+                    VideoFormat.Wav => plain,
+                    VideoFormat.Flac => plain * 0.65,
+                    _ => VideoConverter.SoundRate(options.Quality),
+                };
+                // Sound that keeps every detail can't be squeezed under a limit.
+                return new((long)Math.Min(speed / 8 * length.TotalSeconds, format.IsLossless() ? double.MaxValue : max ?? double.MaxValue));
+            }
+            var recipe = options.RecipeFor(_path, max, ShapeFix.LeaveAsIs, trim, null) with { MaxPicture = picture };
+            var isGif = format == VideoFormat.Gif;
+            if (shape is null && isGif && video.VideoCodec == "gif" && VideoConverter.KeepsGif(video, _path, recipe))
+                return new(_length, true);
+            if (shape is null && length == video.Duration && VideoConverter.Fits(video, _length, recipe))
+            {
+                works = new(_length, options.Remove == MetadataKinds.None && VideoConverter.IsKind(_path, video, format));
+                if (!recipe.Compresses)
                     return works;
             }
-            if ((isGif ? _gifRate : _mp4Rate) is not { } rate)
-                return null;
-            bytes = isGif
-                ? rate * length.TotalSeconds * GifPixels(width, height) / GifPixels(_width, _height)
-                : (rate * shrunk * VideoConverter.SizeFactor(options.Quality) + (video.AudioCodec is null ? 0 : 20_000))
-                    * length.TotalSeconds;
+            var encoding = recipe.EncodingInUse;
+            if (isGif)
+            {
+                if (_gifRate is not { } rate)
+                    return null;
+                bytes = rate * length.TotalSeconds * GifPixels(width, height) / GifPixels(_width, _height);
+            }
+            else
+            {
+                double picturePerSecond;
+                if (options.VideoRate is { } picked)
+                    picturePerSecond = picked / 8.0;
+                else if (_videoRates.GetValueOrDefault(encoding) is { } rate)
+                    picturePerSecond = rate * shrunk * encoding.SizeFactor(options.Quality);
+                else
+                    return null;
+                // Half the frames need more than half the data, because each one has changed more.
+                if (options.VideoRate is null && recipe.MaxFrameRate < video.FramesPerSecond)
+                    picturePerSecond *= Math.Pow(recipe.MaxFrameRate.Value / video.FramesPerSecond, 0.6);
+                bytes = (picturePerSecond + (video.AudioCodec is null ? 0 : 20_000)) * length.TotalSeconds;
+            }
         }
         else
         {
-            if (!fixing && options.AcceptedAsIs.Contains(_photo!.Value) && options.Remove == MetadataKinds.None && _length <= (max ?? long.MaxValue)
+            if (shape is null && options.AcceptedAsIs.Contains(_photo!.Value) && options.Remove == MetadataKinds.None && _length <= (max ?? long.MaxValue)
+                && (_photo != PhotoFormat.Png || _length <= (options.Destination.LargestPng ?? long.MaxValue))
                 && PhotoFormats.ExtensionMatches(_path, _photo!.Value) && (width, height) == (_width, _height))
             {
                 works = new(_length, true);
-                if (!options.Compresses || _photo != options.PhotoFormatInUse || _photo == PhotoFormat.Png)
+                if (!options.Compresses || _photo != options.PhotoFormatInUse || _photo.Value.IsLossless())
                     return works;
             }
-            var format = options.PhotoFormatInUse;
-            var quality = format == PhotoFormat.Png ? PhotoQuality.High : options.Quality;
-            bytes = _bytesPerPixel[(format, quality)] * _width * _height * shrunk;
+            var format = FormatFor(options);
+            var quality = format.IsLossless() ? PhotoQuality.High : options.Quality;
+            if (!_bytesPerPixel.TryGetValue((format, quality), out var perPixel))
+                return null;
+            bytes = perPixel * _width * _height * (format == PhotoFormat.Bmp ? pixels / ((double)_width * _height) : shrunk);
         }
         return works is not null && bytes >= _length ? works : new((long)Math.Min(bytes, max ?? double.MaxValue));
 

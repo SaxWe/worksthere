@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using WorksThere.App.ViewModels;
@@ -39,6 +40,22 @@ public sealed partial class MainWindow : Window
     {
         if (Model is { } model && (sender as Control)?.DataContext is DestinationCard card)
             model.SelectedDestination = card;
+    }
+
+    private async void OnCopyDetails(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is not FileItem file || Clipboard is not { } clipboard
+            || file.Report(Model?.Version ?? "") is not { } report)
+            return;
+        try
+        {
+            await clipboard.SetTextAsync(report);
+            file.ShowCopied();
+        }
+        catch (Exception problem) when (problem is System.Runtime.InteropServices.COMException or TimeoutException)
+        {
+            // Another program is using the clipboard. Pressing again works.
+        }
     }
 
     private void ShowDropping(bool dropping) => DropArea.Classes.Set("dropping", dropping);

@@ -57,6 +57,13 @@ public static class Sizes
         double.TryParse((text ?? "").Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number)
             && IsRatioPart(number) ? number : null;
 
+    public static bool IsMegabits(double number) => number is >= 0.1 and <= 500;
+
+    /// <summary>Reads a typed video bitrate in megabits per second.</summary>
+    public static double? ParseMegabits(string? text) =>
+        double.TryParse((text ?? "").Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number)
+            && IsMegabits(number) ? number : null;
+
     /// <summary>Reads a typed width or height in pixels.</summary>
     public static uint? ParsePixels(string? text) =>
         uint.TryParse((text ?? "").Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var pixels)

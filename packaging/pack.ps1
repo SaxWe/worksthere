@@ -55,7 +55,7 @@ $ffmpeg = & (Join-Path $PSScriptRoot 'get-ffmpeg.ps1')
 Copy-Item (Join-Path $ffmpeg 'ffmpeg.exe') $app
 $target = New-Item (Join-Path $licenses 'FFmpeg') -ItemType Directory
 Copy-Item (Join-Path $ffmpeg 'LICENSE'), (Join-Path $ffmpeg 'README.txt') $target
-$summary += 'FFmpeg, with x264', '  By the FFmpeg developers and VideoLAN. Built by Gyan Doshi. License: GPL 3', '  https://ffmpeg.org', ''
+$summary += 'FFmpeg, with x264, x265, libaom, libvpx, Opus and LAME', '  By the FFmpeg developers, VideoLAN, MulticoreWare, the Alliance for Open Media, the WebM project, Xiph.Org and the LAME project. Built by Gyan Doshi. License: GPL 3', '  https://ffmpeg.org', ''
 $summary | Set-Content (Join-Path $licenses 'Libraries.txt')
 
 # Everything needed to try the app safely.

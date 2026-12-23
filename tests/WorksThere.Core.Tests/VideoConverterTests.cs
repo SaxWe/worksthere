@@ -400,9 +400,201 @@ public sealed class VideoConverterTests : IDisposable
         File.WriteAllText(At("list.mp4"), $"#EXTM3U\n#EXTINF:1,\n{At("other.mp4")}\n");
         Ffmpeg("-f", "lavfi", "-i", "sine=d=1", At("song.m4a"));
         File.Move(At("song.m4a"), At("song.mp4"));
-        foreach (var name in (string[])["notes.mp4", "list.mp4", "song.mp4"])
+        foreach (var name in (string[])["notes.mp4", "list.mp4"])
             Assert.Equal("This isn't a video WorksThere can open.", Convert(At(name), new()).Message);
+        Assert.Equal("This file has sound but no picture.", Convert(At("song.mp4"), new()).Message);
         Assert.Equal("This file is no longer there.", Convert(At("gone.mp4"), new()).Message);
+    }
+
+    [Fact]
+    public void Incomplete_copies_are_explained_with_details_to_send()
+    {
+        var whole = File.ReadAllBytes(Make("whole.mov", seconds: 1, extra: ["-metadata", "location=+40.7-074.0/"]));
+        File.WriteAllBytes(At("My Trip.MOV"), whole[..(whole.Length / 2)]);
+        File.WriteAllBytes(At("empty.mov"), []);
+        File.WriteAllBytes(At("blank.mov"), new byte[5000]);
+
+        var cut = Convert(At("My Trip.MOV"), new());
+        Assert.StartsWith("Part of this video is missing", cut.Message);
+        Assert.Contains($".MOV, {whole.Length / 2} bytes", cut.Details);
+        Assert.Contains("bytes missing", cut.Details);
+        Assert.Contains("moov atom not found", cut.Details);
+        Assert.StartsWith("This file is empty", Convert(At("empty.mov"), new()).Message);
+        Assert.StartsWith("This file has a size but no content", Convert(At("blank.mov"), new()).Message);
+
+        // Nothing private goes along.
+        var (_, text, code) = VideoTool.Inspect(At("whole.mov"), TestContext.Current.CancellationToken);
+        Assert.Contains("+40.7", text);
+        foreach (var details in (string[])[cut.Details!, VideoProblem.Details(At("whole.mov"), text, code)])
+        {
+            Assert.DoesNotContain("My Trip", details);
+            Assert.DoesNotContain("whole", details);
+            Assert.DoesNotContain(_folder, details);
+            Assert.DoesNotContain("40.7", details);
+        }
+    }
+
+    /// <summary>iPhones add a second sound that FFmpeg can't play. It isn't always the last one.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void An_iphone_video_with_spatial_sound_keeps_the_sound_that_plays(int unknown)
+    {
+        var input = Make("IMG.MOV", seconds: 2, extra:
+        [
+            "-map", "0:v", "-map", "1:a", "-map", "1:a", "-ac", "2", "-c:v", "libx265", "-x265-params", "log-level=error",
+            "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1", "-color_primaries", "bt2020", "-color_trc", "arib-std-b67", "-colorspace", "bt2020nc",
+        ]);
+        var data = File.ReadAllBytes(input);
+        var entries = new List<int>();
+        for (var at = 0; data.AsSpan(at).IndexOf("mp4a"u8) is >= 0 and var next; at += next + 4)
+            if (data.AsSpan(at + next - 8, 8) is [0, 0, 0, 1, 0, 0, ..]) // The others are inside these.
+                entries.Add(at + next);
+        Assert.Equal(2, entries.Count);
+        var entry = data.AsSpan(entries[unknown]);
+        "apac"u8.CopyTo(entry);
+        "skip"u8.CopyTo(entry[entry.IndexOf("esds"u8)..]);
+        if (entry.IndexOf("mp4a"u8) is >= 0 and < 100 and var inner)
+            "apac"u8.CopyTo(entry[inner..]);
+        File.WriteAllBytes(input, data);
+
+        var video = Read(input);
+        Assert.Equal(("aac", 2 - unknown), (video.AudioCodec, video.AudioStream));
+        foreach (var format in (VideoFormat[])[VideoFormat.Mp4, VideoFormat.Mp3])
+        {
+            var result = Convert(input, new(format));
+            Assert.True(result.Outcome == Outcome.Converted, result.Message + result.Details);
+            if (format == VideoFormat.Mp4)
+                Assert.Equal(("h264", "aac", false), (Read(result.OutputPath!).VideoCodec, Read(result.OutputPath!).AudioCodec, Read(result.OutputPath!).IsHdr));
+        }
+    }
+
+    /// <summary>Like iPhones do, with a track that says something about the picture. FFmpeg 9 lists those as a group.</summary>
+    [Fact]
+    public void Videos_with_tracks_that_belong_together_open()
+    {
+        var input = Make("IMG.MOV", extra: ["-timecode", "00:00:00:00"]);
+        Assert.Equal(("h264", "aac", 640u), (Read(input).VideoCodec, Read(input).AudioCodec, Read(input).Width));
+        Assert.Equal(Outcome.Converted, Convert(input, new()).Outcome);
+
+        // How FFmpeg 9 lists an iPhone video, with made-up numbers.
+        var video = VideoTool.Parse("""
+            Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'file:IMG.MOV':
+              Metadata:
+                major_brand     : qt  
+              Duration: 00:00:10.00, start: 0.000000, bitrate: 10250 kb/s
+              Stream group #0:0[0x3]: Track Reference:
+                Stream #0:2[0x3](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(tv, bt709, progressive), 3840x2160, 10000 kb/s, 29.99 fps, 30 tbr, 600 tbn (default)
+                  Side data:
+                    Display Matrix: rotation of -90.00 degrees
+                Stream #0:3[0x4](und): Data: none (mebx / 0x7862656D), 0 kb/s (default)
+              Stream group #0:1[0x2]: Track Reference:
+                Stream #0:1[0x2](und): Audio: apple_apac (apac / 0x63617061), 48000 Hz, 4.0, 384 kb/s
+                Stream #0:4[0x5](und): Data: none (mebx / 0x7862656D), 0 kb/s (default)
+              Stream #0:0[0x1](und): Audio: aac (LC) (mp4a / 0x6134706D), 48000 Hz, stereo, fltp, 160 kb/s (default)
+            """)!;
+        Assert.Equal((2160u, 3840u, 29.99), (video.Width, video.Height, video.FramesPerSecond));
+        Assert.Equal(("aac", 0, 48_000), (video.AudioCodec, video.AudioStream, video.SampleRate));
+    }
+
+    [Fact]
+    public void A_sites_best_shape_is_only_used_when_asked()
+    {
+        var input = Make("wide.mp4", seconds: 1);
+        foreach (var (kind, width) in new[] { (SocialSiteKind.Instagram, 202u), (SocialSiteKind.Reddit, 288u) })
+        {
+            var place = SocialSite.Get(kind).For(SocialSite.Get(kind).Choices[0]);
+            foreach (var fix in (ShapeFix[])[ShapeFix.LeaveAsIs, ShapeFix.Crop])
+            {
+                ConversionResult? result = null;
+                BatchConverter.Run([input], new(place), _ => { }, (_, r) => result = r, TestContext.Current.CancellationToken, fixes: [fix]);
+                Assert.Equal(fix == ShapeFix.Crop ? width : 640, Read(result!.OutputPath!).Width);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(VideoFormat.Mp4, VideoEncoding.H265, "hevc", "aac")]
+    [InlineData(VideoFormat.Mp4, VideoEncoding.Av1, "av1", "aac")]
+    [InlineData(VideoFormat.Mov, VideoEncoding.H265, "hevc", "aac")]
+    [InlineData(VideoFormat.Mov, VideoEncoding.Av1, "h264", "aac")] // Not possible there, so the usual one.
+    [InlineData(VideoFormat.Mkv, null, "h264", "aac")]
+    [InlineData(VideoFormat.WebM, null, "vp9", "opus")]
+    [InlineData(VideoFormat.WebM, VideoEncoding.Av1, "av1", "opus")]
+    public void Videos_can_be_saved_in_other_formats_and_encodings(
+        VideoFormat format, VideoEncoding? encoding, string videoCodec, string audioCodec)
+    {
+        var input = Make("clip.avi", "320x240", extra: ["-c:v", "mpeg4"]);
+        var recipe = new VideoRecipe(format, Encoding: encoding);
+        var result = Convert(input, recipe);
+        Assert.Equal((Outcome.Converted, VideoFormats.ExtensionFor(format)), (result.Outcome, Path.GetExtension(result.OutputPath)));
+        var video = Read(result.OutputPath!);
+        Assert.Equal((videoCodec, audioCodec, 320u), (video.VideoCodec, video.AudioCodec, video.Width));
+        Assert.InRange(video.Duration.TotalSeconds, 1.9, 2.2);
+        Assert.Equal(Outcome.AlreadyWorks, Convert(result.OutputPath!, recipe).Outcome);
+
+        var small = Convert(input, recipe with { MaxBytes = 60_000 });
+        Assert.True(small.Outcome == Outcome.Converted, small.Message);
+        Assert.InRange(small.OutputBytes, 1, 60_000);
+    }
+
+    [Theory]
+    [InlineData(VideoFormat.M4a, "aac")]
+    [InlineData(VideoFormat.Wav, null)]
+    [InlineData(VideoFormat.Flac, null)]
+    public void The_sound_can_be_saved_alone(VideoFormat format, string? codec)
+    {
+        var input = Make("clip.mp4");
+        var result = Convert(input, new(format));
+        Assert.Equal((Outcome.Converted, VideoFormats.ExtensionFor(format)), (result.Outcome, Path.GetExtension(result.OutputPath)));
+        Ffmpeg("-v", "error", "-xerror", "-i", result.OutputPath!, "-f", "null", "-");
+        if (codec is null)
+            Assert.StartsWith("WAV and FLAC", Convert(input, new(format, 10_000)).Message);
+        else
+            Assert.InRange(Convert(input, new(format, 20_000)).OutputBytes, 1, 20_000);
+    }
+
+    [Fact]
+    public void Frame_rate_and_bitrate_can_be_chosen()
+    {
+        var input = Make("fast.mp4", "1280x720", 3, extra: ["-r", "60", "-vf", "noise=alls=30:allf=t"]);
+        Assert.Equal(60, Read(input).FramesPerSecond, 1);
+        Assert.Equal(Outcome.AlreadyWorks, Convert(input, new(MaxFrameRate: 60)).Outcome);
+        var slow = Convert(input, new(MaxFrameRate: 30, VideoRate: 1_000_000));
+        Assert.Equal(30, Read(slow.OutputPath!).FramesPerSecond, 1);
+        Assert.InRange(slow.OutputBytes, 250_000, 600_000); // About 1 Mbps and the sound for three seconds.
+    }
+
+    [Fact]
+    public void Gifs_stay_gifs_where_they_play_and_become_videos_elsewhere()
+    {
+        Ffmpeg("-f", "lavfi", "-i", "testsrc2=s=321x201:r=10:d=2", At("fun.gif"));
+        ConversionResult? result = null;
+        void Run(Destination place) =>
+            BatchConverter.Run([At("fun.gif")], new(place), _ => { }, (_, r) => result = r, TestContext.Current.CancellationToken);
+
+        var discord = SocialSite.Get(SocialSiteKind.Discord);
+        Run(discord.For(discord.Choices[0]));
+        Assert.Equal((Outcome.AlreadyWorks, At("fun.gif")), (result!.Outcome, result.OutputPath));
+        var instagram = SocialSite.Get(SocialSiteKind.Instagram);
+        Run(instagram.For(instagram.Choices[0]));
+        Assert.Equal((Outcome.Converted, At("fun_instagram.mp4")), (result.Outcome, result.OutputPath));
+        Assert.Equal("h264", Read(result.OutputPath!).VideoCodec);
+    }
+
+    [Fact]
+    public void Sites_get_the_frame_rate_and_length_they_take()
+    {
+        var input = Make("fast.mp4", "320x240", 1, extra: ["-r", "60"]);
+        var results = new List<ConversionResult>();
+        foreach (var kind in (SocialSiteKind[])[SocialSiteKind.Facebook, SocialSiteKind.Bluesky])
+            BatchConverter.Run([input], new(SocialSite.Get(kind).For(SocialSite.Get(kind).Choices[0])), _ => { }, (_, r) => results.Add(r),
+                TestContext.Current.CancellationToken);
+        Assert.Equal(Outcome.AlreadyWorks, results[0].Outcome);
+        Assert.Equal(30, Read(results[1].OutputPath!).FramesPerSecond, 1);
+
+        var x = SocialSite.Get(SocialSiteKind.X);
+        Assert.Equal([140.0, 14_400.0], x.Choices.Select(c => x.For(c).Video!.MaxLength!.Value.TotalSeconds));
     }
 
     [Fact]

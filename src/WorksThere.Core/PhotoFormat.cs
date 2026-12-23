@@ -27,11 +27,17 @@ public static class PhotoFormats
 
     public static bool HasPhotoExtension(string path) => Extensions.Contains(Path.GetExtension(path));
 
+    /// <summary>True for formats that keep every detail, so there is no quality to lower.</summary>
+    public static bool IsLossless(this PhotoFormat format) => format is PhotoFormat.Png or PhotoFormat.Tiff or PhotoFormat.Bmp;
+
     public static string ExtensionFor(PhotoFormat format) => format switch
     {
         PhotoFormat.Jpeg => ".jpg",
         PhotoFormat.Png => ".png",
         PhotoFormat.WebP => ".webp",
+        PhotoFormat.Avif => ".avif",
+        PhotoFormat.Tiff => ".tif",
+        PhotoFormat.Bmp => ".bmp",
         _ => throw new ArgumentOutOfRangeException(nameof(format), format, "The app can't save this format."),
     };
 
@@ -43,6 +49,9 @@ public static class PhotoFormats
             PhotoFormat.Jpeg => extension is ".jpg" or ".jpeg",
             PhotoFormat.Png => extension is ".png",
             PhotoFormat.WebP => extension is ".webp",
+            PhotoFormat.Avif => extension is ".avif",
+            PhotoFormat.Tiff => extension is ".tif" or ".tiff",
+            PhotoFormat.Bmp => extension is ".bmp",
             _ => false,
         };
     }

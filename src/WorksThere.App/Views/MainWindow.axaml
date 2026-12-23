@@ -57,11 +57,17 @@
                         </StackPanel>
                       </StackPanel>
                       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Classes="plain" Content="{Binding CopyText}" Click="OnCopyDetails"
+                                ToolTip.Tip="Copies technical facts about this file to send to the person who makes WorksThere. No file names or places."
+                                IsVisible="{Binding Details, Converter={x:Static ObjectConverters.IsNotNull}}" />
                         <Button Classes="plain" Content="Show in Folder" IsVisible="{Binding CanShow}"
                                 Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ShowInFolderCommand}"
                                 CommandParameter="{Binding}" />
                         <Button Classes="plain" Content="Trim" IsVisible="{Binding CanTrim}"
                                 Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenTrimCommand}"
+                                CommandParameter="{Binding}" />
+                        <Button Classes="plain" Content="Crop" IsVisible="{Binding CanCropAnyway}"
+                                Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).CropAnywayCommand}"
                                 CommandParameter="{Binding}" />
                         <Button Classes="plain" Content="Preview" IsVisible="{Binding !IsFailed}"
                                 Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenPreviewCommand}"

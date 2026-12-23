@@ -7,6 +7,7 @@ namespace WorksThere.Core;
 
 /// <summary>What FFmpeg says about a video. Width and height are as the video looks, after turning.</summary>
 /// <param name="Containers">FFmpeg's names for the kind of file, such as "mov,mp4,m4a".</param>
+/// <param name="AudioStream">The stream number of the first sound FFmpeg can play. An iPhone can add one it can't.</param>
 /// <param name="Tags">Hidden details by name, from the file and from its video and audio.</param>
 internal sealed record VideoInfo(
     string Containers,
@@ -18,6 +19,9 @@ internal sealed record VideoInfo(
     double FramesPerSecond,
     bool IsHdr,
     string? AudioCodec,
+    int SampleRate,
+    int Channels,
+    int AudioStream,
     IReadOnlyDictionary<string, string> Tags)
 {
     /// <summary>FFmpeg filters that give the picture another shape first, or nothing.</summary>
@@ -43,13 +47,22 @@ internal static partial class VideoTool
     public static string[] Input(string path) => [.. Safety, "-i", "file:" + Path.GetFullPath(path)];
 
     /// <summary>Reads the details of a video, or returns null if it isn't one.</summary>
-    public static VideoInfo? Read(string path, CancellationToken cancel)
+    public static VideoInfo? Read(string path, CancellationToken cancel) => Inspect(path, cancel).Video;
+
+    /// <summary>Like <see cref="Read"/>, with what FFmpeg said, to explain a file that can't be opened.</summary>
+    public static (VideoInfo? Video, string Text, int ExitCode) Inspect(string path, CancellationToken cancel)
     {
         // Copying nothing makes FFmpeg describe the file without converting it.
-        var (_, text) = Run([.. Input(path), "-map", "0:V:0", "-c", "copy", "-t", "0", "-f", "null", "-"], cancel);
+        var (code, text) = Launch([.. Input(path), "-map", "0:V:0", "-c", "copy", "-t", "0", "-f", "null", "-"], cancel);
+        return (Parse(text), text, code);
+    }
+
+    internal static VideoInfo? Parse(string text)
+    {
         var input = text.Split("Output #0")[0];
         var kind = InputLine().Match(input);
-        if (!kind.Success || VideoLine().Match(input) is not { Success: true } video)
+        // The lowest number is the one that "-map 0:V:0" picks. The list can have another order.
+        if (!kind.Success || VideoLine().Matches(input).MinBy(v => int.Parse(v.Groups["stream"].Value)) is not { } video)
             return null;
 
         var (width, height) = (uint.Parse(video.Groups["w"].Value), uint.Parse(video.Groups["h"].Value));
@@ -66,6 +79,10 @@ internal static partial class VideoTool
             : TimeSpan.Zero;
         var frames = Frames().Match(video.Value) is { Success: true } rate ? Number(rate.Groups[1].Value) : 30;
 
+        var audio = AudioLine().Matches(input)
+            .Where(a => a.Groups["codec"].Value is not ("none" or "apple_apac"))
+            .MinBy(a => int.Parse(a.Groups["stream"].Value));
+
         return new(
             kind.Groups[1].Value,
             duration,
@@ -75,7 +92,10 @@ internal static partial class VideoTool
             height,
             frames is > 0 and < 1000 ? frames : 30,
             video.Value.Contains("smpte2084") || video.Value.Contains("arib-std-b67"),
-            AudioLine().Match(input) is { Success: true } audio ? audio.Groups[1].Value : null,
+            audio?.Groups["codec"].Value,
+            audio is null ? 0 : int.Parse(audio.Groups["rate"].Value),
+            audio?.Groups["layout"].Value == "mono" ? 1 : 2,
+            audio is null ? -1 : int.Parse(audio.Groups["stream"].Value),
             TagLine().Matches(input)
                 .DistinctBy(m => m.Groups[1].Value, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value.TrimEnd(), StringComparer.OrdinalIgnoreCase));
@@ -84,6 +104,13 @@ internal static partial class VideoTool
     /// <summary>Runs FFmpeg until it finishes. Stops it if cancelled or when <paramref name="watch"/> returns false.</summary>
     /// <param name="watch">Gets the time reached and the bytes written so far.</param>
     public static (bool Worked, string Text) Run(
+        IEnumerable<string> arguments, CancellationToken cancel, Func<TimeSpan, long, bool>? watch = null)
+    {
+        var (code, text) = Launch(arguments, cancel, watch);
+        return (code == 0, text);
+    }
+
+    private static (int ExitCode, string Text) Launch(
         IEnumerable<string> arguments, CancellationToken cancel, Func<TimeSpan, long, bool>? watch = null)
     {
         cancel.ThrowIfCancellationRequested();
@@ -137,7 +164,7 @@ internal static partial class VideoTool
         }
         process.WaitForExit();
         cancel.ThrowIfCancellationRequested();
-        return (process.ExitCode == 0, text.GetAwaiter().GetResult());
+        return (process.ExitCode, text.GetAwaiter().GetResult());
     }
 
     private static double Number(string text) => double.Parse(text, CultureInfo.InvariantCulture);
@@ -148,11 +175,13 @@ internal static partial class VideoTool
     [GeneratedRegex(@"^  Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", RegexOptions.Multiline)]
     private static partial Regex DurationLine();
 
+    // Tracks that belong together are listed further to the right, under a name for the group. iPhones
+    // make such groups, because small extra tracks say things about the picture.
     // The picture on a music file's cover is not a video.
-    [GeneratedRegex(@"^  Stream #0:\d+.*?: Video: (?<codec>\w+).*?, (?<pixels>[a-z]\w*)(?:\(.*?\))?, (?<w>\d+)x(?<h>\d+)(?!.*\(attached pic\)).*$", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^ +Stream #0:(?<stream>\d+).*?: Video: (?<codec>\w+).*?, (?<pixels>[a-z]\w*)(?:\(.*?\))?, (?<w>\d+)x(?<h>\d+)(?!.*\(attached pic\)).*$", RegexOptions.Multiline)]
     private static partial Regex VideoLine();
 
-    [GeneratedRegex(@"^  Stream #0:\d+.*?: Audio: (\w+)", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^ +Stream #0:(?<stream>\d+).*?: Audio: (?<codec>\w+).*?, (?<rate>\d+) Hz, (?<layout>[\w.]+)", RegexOptions.Multiline)]
     private static partial Regex AudioLine();
 
     [GeneratedRegex(@"SAR (\d+):(\d+)")]
@@ -164,6 +193,6 @@ internal static partial class VideoTool
     [GeneratedRegex(@"rotation of (-?[\d.]+) degrees")]
     private static partial Regex Rotation();
 
-    [GeneratedRegex(@"^ {4,6}([^\s:][^:]*?)\s*: (.*)$", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^ {4,8}([^\s:][^:]*?)\s*: (.*)$", RegexOptions.Multiline)]
     private static partial Regex TagLine();
 }

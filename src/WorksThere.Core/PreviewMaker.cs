@@ -48,8 +48,8 @@ public static class PreviewMaker
 
     private static (Comparison?, string?) OfVideo(string path, BatchOptions options, ShapeFix fix, Trim? trim, CropPlace? crop, CancellationToken cancel)
     {
-        if (options.VideoFormat == VideoFormat.Mp3)
-            return (null, "An MP3 has no picture to compare.");
+        if (options.VideoFormat.IsSound())
+            return (null, "There is no picture to compare, because only the sound is saved.");
         if (VideoTool.Read(path, cancel) is not { } video || (trim ?? new()).In(video.Duration) is not { } part)
             return (null, "This video couldn't be read.");
 
@@ -72,6 +72,7 @@ public static class PreviewMaker
             Destination = options.Destination with { Video = null },
             LimitBytes = options.MovieLimit is { } limit ? (long)(limit * piece / length) : null,
             MaxPicture = options.MoviePicture,
+            MaxFrameRate = options.RecipeFor(path, null, fix, trim, crop).MaxFrameRate,
         };
         if (share.LimitBytes is null)
             share = share with { Destination = share.Destination with { LimitBytes = null } };

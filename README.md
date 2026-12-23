@@ -12,7 +12,7 @@ has no accounts, ads or tracking.
 | Works Everywhere | JPG or MP4, for almost any device |
 | Send on Social Media | A file that fits the site you pick, such as Discord, Instagram or X |
 | Attach to an Email | Under 14 MB altogether, in one zip if you want |
-| Format/Resize | JPG, PNG, WebP, MP4, GIF or MP3, with a size limit, width or height if you want |
+| Format/Resize | JPG, PNG, WebP, AVIF, TIFF or BMP photos. MP4, MOV, MKV, WebM or GIF videos, with H.264, H.265 or AV1. Or only the sound as MP3, M4A, WAV or FLAC. With a size limit, width or height if you want |
 
 The cog on each one changes its settings, such as a size limit or the photo quality. Each social media site has
 its own, such as your Discord plan. Reddit doesn't publish a limit for photos, so none is applied there. The limits and where
@@ -25,7 +25,7 @@ Videos can be trimmed by dragging two handles over a strip of frames, or by typi
 
 The list shows each file's size and about how large it will be. The estimate comes from small parts of the file.
 
-It opens HEIC, AVIF, JPG, PNG, WebP, TIFF, BMP, MP4, MOV, MKV, WebM, AVI, WMV, MPEG, 3GP and FLV. Files that already work at the destination are
+It opens HEIC, AVIF, JPG, PNG, WebP, TIFF, BMP, MP4, MOV, MKV, WebM, AVI, WMV, GIF, MPEG, 3GP and FLV. Files that already work at the destination are
 left alone. New files keep details such as the date and place unless you tick
 "Remove Metadata". Its advanced options choose which details go.
 

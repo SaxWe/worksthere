@@ -1,4 +1,5 @@
 using ImageMagick;
+using ImageMagick.Drawing;
 using WorksThere.Core;
 using Xunit;
 
@@ -499,14 +500,14 @@ public sealed class PhotoConverterTests : IDisposable
     }
 
     [Theory]
-    [InlineData(SocialSiteKind.Telegram, 8000, 6000, 5714, 4285)]
-    [InlineData(SocialSiteKind.Facebook, 8000, 6000, 8000, 6000)]
+    [InlineData(SocialSiteKind.Telegram, 8000, 6000, 2560, 1920)]
+    [InlineData(SocialSiteKind.Facebook, 8000, 6000, 2048, 1536)]
     [InlineData(SocialSiteKind.Instagram, 3024, 4032, 1440, 1920)]
     [InlineData(SocialSiteKind.Bluesky, 3024, 4032, 3000, 4000)]
     [InlineData(SocialSiteKind.TikTok, 3024, 4032, 1080, 1440)]
     [InlineData(SocialSiteKind.TikTok, 4032, 3024, 1440, 1080)]
     [InlineData(SocialSiteKind.TikTok, 1000, 4000, 480, 1920)]
-    [InlineData(SocialSiteKind.Snapchat, 6048, 8064, 4320, 5760)]
+    [InlineData(SocialSiteKind.Snapchat, 6048, 8064, 1080, 1440)]
     [InlineData(SocialSiteKind.LinkedIn, 8064, 6048, 6942, 5207)]
     [InlineData(SocialSiteKind.LinkedIn, 4032, 3024, 4032, 3024)]
     public void Pictures_fit_each_site_and_keep_their_shape(
@@ -516,6 +517,62 @@ public sealed class PhotoConverterTests : IDisposable
         var fit = limit.Fit(width, height);
         Assert.Equal(((uint)newWidth, (uint)newHeight), fit);
         Assert.True(limit.Allows(fit.Width, fit.Height));
+    }
+
+    [Theory]
+    [InlineData(PhotoFormat.Avif, ".avif")]
+    [InlineData(PhotoFormat.Tiff, ".tif")]
+    [InlineData(PhotoFormat.Bmp, ".bmp")]
+    public void Newer_formats_can_be_saved_and_opened_again(PhotoFormat format, string extension)
+    {
+        var options = new BatchOptions(Get(DestinationKind.FormatResize), Format: format, Resolution: new(LongSide: 400));
+        var result = RunBatch([PhonePhoto("photo.heic")], options)[0];
+        Assert.Equal((Outcome.Converted, extension), (result.Outcome, Path.GetExtension(result.OutputPath)));
+        var data = File.ReadAllBytes(result.OutputPath!);
+        Assert.Equal(format, PhotoFormats.Detect(data, result.OutputPath!));
+        using var image = new MagickImage(data);
+        Assert.Equal(400u, Math.Max(image.Width, image.Height));
+
+        // It opens again as a source.
+        Assert.Equal(Outcome.Converted, Convert(result.OutputPath!, To(PhotoFormat.Jpeg)).Outcome);
+    }
+
+    [Fact]
+    public void Discord_keeps_see_through_parts_and_converts_what_it_cant_show()
+    {
+        using var clear = new MagickImage(MagickColors.Transparent, 300, 200);
+        clear.Draw(new Drawables().FillColor(MagickColors.Red).Rectangle(50, 50, 150, 150));
+        using var solid = new MagickImage(MagickColors.Teal, 300, 200);
+        string[] paths =
+        [
+            Save(clear, "logo.tiff", MagickFormat.Tiff), Save(solid, "scan.tiff", MagickFormat.Tiff),
+            Save(solid, "old.bmp", MagickFormat.Bmp3), Save(solid, "new.avif", MagickFormat.Avif),
+            Save(clear, "fine.webp", MagickFormat.WebP), Save(solid, "fine.png", MagickFormat.Png),
+        ];
+        var results = RunBatch(paths, new(On(SocialSiteKind.Discord)));
+        Assert.Equal(
+            ["logo_discord.png", "scan_discord.jpg", "old_discord.jpg", "new_discord.jpg", "fine.webp", "fine.png"],
+            paths.Select((_, i) => Path.GetFileName(results[i].OutputPath)));
+        using var output = new MagickImage(results[0].OutputPath!);
+        Assert.Equal(0, output.GetPixels().GetPixel(0, 0).ToColor()!.A);
+    }
+
+    [Fact]
+    public void Facebook_only_gets_small_pngs()
+    {
+        using var solid = new MagickImage(MagickColors.Teal, 300, 200);
+        var results = RunBatch([Save(solid, "small.png", MagickFormat.Png), NoisePhoto("large.png", 900)], new(On(SocialSiteKind.Facebook)));
+        Assert.Equal((Outcome.AlreadyWorks, Outcome.Converted), (results[0].Outcome, results[1].Outcome));
+        Assert.EndsWith("large_facebook.jpg", results[1].OutputPath);
+    }
+
+    [Fact]
+    public void Original_resolution_goes_past_the_best_size_but_not_past_the_limit()
+    {
+        var facebook = SocialSite.Get(SocialSiteKind.Facebook);
+        Assert.Null(facebook.For(facebook.Choices[0], prefersBest: false).MaxPicture);
+        var snapchat = SocialSite.Get(SocialSiteKind.Snapchat);
+        Assert.Equal((4320u, 5760u), snapchat.For(snapchat.Choices[0], prefersBest: false).MaxPicture!.Fit(6048, 8064));
     }
 
     [Fact]

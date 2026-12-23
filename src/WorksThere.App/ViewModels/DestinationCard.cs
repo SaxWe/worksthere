@@ -19,6 +19,9 @@ public sealed partial class DestinationCard : ObservableObject
         (PhotoFormat.Jpeg, "JPG"),
         (PhotoFormat.Png, "PNG"),
         (PhotoFormat.WebP, "WebP"),
+        (PhotoFormat.Avif, "AVIF"),
+        (PhotoFormat.Tiff, "TIFF"),
+        (PhotoFormat.Bmp, "BMP"),
     ];
 
     // Made once, because a list that is replaced while in use loses what was picked.
@@ -28,9 +31,26 @@ public sealed partial class DestinationCard : ObservableObject
     private static readonly (VideoFormat Format, string Name)[] VideoKinds =
     [
         (VideoFormat.Mp4, "MP4 Video"),
+        (VideoFormat.Mov, "MOV Video"),
+        (VideoFormat.Mkv, "MKV Video"),
+        (VideoFormat.WebM, "WebM Video"),
         (VideoFormat.Gif, "GIF Without Sound"),
         (VideoFormat.Mp3, "MP3 Sound Only"),
+        (VideoFormat.M4a, "M4A Sound Only"),
+        (VideoFormat.Wav, "WAV Sound Only"),
+        (VideoFormat.Flac, "FLAC Sound Only"),
     ];
+
+    private static readonly (VideoEncoding Encoding, string Name)[] Encodings =
+        [(VideoEncoding.H264, "H.264"), (VideoEncoding.H265, "H.265"), (VideoEncoding.Vp9, "VP9"), (VideoEncoding.Av1, "AV1")];
+
+    private static readonly int[] FrameRates = [60, 30, 25, 24, 15];
+
+    // One list for each kind of video, kept for the same reason.
+    private static readonly Dictionary<VideoFormat, string[]> EncodingsFor = Enum.GetValues<VideoFormat>()
+        .ToDictionary(f => f, f => VideoEncodings.For(f).Select(e => Encodings.Single(n => n.Encoding == e).Name).ToArray());
+
+    private const string Automatic = "Automatic";
 
     private const string Recommended = "Recommended";
     private const string Original = "Original";
@@ -52,6 +72,13 @@ public sealed partial class DestinationCard : ObservableObject
     private static readonly (string Name, uint ShortSide)[] Resolutions =
         [("4K", 2160), ("1440p", 1440), ("1080p", 1080), ("720p", 720), ("480p", 480)];
 
+    private static readonly string[] AllResolutionNames = [Original, .. Resolutions.Select(r => r.Name), Custom];
+    private static readonly string[] BestResolutionNames = [Recommended, .. AllResolutionNames];
+    private static readonly string[] AllFormatNames = [.. Formats.Select(f => f.Name)];
+
+    // Only formats that show in the chat.
+    private static readonly string[] DiscordFormatNames = [Automatic, "JPG", "PNG", "WebP"];
+
     private readonly Destination _destination;
     private readonly AppSettings _settings;
     private readonly Action<DestinationCard> _changed;
@@ -68,7 +95,23 @@ public sealed partial class DestinationCard : ObservableObject
     }
 
     /// <summary>What works there with the current choices, except typed sizes.</summary>
-    public Destination Destination => (AsksSite ? PickedSite.For(PickedChoice) : _destination) with { Shape = PickedShape };
+    public Destination Destination => AsksSite
+        ? PickedSite.For(PickedChoice, prefersBest: Resolution == Recommended) with
+        {
+            Shape = PickedShape,
+            BestPhotoShape = Shape == Recommended ? PickedSite.BestPhotoShape : null,
+            BestVideoShape = Shape == Recommended ? PickedSite.BestVideoShape : null,
+            AcceptedAsIs = AcceptedAsIs,
+            KeepsTransparency = PicksFormat,
+        }
+        : _destination with { Shape = PickedShape };
+
+    // Someone who picks PNG for Discord wants PNGs, also when a JPG would do.
+    private IReadOnlySet<PhotoFormat> AcceptedAsIs =>
+        IsDiscord && _settings.DiscordPhotos is { } format ? new HashSet<PhotoFormat> { format } : PickedSite.AcceptedAsIs;
+
+    private bool PicksFormat => IsDiscord && _settings.DiscordPhotos is null;
+    private bool IsDiscord => AsksSite && _settings.Site == SocialSiteKind.Discord;
     public DestinationKind Kind => _destination.Kind;
     public string Title => _destination.Title;
     public string SettingsName => (AsksSite ? PickedSite.Name : Title) + " Settings";
@@ -83,12 +126,23 @@ public sealed partial class DestinationCard : ObservableObject
     /// <summary>Whether the aspect ratio and resolution can be picked. An email's limit decides them, and stickers have their own.</summary>
     public bool AsksPicture => Kind != DestinationKind.Email && !(AsksSite && PickedChoice.IsSticker);
     public bool AsksRatio => AsksPicture && Shape == Custom;
-    public bool AsksFix => AsksPicture && PickedShape is not null;
+    public bool AsksFix => AsksPicture && (PickedShape is not null || Shape == Recommended);
     public bool AsksPixels => AsksPicture && Resolution == Custom;
     public bool AsksSize => Kind == DestinationKind.Email || AsksFormat;
     public bool AsksFormat => Kind == DestinationKind.FormatResize;
-    public bool AsksVideoKind => AsksFormat || (AsksSite && _settings.Site == SocialSiteKind.Discord);
-    public bool AsksQuality => Kind == DestinationKind.Everywhere || (AsksSite && !PickedChoice.IsSticker) || (AsksFormat && (PickedFormat != PhotoFormat.Png || PickedVideoFormat != VideoFormat.Gif));
+    public bool AsksPhotoFormat => AsksFormat || IsDiscord;
+    public bool AsksAdvanced => AsksFormat && VideoEncodings.For(PickedVideoFormat).Count > 0;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsAdvancedChoices))]
+    public partial bool ShowsAdvanced { get; set; }
+
+    public bool ShowsAdvancedChoices => AsksAdvanced && ShowsAdvanced;
+    public bool AsksVideoKind => AsksFormat || IsDiscord;
+    public bool AsksQuality => Kind == DestinationKind.Everywhere || (AsksSite && !PickedChoice.IsSticker)
+        || (AsksFormat && !(PickedFormat.IsLossless() && VideosIgnoreQuality));
+    private bool VideosIgnoreQuality =>
+        PickedVideoFormat == VideoFormat.Gif || PickedVideoFormat.IsLossless() || PickedVideoRate is not null;
 
     /// <summary>What the person gets with the current choices.</summary>
     public string Description => string.Join(", ", [MainDescription, .. AsksPicture ? PictureParts() : []]);
@@ -105,7 +159,7 @@ public sealed partial class DestinationCard : ObservableObject
     private IEnumerable<string> FormatParts()
     {
         yield return Format;
-        if (PickedFormat != PhotoFormat.Png)
+        if (!PickedFormat.IsLossless())
             yield return Quality.ToLowerInvariant() + " quality";
         if (LimitBytes is { } limit)
             yield return $"under {Sizes.Describe(limit)} each";
@@ -130,7 +184,8 @@ public sealed partial class DestinationCard : ObservableObject
         DestinationKind.Social => PickedSite.Hint,
         DestinationKind.Email => "For all files together. Many mail services stop at 20 to 25 MB, and sending adds about a third.",
         _ => "The size limit is for each file."
-            + (PickedFormat != PhotoFormat.Png ? "" : " PNG keeps every detail, so quality doesn't change it and files are large."),
+            + (!PickedFormat.IsLossless() ? "" : $" {Format} keeps every detail, so quality doesn't change it and files are large.")
+            + (PickedFormat == PhotoFormat.Avif ? " AVIF files are small, but take longer and don't open everywhere." : ""),
     };
 
     /// <summary>Sizes measured on a real 12 megapixel photo.</summary>
@@ -147,8 +202,10 @@ public sealed partial class DestinationCard : ObservableObject
             };
             if (PickedFormat == PhotoFormat.Jpeg)
                 text += $" A 12 megapixel photo is about {size}.";
-            if (PickedVideoFormat == VideoFormat.Gif)
-                text += " GIFs don't use this.";
+            if (VideosIgnoreQuality)
+                text += PickedVideoFormat == VideoFormat.Gif ? " GIFs don't use this."
+                    : PickedVideoRate is not null ? " Videos follow the bitrate instead."
+                    : " WAV and FLAC keep every detail, so it doesn't change them.";
             // Otherwise a change here can seem to do nothing.
             return PickedQuality is PhotoQuality.High or PhotoQuality.Highest ? text + " Files that already work stay as they are." : text;
         }
@@ -158,6 +215,10 @@ public sealed partial class DestinationCard : ObservableObject
         AsksFormat ? _settings.FormatVideos
         : AsksVideoKind && _settings.DiscordGifs ? VideoFormat.Gif
         : VideoFormat.Mp4;
+
+    public VideoEncoding? PickedEncoding => AsksAdvanced ? _settings.Encoding : null;
+    public double? PickedFrameRate => AsksAdvanced ? _settings.FrameRate : null;
+    public long? PickedVideoRate => AsksAdvanced && _settings.Megabits is { } megabits ? (long)(megabits * 1_000_000) : null;
 
     public long? LimitBytes => Kind switch
     {
@@ -184,14 +245,20 @@ public sealed partial class DestinationCard : ObservableObject
     public ShapeFix PickedFix => Picture.Fix ?? (Shape == Recommended ? ShapeFix.LeaveAsIs : ShapeFix.Crop);
 
     /// <summary>Says in the list why a file is asking for a choice.</summary>
-    public string FixNote => Shape == Recommended ? "The site would cut this off." : "This has another aspect ratio.";
+    public string FixNote(bool isCutOff, PictureShape? best) =>
+        Shape != Recommended ? "This has another aspect ratio."
+        : isCutOff ? "The site would cut this off."
+        : NameOf(best) is { } name ? $"{name} fills the most of the screen."
+        : "";
 
-    public PictureLimit? PickedResolution => !AsksPicture || Resolution == Original ? null
+    private static string? NameOf(PictureShape? shape) => Ratios.FirstOrDefault(r => r.Shape == shape).Name;
+
+    public PictureLimit? PickedResolution => !AsksPicture || Resolution is Original or Recommended ? null
         : Resolution != Custom ? new(ShortSide: Resolutions.Single(r => r.Name == Resolution).ShortSide)
         : (Picture.Width ?? Picture.Height) is null ? null
         : new(Picture.Width, Picture.Height);
 
-    public PhotoFormat PickedFormat => AsksFormat ? _settings.Format : PhotoFormat.Jpeg;
+    public PhotoFormat PickedFormat => AsksFormat ? _settings.Format : IsDiscord ? _settings.DiscordPhotos ?? PhotoFormat.Jpeg : PhotoFormat.Jpeg;
 
     public PhotoQuality PickedQuality => Kind switch
     {
@@ -212,14 +279,17 @@ public sealed partial class DestinationCard : ObservableObject
     public IReadOnlyList<string> SiteNames { get; } = [.. SocialSite.All.Select(s => s.Name)];
     public string? ChoiceTitle => PickedSite.ChoiceTitle;
     public IReadOnlyList<string> ChoiceNames => SiteChoiceNames[_settings.Site];
-    public IReadOnlyList<string> ShapeNames => AsksSite && PickedSite.Shape is not null ? SiteRatioNames : RatioNames;
+    public IReadOnlyList<string> ShapeNames => AsksSite && PickedSite.ShapeHint is not null ? SiteRatioNames : RatioNames;
     public IReadOnlyList<string> FixNames => FileItem.AllFixNames;
-    public IReadOnlyList<string> ResolutionNames { get; } = [Original, .. Resolutions.Select(r => r.Name), Custom];
+    public IReadOnlyList<string> ResolutionNames =>
+        AsksSite && (PickedSite.BestPhoto ?? PickedSite.BestVideo) is not null ? BestResolutionNames : AllResolutionNames;
     public IReadOnlyList<string> BorderNames { get; } = Enum.GetNames<BorderColor>();
     public IReadOnlyList<string> QualityNames { get; } = [.. Qualities.Select(q => q.Name)];
-    public IReadOnlyList<string> FormatNames { get; } = [.. Formats.Select(f => f.Name)];
+    public IReadOnlyList<string> FormatNames => IsDiscord ? DiscordFormatNames : AllFormatNames;
+    public IReadOnlyList<string> EncodingNames => EncodingsFor[PickedVideoFormat];
+    public IReadOnlyList<string> FrameRateNames { get; } = [Original, .. FrameRates.Select(f => f.ToString())];
     public IReadOnlyList<string> VideoKindNames => _videoKindNames ??=
-        [.. VideoKinds.Where(v => AsksFormat || v.Format != VideoFormat.Mp3).Select(v => v.Name)];
+        [.. VideoKinds.Where(v => AsksFormat || v.Format is VideoFormat.Mp4 or VideoFormat.Gif).Select(v => v.Name)];
     public IReadOnlyList<string> SizeUnits { get; } = ["MB", "KB"];
     public string SizeTitle => AsksFormat ? "Size Limit (Optional)" : "Size Limit";
     public string? SizePlaceholder => AsksFormat ? "None" : null;
@@ -265,17 +335,30 @@ public sealed partial class DestinationCard : ObservableObject
 
     public string Resolution
     {
-        get => ResolutionNames.Contains(Picture.Resolution) ? Picture.Resolution! : Original;
-        set => Choose(value, Resolution, () => Picture.Resolution = value);
+        get => ResolutionNames.Contains(Picture.Resolution) ? Picture.Resolution! : ResolutionNames[0];
+        set
+        {
+            if (ResolutionNames.Contains(value))
+                Choose(value, Resolution, () => Picture.Resolution = value);
+        }
     }
 
     public string ShapeHint => Shape == Recommended
-        ? $"Photos from 3:4 to {(PickedSite.Shape!.Widest == 2 ? "2:1" : PickedSite.Shape.Widest + ":1")} show in full there. Others get a choice in the list."
+        ? BestShapeHint + PickedSite.ShapeHint + " Nothing is cropped unless you choose it here or in the list."
         : "You can also choose this for each file in the list.";
+
+    private string BestShapeHint => (NameOf(PickedSite.BestPhotoShape), NameOf(PickedSite.BestVideoShape)) switch
+    {
+        ({ } photo, { } video) when photo == video => $"{photo} fills the most of the screen there. ",
+        ({ } photo, { } video) => $"{photo} photos and {video} videos fill the most of the screen there. ",
+        ({ } photo, null) => $"{photo} photos fill the most of the screen there. ",
+        _ => "",
+    };
 
     public string ResolutionHint => Resolution switch
     {
         Original => "",
+        Recommended => BestHint,
         Custom => "Leave one empty for any size. ",
         _ => $"The shorter side is at most {PickedResolution!.ShortSide} pixels. ",
     } + "Nothing is enlarged." + (PickedVideoFormat == VideoFormat.Gif ? " GIFs are at most 640 pixels wide or tall." : "");
@@ -328,8 +411,72 @@ public sealed partial class DestinationCard : ObservableObject
 
     public string Format
     {
-        get => Formats.Single(f => f.Format == PickedFormat).Name;
-        set => Choose(value, Format, () => _settings.Format = Formats.Single(f => f.Name == value).Format);
+        get => PicksFormat ? Automatic : Formats.Single(f => f.Format == PickedFormat).Name;
+        set
+        {
+            if (!FormatNames.Contains(value))
+                return;
+            Choose(value, Format, () =>
+            {
+                if (IsDiscord)
+                    _settings.DiscordPhotos = value == Automatic ? null : Formats.Single(f => f.Name == value).Format;
+                else
+                    _settings.Format = Formats.Single(f => f.Name == value).Format;
+            });
+        }
+    }
+
+    private string BestHint
+    {
+        get
+        {
+            var video = PickedSite.BestVideo;
+            var photo = PickedSite.For(PickedChoice).MaxPicture == PickedChoice.MaxPicture ? null : PickedSite.BestPhoto; // Telegram sends files as they are.
+            static string Side(PictureLimit limit) => limit.ShortSide is { } side ? $"{side}p" : $"{limit.LongSide} pixels";
+            return photo == video ? photo is null ? "" : $"{Side(photo)}, the size this site uses. "
+                : (photo is null ? "" : $"{Side(photo)} for photos, the size this site uses. ")
+                    + (video is null ? "" : $"{Side(video)} for videos, the size this site uses. ");
+        }
+    }
+
+    public string Encoding
+    {
+        get => Encodings.Single(e => e.Encoding == (VideoEncodings.For(PickedVideoFormat) is { Count: > 0 } possible
+            ? possible.FirstOrDefault(p => p == _settings.Encoding, possible[0]) : VideoEncoding.H264)).Name;
+        set
+        {
+            // The list can still report another format's option while it changes over.
+            if (EncodingNames.Contains(value))
+                Choose(value, Encoding, () => _settings.Encoding = Encodings.Single(e => e.Name == value).Encoding);
+        }
+    }
+
+    public string EncodingHint => Encoding switch
+    {
+        "H.265" => "Smaller files at the same quality. It takes longer, and some older devices and browsers can't play it.",
+        "AV1" => "The smallest files. It can take many times longer, and older devices can't play it.",
+        "VP9" => "The usual choice for WebM. Browsers play it, but it takes longer to make than an MP4.",
+        _ => "Plays on nearly everything.",
+    };
+
+    public string FrameRate
+    {
+        get => _settings.FrameRate?.ToString() ?? Original;
+        set => Choose(value, FrameRate, () => _settings.FrameRate = value == Original ? null : int.Parse(value));
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MegabitsProblem))]
+    public partial string MegabitsText { get; set; } = "";
+
+    public bool MegabitsProblem => !string.IsNullOrWhiteSpace(MegabitsText) && Sizes.ParseMegabits(MegabitsText) is null;
+
+    partial void OnMegabitsTextChanged(string value)
+    {
+        if (_showing || MegabitsProblem || Sizes.ParseMegabits(value) == _settings.Megabits)
+            return;
+        _settings.Megabits = Sizes.ParseMegabits(value);
+        SaveChoice();
     }
 
     [ObservableProperty]
@@ -389,6 +536,7 @@ public sealed partial class DestinationCard : ObservableObject
         }
         WidthText = Picture.Width?.ToString() ?? "";
         HeightText = Picture.Height?.ToString() ?? "";
+        MegabitsText = _settings.Megabits?.ToString() ?? "";
         RatioWidthText = Picture.RatioWidth?.ToString() ?? "";
         RatioHeightText = Picture.RatioHeight?.ToString() ?? "";
         _showing = false;

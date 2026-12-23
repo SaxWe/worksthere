@@ -220,8 +220,7 @@ public sealed class MainWindowTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         cog.Flyout.ShowAt(cog);
         Dispatcher.UIThread.RunJobs();
-        Assert.False(social.AsksChoice);
-        Assert.False(choices.IsEffectivelyVisible);
+        Assert.Equal(("X Account", "Free"), (social.ChoiceTitle, social.Choice));
         Assert.Equal(("High", "Under 5 MB each"), (social.Quality, social.Description));
         Capture(window, "card-X");
         cog.Flyout.Hide();
@@ -268,6 +267,110 @@ public sealed class MainWindowTests : IDisposable
         // Opening the panels must not change anything.
         Assert.Equal("Under 19 MB each", Get(model, DestinationKind.Social).Description);
         Assert.Equal("JPG, high quality", Get(model, DestinationKind.FormatResize).Description);
+    }
+
+    [AvaloniaFact]
+    public void Advanced_video_choices_follow_the_format_and_are_remembered()
+    {
+        var path = Path.Combine(_folder, "settings", "settings.json");
+        var (window, model) = Open(AppSettings.Load(path));
+        var card = Get(model, DestinationKind.FormatResize);
+        var cog = window.GetVisualDescendants().OfType<Button>().Single(b => b.Flyout is not null && b.DataContext == card);
+        cog.Flyout!.ShowAt(cog);
+        card.ShowsAdvanced = true;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["H.264", "H.265", "AV1"], card.EncodingNames.Select(n => n.Split(' ')[0]));
+        card.Encoding = card.EncodingNames[2];
+        card.FrameRate = "30";
+        card.MegabitsText = "2.5";
+        Assert.Equal((VideoEncoding.Av1, 30.0, 2_500_000L), (card.PickedEncoding, card.PickedFrameRate, card.PickedVideoRate));
+        Capture(window, "card-advanced");
+        cog.Flyout.Hide();
+
+        (window, model) = Open(AppSettings.Load(path));
+        card = Get(model, DestinationKind.FormatResize);
+        Assert.Equal((VideoEncoding.Av1, 30.0, 2_500_000L), (card.PickedEncoding, card.PickedFrameRate, card.PickedVideoRate));
+        card.VideoKind = card.VideoKindNames.Single(n => n.StartsWith("MP3"));
+        Assert.False(card.AsksAdvanced);
+        Assert.Null(card.PickedEncoding);
+
+        var social = Get(model, DestinationKind.Social);
+        Assert.Equal(["Automatic", "JPG", "PNG", "WebP"], social.FormatNames);
+        Assert.Equal("Automatic", social.Format);
+        social.Format = "WebP";
+        Assert.Equal(PhotoFormat.WebP, social.PickedFormat);
+        Assert.Equal("WebP", Get(Open(AppSettings.Load(path)).Model, DestinationKind.Social).Format);
+    }
+
+    [AvaloniaFact]
+    public async Task A_file_that_cant_be_opened_gives_details_to_copy()
+    {
+        var (window, model) = Open();
+        var broken = Path.Combine(_folder, "IMG_1.MOV");
+        File.WriteAllBytes(broken, [0, 0, 0, 20, .. "ftypqt  "u8, .. new byte[8], 0, 1, 0, 0, .. "mdat"u8, 1, 2, 3]);
+        await model.AddPathsAsync([broken, Sample("a.heic")]);
+        await model.ConvertCommand.ExecuteAsync(null);
+        Assert.StartsWith("Part of this video is missing", model.Files[0].Status);
+        Assert.Null(model.Files[1].Details);
+        window.UpdateLayout();
+        var copy = window.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && b.Content is "Copy Details");
+        copy.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        Assert.Equal("Copied", copy.Content);
+        var text = await Avalonia.Input.Platform.ClipboardExtensions.TryGetTextAsync(window.Clipboard!);
+        Assert.Contains("moov atom not found", text);
+        Assert.DoesNotContain("IMG_1", text);
+        Capture(window, "6-details");
+    }
+
+    [AvaloniaFact]
+    public async Task A_photo_that_shows_in_full_can_still_get_the_best_shape()
+    {
+        var (window, model) = Open();
+        var social = Get(model, DestinationKind.Social);
+        model.SelectedDestination = social;
+        social.Site = "Instagram";
+        var path = Path.Combine(_folder, "wide.jpg");
+        using (var image = new ImageMagick.MagickImage(ImageMagick.MagickColors.Teal, 1200, 900))
+            image.Write(path);
+        await model.AddPathsAsync([path]);
+        var file = model.Files[0];
+        for (var i = 0; i < 400 && file.Sample is null; i++)
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        Assert.Equal((false, true, ShapeFix.LeaveAsIs), (file.NeedsFix, file.CanCropAnyway, file.Fix));
+        Capture(window, "4-crop-offer");
+
+        model.CropAnywayCommand.Execute(file);
+        await model.CropPanel!.Loading;
+        Assert.Equal(PictureShape.Exactly(3, 4), model.CropPanel.Shape);
+        Capture(window, "4-crop-instagram");
+        model.ClosePanelCommand.Execute(null);
+        Assert.Equal((true, ShapeFix.Crop, "3:4 fills the most of the screen."), (file.NeedsFix, file.Fix, file.FixNote));
+        Capture(window, "4-crop-chosen");
+
+        // The choice was for Instagram.
+        social.Site = "TikTok";
+        Assert.Equal((false, true, ShapeFix.LeaveAsIs), (file.NeedsFix, file.CanCropAnyway, file.Fix));
+        social.Site = "Discord";
+        Assert.Equal((false, false), (file.NeedsFix, file.CanCropAnyway));
+        social.Site = "Instagram";
+        model.CropAnywayCommand.Execute(file);
+        await model.ConvertCommand.ExecuteAsync(null);
+        using var output = new ImageMagick.MagickImage(file.OutputPath!);
+        Assert.Equal((675u, 900u), (output.Width, output.Height));
+    }
+
+    [AvaloniaFact]
+    public void System_is_the_last_settings_category_before_about()
+    {
+        var (window, model) = Open();
+        model.OpenSettingsCommand.Execute(null);
+        model.ShowSystemCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal((true, false), (model.ShowsSystem, model.ShowsAbout));
+        Capture(window, "9-settings-system");
+        model.ShowAboutCommand.Execute(null);
+        Assert.Equal((false, true), (model.ShowsSystem, model.ShowsAbout));
     }
 
     [AvaloniaFact]
@@ -845,7 +948,7 @@ public sealed class MainWindowTests : IDisposable
 
         var format = Get(model, DestinationKind.FormatResize);
         model.SelectedDestination = format;
-        Assert.Equal(3, format.VideoKindNames.Count);
+        Assert.Equal(9, format.VideoKindNames.Count);
         Assert.Equal(2, Get(model, DestinationKind.Social).VideoKindNames.Count);
         format.VideoKind = "MP3 Sound Only";
         await model.ConvertCommand.ExecuteAsync(null);

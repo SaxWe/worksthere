@@ -24,8 +24,8 @@
         <TextBlock Grid.Row="1" Grid.Column="1" TextWrapping="Wrap" Text="Converts and resizes. By ImageMagick Studio LLC. ImageMagick License." />
         <TextBlock Grid.Row="2" Text="Magick.NET" FontWeight="SemiBold" />
         <TextBlock Grid.Row="2" Grid.Column="1" TextWrapping="Wrap" Text="Connects ImageMagick to this app. By Dirk Lemstra. Apache 2.0." />
-        <TextBlock Grid.Row="3" Text="FFmpeg, x264" FontWeight="SemiBold" />
-        <TextBlock Grid.Row="3" Grid.Column="1" TextWrapping="Wrap" Text="Convert videos. By the FFmpeg developers and VideoLAN. GPL 3." />
+        <TextBlock Grid.Row="3" Text="FFmpeg" FontWeight="SemiBold" />
+        <TextBlock Grid.Row="3" Grid.Column="1" TextWrapping="Wrap" Text="Converts videos and sound, with x264, x265, libaom, libvpx, Opus and LAME. By the FFmpeg developers, VideoLAN, MulticoreWare, the Alliance for Open Media, the WebM project, Xiph.Org and the LAME project. GPL 3." />
         <TextBlock Grid.Row="4" Text="Avalonia" FontWeight="SemiBold" />
         <TextBlock Grid.Row="4" Grid.Column="1" TextWrapping="Wrap" Text="Draws the window. By AvaloniaUI OÜ. MIT." />
         <TextBlock Grid.Row="5" Text=".NET" FontWeight="SemiBold" />

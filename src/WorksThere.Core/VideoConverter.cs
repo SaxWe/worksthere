@@ -4,6 +4,8 @@ using System.Globalization;
 namespace WorksThere.Core;
 
 /// <summary>What one video conversion should produce. The parts match <see cref="PhotoRecipe"/>.</summary>
+/// <param name="HasSteadyFrames">Whether every frame lasts equally long, which phones don't always do.</param>
+/// <param name="VideoRate">Bits per second for the picture, or null to follow the quality.</param>
 public sealed record VideoRecipe(
     VideoFormat Format = VideoFormat.Mp4,
     long? MaxBytes = null,
@@ -19,10 +21,18 @@ public sealed record VideoRecipe(
     ShapeFix Fix = ShapeFix.LeaveAsIs,
     BorderColor Border = BorderColor.White,
     bool Compresses = false,
-    CropPlace? Crop = null);
+    CropPlace? Crop = null,
+    VideoEncoding? Encoding = null,
+    double? MaxFrameRate = null,
+    bool HasSteadyFrames = false,
+    long? VideoRate = null)
+{
+    /// <summary>The picked encoding, or the usual one when the format can't have it.</summary>
+    internal VideoEncoding EncodingInUse => VideoEncodings.Pick(Format, Encoding);
+}
 
 /// <summary>
-/// Converts one video at a time to an MP4 that plays nearly everywhere (H.264 and AAC), a GIF, a sticker or an MP3.
+/// Converts one video at a time to another kind of video, a GIF, a sticker or only its sound.
 /// Never changes the original and never uses the network.
 /// </summary>
 public static class VideoConverter
@@ -61,7 +71,7 @@ public static class VideoConverter
         }
         catch (ConversionFailedException e)
         {
-            return ConversionResult.Fail(e.Message);
+            return ConversionResult.Fail(e.Message, e.Details);
         }
         catch (IOException e)
         {
@@ -69,36 +79,42 @@ public static class VideoConverter
         }
     }
 
-    private sealed class ConversionFailedException(string message) : Exception(message);
+    private sealed class ConversionFailedException(string message, string? details = null) : Exception(message)
+    {
+        public string? Details { get; } = details;
+    }
 
     private static ConversionResult ConvertCore(
         string inputPath, VideoRecipe recipe, Action<double> progress, CancellationToken cancel)
     {
         using (File.OpenRead(inputPath)) { } // Gives a clear reason if the file can't be read.
-        if (VideoTool.Read(inputPath, cancel) is not { } video)
-            return ConversionResult.Fail("This isn't a video WorksThere can open.");
+        var (seen, text, code) = VideoTool.Inspect(inputPath, cancel);
+        if (seen is not { } video)
+            return VideoProblem.Explain(inputPath, text, code);
+        if (video.VideoCodec == "gif" && KeepsGif(video, inputPath, recipe))
+            return new(Outcome.AlreadyWorks, inputPath, new FileInfo(inputPath).Length, "Already works there, so no copy was needed.");
         if (video.Duration <= TimeSpan.Zero)
-            return ConversionResult.Fail("This video couldn't be read. It may be damaged or incomplete.");
+            return ConversionResult.Fail(
+                "This video couldn't be read. It may be damaged or incomplete.", VideoProblem.Details(inputPath, text, code));
 
-        if (recipe.Format == VideoFormat.Mp3 && video.AudioCodec is null)
+        if (recipe.Format.IsSound() && video.AudioCodec is null)
             return ConversionResult.Fail("This video has no sound.");
         if ((recipe.Trim ?? new()).In(video.Duration) is not { } part)
             return ConversionResult.Fail("The trim times leave nothing to convert. Check the start and end.");
 
-        var reshapes = recipe.Format != VideoFormat.Mp3 && recipe.Fix != ShapeFix.LeaveAsIs
+        var reshapes = !recipe.Format.IsSound() && recipe.Fix != ShapeFix.LeaveAsIs
             && recipe.Shape is { PhotosOnly: false } shape && !shape.Shows(video.Width, video.Height);
         if (reshapes)
             video = Reshape(video, recipe);
 
         // Cutting it would lose something, so that's left to the person.
         var tooLong = recipe.MaxLength is { } longest && part.Length > longest
-            ? $" It's longer than the {longest.TotalMinutes:0} minutes allowed there."
+            ? $" It's longer than the {Describe(longest)} allowed there."
             : "";
         var length = new FileInfo(inputPath).Length;
         // A copied video can only be cut at certain frames, so trimming means encoding.
-        var playsAnywhere = recipe.Format == VideoFormat.Mp4 && !reshapes && part.Length == video.Duration
-            && PlaysAnywhere(video, length, recipe.MaxBytes, recipe.MaxPicture ?? new());
-        var works = playsAnywhere && recipe.Remove == MetadataKinds.None && IsMp4(inputPath, video);
+        var canCopy = !reshapes && part.Length == video.Duration && Fits(video, length, recipe);
+        var works = canCopy && recipe.Remove == MetadataKinds.None && IsKind(inputPath, video, recipe.Format);
         if (works && !recipe.Compresses)
             return new(Outcome.AlreadyWorks, inputPath, length, "Already works there, so no copy was needed." + tooLong);
 
@@ -115,19 +131,19 @@ public static class VideoConverter
                 (width, height) = MakeGif(job);
             else if (recipe.Format == VideoFormat.Sticker)
                 MakeSticker(job);
-            else if (recipe.Format == VideoFormat.Mp3)
-                MakeMp3(job);
-            else if (!playsAnywhere)
-                (width, height) = MakeMp4(job);
+            else if (recipe.Format.IsSound())
+                MakeSound(job);
+            else if (!canCopy)
+                (width, height) = MakeVideo(job);
             else if (recipe.Compresses)
             {
-                (width, height) = MakeMp4(job);
+                (width, height) = MakeVideo(job);
                 isSmaller = new FileInfo(temporary).Length < length;
                 if (!isSmaller && !works && !CopyStreams(job))
-                    MakeMp4(job);
+                    MakeVideo(job);
             }
             else if (!CopyStreams(job)) // Copying is quick and loses nothing.
-                (width, height) = MakeMp4(job);
+                (width, height) = MakeVideo(job);
             bytes = new FileInfo(temporary).Length;
             return isSmaller || !works;
         }, cancel);
@@ -164,28 +180,40 @@ public static class VideoConverter
         return video with { Width = width, Height = height, Reshape = $"scale=iw*sar:ih,setsar=1,{step}," };
     }
 
-    /// <summary>True when the video and sound can stay as they are, in an MP4.</summary>
-    internal static bool PlaysAnywhere(VideoInfo video, long length, long? maxBytes, PictureLimit max) =>
-        video is { VideoCodec: "h264", PixelFormat: "yuv420p", AudioCodec: null or "aac", IsHdr: false }
-        && length <= (maxBytes ?? long.MaxValue)
-        && max.Allows(video.Width, video.Height);
+    private static string Describe(TimeSpan time) =>
+        time.TotalMinutes < 2 && time.Seconds == 0 ? $"{time.TotalSeconds:0} seconds"
+        : time.TotalHours >= 2 ? $"{time.TotalHours:0} hours"
+        : $"{Math.Floor(time.TotalMinutes):0} minutes" + (time.Seconds > 0 ? $" {time.Seconds} seconds" : "");
 
-    internal static bool IsMp4(string path, VideoInfo video) =>
-        Path.GetExtension(path).Equals(".mp4", StringComparison.OrdinalIgnoreCase) && video.Containers.Contains("mp4");
-
-    /// <summary>How much data a video needs compared with high quality. Six steps of CRF double or halve it.</summary>
-    internal static double SizeFactor(PhotoQuality quality) => Math.Pow(2, (Crf(PhotoQuality.High) - Crf(quality)) / 6.0);
-
-    private static int Crf(PhotoQuality quality) => quality switch
+    /// <summary>True when the picture and sound can stay as they are.</summary>
+    internal static bool Fits(VideoInfo video, long length, VideoRecipe recipe)
     {
-        PhotoQuality.Highest => 17,
-        PhotoQuality.High => 20,
-        PhotoQuality.Medium => 25,
-        _ => 30,
-    };
+        var encoding = recipe.EncodingInUse;
+        return recipe.Format is VideoFormat.Mp4 or VideoFormat.Mov or VideoFormat.Mkv or VideoFormat.WebM
+            && video.VideoCodec == encoding.CodecName()
+            // Many players only open the plain kind of H.264. The newer encodings are often used for more colors.
+            && (encoding != VideoEncoding.H264 || video is { PixelFormat: "yuv420p", IsHdr: false })
+            && (video.AudioCodec, recipe.Format) is (null, _) or ("aac", not VideoFormat.WebM) or ("opus" or "vorbis", VideoFormat.WebM)
+                or ("mp3" or "opus" or "flac" or "ac3" or "eac3", VideoFormat.Mkv)
+            && length <= (recipe.MaxBytes ?? long.MaxValue)
+            && (recipe.MaxPicture ?? new()).Allows(video.Width, video.Height)
+            && video.FramesPerSecond <= (recipe.MaxFrameRate ?? double.MaxValue) + 0.5;
+    }
 
-    /// <summary>Bytes per second of an MP4 at full size and high quality, without sound.</summary>
-    internal static double SampleMp4Rate(string path, VideoInfo video, double clipSeconds, CancellationToken cancel)
+    internal static bool IsKind(string path, VideoInfo video, VideoFormat format) =>
+        Path.GetExtension(path).Equals(VideoFormats.ExtensionFor(format), StringComparison.OrdinalIgnoreCase)
+        && video.Containers.Contains(format switch { VideoFormat.Mkv or VideoFormat.WebM => "matroska", VideoFormat.Mov => "mov", _ => "mp4" });
+
+    /// <summary>True for a GIF that is wanted as a GIF and needs no change.</summary>
+    internal static bool KeepsGif(VideoInfo video, string path, VideoRecipe recipe) =>
+        recipe is { Format: VideoFormat.Gif, Remove: MetadataKinds.None, Trim: null }
+        && new FileInfo(path).Length <= (recipe.MaxBytes ?? long.MaxValue)
+        && (recipe.MaxPicture ?? new()).Allows(video.Width, video.Height)
+        && (recipe.Fix == ShapeFix.LeaveAsIs || recipe.Shape is null || recipe.Shape.PhotosOnly || recipe.Shape.Shows(video.Width, video.Height));
+
+    /// <summary>Bytes per second at full size and high quality, without sound.</summary>
+    internal static double SampleVideoRate(
+        string path, VideoInfo video, VideoEncoding encoding, double clipSeconds, CancellationToken cancel)
     {
         // The middle of the picture is many times quicker than all of it, and tells nearly as much.
         var (width, height) = Even((Math.Min(video.Width, 1280), Math.Min(video.Height, 1280)));
@@ -193,7 +221,7 @@ public static class VideoConverter
         var filter = $"{Upright(video.IsHdr)}scale=iw*sar:ih,setsar=1,crop={width}:{height},format=yuv420p";
         return whole * SampleRate(
             path, video, clipSeconds,
-            ["-map", "0:V:0", "-vf", filter, "-c:v", "libx264", "-preset", "medium", "-crf", Whole(Crf(PhotoQuality.High)), .. Mp4], cancel);
+            ["-map", "0:V:0", "-vf", filter, .. encoding.Encoder(), .. encoding.Quality(PhotoQuality.High), "-f", "matroska"], cancel);
     }
 
     /// <summary>Bytes per second of a GIF as <see cref="MakeGif"/> first tries it.</summary>
@@ -253,9 +281,12 @@ public static class VideoConverter
             if (tooLarge)
                 return false;
             if (!worked)
-                throw new ConversionFailedException(text.Contains("No space left on device") || text.Contains("not enough space")
-                    ? "There isn't enough free space to save this video."
-                    : "This video couldn't be converted. It may be damaged or incomplete.");
+            {
+                if (text.Contains("No space left on device") || text.Contains("not enough space"))
+                    throw new ConversionFailedException("There isn't enough free space to save this video.");
+                throw new ConversionFailedException(
+                    "This video couldn't be converted. It may be damaged or incomplete.", VideoProblem.Details(Input, text, 1));
+            }
             return !stopsWhenTooLarge || new FileInfo(Output).Length <= MaxBytes;
         }
     }
@@ -266,8 +297,14 @@ public static class VideoConverter
         try
         {
             // Some cameras also write the date and place between the frames.
-            string[] cleaned = job.Recipe.Remove == MetadataKinds.None ? [] : ["-bsf:v", "filter_units=remove_types=6"];
-            return job.Run([.. Streams, "-c", "copy", .. cleaned, .. Details(job), .. Mp4, job.Output])
+            string[] cleaned = job.Recipe.Remove == MetadataKinds.None ? [] : job.Recipe.EncodingInUse switch
+            {
+                VideoEncoding.H264 => ["-bsf:v", "filter_units=remove_types=6"],
+                VideoEncoding.H265 => ["-bsf:v", "filter_units=remove_types=39-40"],
+                VideoEncoding.Av1 => ["-bsf:v", "av1_metadata=delete_padding=1"],
+                _ => [],
+            };
+            return job.Run([.. Streams(job), "-c", "copy", .. cleaned, .. Mark(job), .. Details(job), .. Container(job), job.Output])
                 && new FileInfo(job.Output).Length <= job.MaxBytes;
         }
         catch (ConversionFailedException)
@@ -276,21 +313,38 @@ public static class VideoConverter
         }
     }
 
-    private static readonly string[] Streams = ["-map", "0:V:0", "-map", "0:a:0?"];
-    private static readonly string[] Mp4 = ["-f", "mp4"];
+    private static string[] Streams(Job job) => ["-map", "0:V:0", .. job.Video.AudioCodec is null ? [] : Sound(job)];
+
+    private static string[] Sound(Job job) => ["-map", "0:" + Whole(job.Video.AudioStream)];
+
+    private static string[] Container(Job job) => job.Recipe.Format switch
+    {
+        VideoFormat.Mov => ["-f", "mov"],
+        VideoFormat.Mkv => ["-f", "matroska"],
+        VideoFormat.WebM => ["-f", "webm"],
+        _ => ["-f", "mp4"],
+    };
+
+    // Apple's players only open H.265 with this mark.
+    private static string[] Mark(Job job) =>
+        job.Recipe is { EncodingInUse: VideoEncoding.H265, Format: VideoFormat.Mp4 or VideoFormat.Mov } ? ["-tag:v", "hvc1"] : [];
 
     /// <summary>
     /// Aims for the chosen quality first. If that is too large, it works out how much data each
     /// second may use, makes the picture smaller if needed, and encodes twice to land just under the limit.
     /// </summary>
-    private static (uint Width, uint Height) MakeMp4(Job job)
+    private static (uint Width, uint Height) MakeVideo(Job job)
     {
-        var size = Even((job.Recipe.MaxPicture ?? new()).Fit(job.Video.Width, job.Video.Height));
-        string[] sound = job.Video.AudioCodec is null ? [] : ["-c:a", "aac", "-ac", "2", "-b:a", "160k"];
-        var quality = Crf(job.Recipe.Quality).ToString(CultureInfo.InvariantCulture);
-        if (job.Run(
-            [.. Streams, .. Picture(job.Video, size), "-crf", quality, .. sound, .. Details(job), .. Mp4, job.Output],
-            stopsWhenTooLarge: job.Recipe.MaxBytes is not null))
+        var recipe = job.Recipe;
+        var encoding = recipe.EncodingInUse;
+        var size = Even((recipe.MaxPicture ?? new()).Fit(job.Video.Width, job.Video.Height));
+        string[] sound = job.Video.AudioCodec is null ? []
+            : [.. recipe.Format == VideoFormat.WebM ? (string[])["-c:a", "libopus"] : ["-c:a", "aac"], "-ar", "48000", "-ac", "2", "-b:a", "160k"];
+        string[] rate = recipe.VideoRate is { } picked
+            ? ["-b:v", Whole(picked), "-maxrate", Whole(picked * 1.5), "-bufsize", Whole(picked * 3.0)]
+            : encoding.Quality(recipe.Quality);
+        string[] ending = [.. Mark(job), .. Details(job), .. Container(job), job.Output];
+        if (job.Run([.. Streams(job), .. Picture(job, size), .. rate, .. sound, .. ending], stopsWhenTooLarge: recipe.MaxBytes is not null))
             return size;
 
         var available = job.MaxBytes * 8 / job.Seconds * 0.97; // The rest is for the file's own bookkeeping.
@@ -305,14 +359,17 @@ public static class VideoConverter
                     break;
                 size = SizeFor(videoRate, size, job.Video.FramesPerSecond);
                 string[] picture =
-                [
-                    .. Picture(job.Video, size), "-b:v", Whole(videoRate),
-                    "-maxrate", Whole(videoRate * 2), "-bufsize", Whole(videoRate * 4), "-passlogfile", notes,
-                ];
-                job.Run(["-map", "0:V:0", .. picture, "-pass", "1", "-f", "null", "-"], 0, 0.4);
+                    [.. Picture(job, size), "-b:v", Whole(videoRate), "-maxrate", Whole(videoRate * 2), "-bufsize", Whole(videoRate * 4)];
+                // A first look at the whole video spends the data better. The other encoders can't share theirs in the same way.
+                string[] second = [];
+                if (encoding == VideoEncoding.H264)
+                {
+                    job.Run(["-map", "0:V:0", .. picture, "-passlogfile", notes, "-pass", "1", "-f", "null", "-"], 0, 0.4);
+                    second = ["-passlogfile", notes, "-pass", "2"];
+                }
                 if (sound.Length > 0)
                     sound[^1] = Whole(soundRate);
-                job.Run([.. Streams, .. picture, "-pass", "2", .. sound, .. Details(job), .. Mp4, job.Output], 0.4, 1);
+                job.Run([.. Streams(job), .. picture, .. second, .. sound, .. ending], second.Length > 0 ? 0.4 : 0, 1);
 
                 var bytes = new FileInfo(job.Output).Length;
                 if (bytes <= job.MaxBytes)
@@ -336,6 +393,21 @@ public static class VideoConverter
         var scale = Math.Sqrt(pixels / ((double)size.Width * size.Height));
         scale = Math.Min(1, Math.Max(scale, SmallestSide / shortSide));
         return scale >= 1 ? size : Even(((uint)(size.Width * scale), (uint)(size.Height * scale)));
+    }
+
+    // Cameras often use these exact speeds, and a video's average is only close to one.
+    private static readonly double[] UsualSpeeds = [24_000 / 1001.0, 24, 25, 30_000 / 1001.0, 30, 48, 50, 60_000 / 1001.0, 60];
+
+    /// <summary>The filter that slows a video to the most frames allowed or makes them steady, or nothing.</summary>
+    private static string Frames(Job job)
+    {
+        var (now, most) = (job.Video.FramesPerSecond, job.Recipe.MaxFrameRate ?? double.MaxValue);
+        if (now <= most + 0.5 && !job.Recipe.HasSteadyFrames)
+            return "";
+        var speed = now > most + 0.5 ? most : UsualSpeeds.MinBy(s => Math.Abs(s - now));
+        if (now <= most + 0.5 && Math.Abs(speed - now) > now * 0.02)
+            speed = now;
+        return $"fps={speed.ToString("0.#####", CultureInfo.InvariantCulture)},";
     }
 
     /// <summary>
@@ -394,8 +466,8 @@ public static class VideoConverter
         throw new ConversionFailedException("This video has too much going on for a sticker. Try a calmer or shorter one.");
     }
 
-    /// <summary>Bits per second.</summary>
-    internal static int Mp3Rate(PhotoQuality quality) => quality switch
+    /// <summary>Bits per second of an MP3 or M4A.</summary>
+    internal static int SoundRate(PhotoQuality quality) => quality switch
     {
         PhotoQuality.Highest => 320_000,
         PhotoQuality.High => 192_000,
@@ -403,20 +475,29 @@ public static class VideoConverter
         _ => 96_000,
     };
 
-    private static void MakeMp3(Job job)
+    private static void MakeSound(Job job)
     {
-        var rate = Mp3Rate(job.Recipe.Quality);
+        var format = job.Recipe.Format;
+        if (format.IsLossless())
+        {
+            string[] kept = format == VideoFormat.Wav ? ["-c:a", "pcm_s16le"] : ["-c:a", "flac", "-sample_fmt", "s16"];
+            if (!job.Run(
+                [.. Sound(job), "-vn", .. kept, "-ac", Whole(job.Video.Channels), .. Tags(job), "-f", format == VideoFormat.Wav ? "wav" : "flac", job.Output],
+                stopsWhenTooLarge: job.Recipe.MaxBytes is not null))
+                throw new ConversionFailedException("WAV and FLAC keep every detail, so this can't be made that small. Try MP3 or M4A.");
+            return;
+        }
+
+        var rate = SoundRate(job.Recipe.Quality);
         // MP3 only has these speeds, and the file is as large as they say.
         int[] speeds = [320_000, 256_000, 192_000, 160_000, 128_000, 96_000, 64_000, 48_000, 32_000];
-        var most = job.Recipe.MaxBytes is null ? rate : (job.MaxBytes - 5_000) * 8 / job.Seconds;
+        var most = job.Recipe.MaxBytes is null ? rate : (job.MaxBytes - 5_000) * 8 / job.Seconds * (format == VideoFormat.M4a ? 0.95 : 1);
         var speed = speeds.FirstOrDefault(s => s <= Math.Min(rate, most));
         if (speed == 0)
             throw new ConversionFailedException("This video is too long for sound that small. Try a larger size limit.");
-        job.Run(
-        [
-            "-map", "0:a:0", "-vn", "-c:a", "libmp3lame", "-ac", "2", "-ar", "44100", "-b:a", Whole(speed),
-            .. Tags(job), "-f", "mp3", job.Output,
-        ]);
+        string[] kind = format == VideoFormat.M4a ? ["-c:a", "aac", "-ar", "48000"] : ["-c:a", "libmp3lame", "-ar", "44100"];
+        string[] ending = format == VideoFormat.M4a ? [.. Details(job), "-f", "ipod"] : [.. Tags(job), "-f", "mp3"];
+        job.Run([.. Sound(job), "-vn", .. kind, "-ac", "2", "-b:a", Whole(speed), .. ending, job.Output]);
         if (new FileInfo(job.Output).Length > job.MaxBytes)
             throw new ConversionFailedException("The sound couldn't be made that small. Try a larger size limit.");
     }
@@ -426,10 +507,10 @@ public static class VideoConverter
         + $"scale={size.Width}:{size.Height}:flags=lanczos,setsar=1,split[a][b];"
         + "[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle";
 
-    private static string[] Picture(VideoInfo video, (uint Width, uint Height) size) =>
+    private static string[] Picture(Job job, (uint Width, uint Height) size) =>
     [
-        "-vf", $"{Upright(video.IsHdr)}{video.Reshape}scale={size.Width}:{size.Height}:flags=lanczos,setsar=1,format=yuv420p",
-        "-c:v", "libx264", "-preset", "medium",
+        "-vf", $"{Upright(job.Video.IsHdr)}{job.Video.Reshape}{Frames(job)}scale={size.Width}:{size.Height}:flags=lanczos,setsar=1,format=yuv420p",
+        .. job.Recipe.EncodingInUse.Encoder(),
     ];
 
     // HDR looks washed out on screens and apps that don't expect it. FFmpeg turns the picture upright by itself.
@@ -447,7 +528,8 @@ public static class VideoConverter
 
     /// <summary>Says which hidden details the new file keeps. When unsure what a detail is, it goes.</summary>
     private static IEnumerable<string> Details(Job job) =>
-        [.. Tags(job), "-movflags", job.Recipe.Remove == MetadataKinds.All ? "+faststart" : "+faststart+use_metadata_tags"];
+        job.Recipe.Format is VideoFormat.Mkv or VideoFormat.WebM ? Tags(job)
+        : [.. Tags(job), "-movflags", job.Recipe.Remove == MetadataKinds.All ? "+faststart" : "+faststart+use_metadata_tags"];
 
     private static IEnumerable<string> Tags(Job job)
     {
