@@ -78,6 +78,9 @@ WorksThere is made by SaxWe and built on other people's open source work:
   [libde265](https://github.com/strukturag/libde265), by Dirk Farin and struktur AG, open HEIC photos (LGPL 3)
 - [ImageMagick](https://imagemagick.org), by ImageMagick Studio LLC, converts and resizes (ImageMagick License)
 - [Magick.NET](https://github.com/dlemstra/Magick.NET), by Dirk Lemstra, connects ImageMagick to .NET (Apache 2.0)
+- [FFmpeg](https://ffmpeg.org), by the FFmpeg developers, built by Gyan Doshi, converts videos and sound, with x264, x265,
+  libaom, libvpx, Opus and LAME (GPL 3)
+- [PDFium](https://pdfium.googlesource.com/pdfium/), by the PDFium authors, built by Benoît Blanchon, opens and makes PDFs (Apache 2.0, BSD 3-Clause)
 - [ExcelDataReader](https://github.com/ExcelDataReader/ExcelDataReader), by its developers, opens spreadsheets (MIT)
 - [Markdig](https://github.com/xoofx/markdig), by Alexandre Mutel, reads Markdown (BSD 2-Clause)
 - [ReverseMarkdown](https://github.com/mysticmind/reversemarkdown-net), by Babu Annamalai, writes Markdown (MIT)
