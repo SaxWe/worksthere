@@ -40,7 +40,27 @@ public sealed partial class MainViewModel : ObservableObject
     public partial string Format { get; set; } = "JPG";
 
     [ObservableProperty]
-    public partial bool RemoveLocation { get; set; }
+    [NotifyPropertyChangedFor(nameof(MetadataSummary))]
+    public partial bool RemoveMetadata { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShowsMetadataOptions { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MetadataSummary))]
+    public partial bool RemoveLocation { get; set; } = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MetadataSummary))]
+    public partial bool RemoveDate { get; set; } = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MetadataSummary))]
+    public partial bool RemoveCamera { get; set; } = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MetadataSummary))]
+    public partial bool RemoveNames { get; set; } = true;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIdle))]
@@ -64,8 +84,8 @@ public sealed partial class MainViewModel : ObservableObject
     public string ConvertLabel => NextBatch().Count switch
     {
         0 => "Convert",
-        1 => "Convert 1 photo",
-        var count => $"Convert {count} photos",
+        1 => "Convert 1 Photo",
+        var count => $"Convert {count} Photos",
     };
 
     public MainViewModel() => Files.CollectionChanged += (_, _) =>
@@ -96,7 +116,54 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnSizeTextChanged(string value) => ResetFiles();
     partial void OnSizeUnitChanged(string value) => ResetFiles();
     partial void OnFormatChanged(string value) => ResetFiles();
-    partial void OnRemoveLocationChanged(bool value) => ResetFiles();
+    partial void OnRemoveLocationChanged(bool value) => MetadataChoiceChanged();
+    partial void OnRemoveDateChanged(bool value) => MetadataChoiceChanged();
+    partial void OnRemoveCameraChanged(bool value) => MetadataChoiceChanged();
+    partial void OnRemoveNamesChanged(bool value) => MetadataChoiceChanged();
+
+    partial void OnRemoveMetadataChanged(bool value)
+    {
+        // Ticking it with nothing chosen would do nothing, so go back to removing everything.
+        if (value && ChosenMetadata == MetadataKinds.None)
+            RemoveLocation = RemoveDate = RemoveCamera = RemoveNames = true;
+        ResetFiles();
+    }
+
+    private void MetadataChoiceChanged()
+    {
+        if (ChosenMetadata == MetadataKinds.None)
+            RemoveMetadata = false;
+        ResetFiles();
+    }
+
+    private MetadataKinds ChosenMetadata =>
+        (RemoveLocation ? MetadataKinds.Location : 0)
+        | (RemoveDate ? MetadataKinds.DateTaken : 0)
+        | (RemoveCamera ? MetadataKinds.Camera : 0)
+        | (RemoveNames ? MetadataKinds.NamesAndNotes : 0);
+
+    /// <summary>Says what goes, so a partial choice is clear while the options are closed.</summary>
+    public string? MetadataSummary
+    {
+        get
+        {
+            if (!RemoveMetadata)
+                return null;
+            if (ChosenMetadata == MetadataKinds.All)
+                return "Removes every hidden detail, such as location, date and camera.";
+            string[] parts =
+            [
+                .. RemoveLocation ? ["location"] : Array.Empty<string>(),
+                .. RemoveDate ? ["date taken"] : Array.Empty<string>(),
+                .. RemoveCamera ? ["camera details"] : Array.Empty<string>(),
+                .. RemoveNames ? ["names and notes"] : Array.Empty<string>(),
+            ];
+            return $"Removes {string.Join(", ", parts)}, plus editing data that can repeat them.";
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleMetadataOptions() => ShowsMetadataOptions = !ShowsMetadataOptions;
 
     private void ResetFiles()
     {
@@ -161,7 +228,7 @@ public sealed partial class MainViewModel : ObservableObject
             SelectedDestination,
             Sizes.Parse(SizeText, SizeUnit),
             Format switch { "PNG" => PhotoFormat.Png, "WebP" => PhotoFormat.WebP, _ => PhotoFormat.Jpeg },
-            RemoveLocation);
+            RemoveMetadata ? ChosenMetadata : MetadataKinds.None);
 
         foreach (var file in batch)
             file.Reset();

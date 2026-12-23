@@ -67,7 +67,7 @@ public sealed class MainWindowTests : IDisposable
         var broken = Path.Combine(_folder, "Broken.heic");
         File.WriteAllText(broken, "not a photo");
         await model.AddPathsAsync([Sample("IMG_4021.HEIC"), Sample("IMG_4022.HEIC"), broken]);
-        Assert.Equal("Convert 3 photos", model.ConvertLabel);
+        Assert.Equal("Convert 3 Photos", model.ConvertLabel);
         Capture(window, "2-ready");
 
         await model.ConvertCommand.ExecuteAsync(null);
@@ -76,7 +76,7 @@ public sealed class MainWindowTests : IDisposable
         Assert.Equal([FileState.Done, FileState.Done, FileState.Failed], model.Files.Select(f => f.State));
         Assert.Equal("2 photos are ready. 1 couldn't be converted.", model.Notice);
         Assert.True(model.IsIdle);
-        Assert.Equal("Convert 1 photo", model.ConvertLabel); // Only the failed one is left to try.
+        Assert.Equal("Convert 1 Photo", model.ConvertLabel); // Only the failed one is left to try.
         Capture(window, "3-done");
     }
 
@@ -109,6 +109,26 @@ public sealed class MainWindowTests : IDisposable
         Capture(window, "4-form");
         Assert.True(model.SizeProblem);
         Assert.False(model.ConvertCommand.CanExecute(null));
+    }
+
+    [AvaloniaFact]
+    public void Metadata_choices_stay_sensible()
+    {
+        var (window, model) = Open();
+        Assert.False(model.RemoveMetadata);
+        model.RemoveMetadata = true;
+        Assert.Contains("every hidden detail", model.MetadataSummary);
+
+        model.ToggleMetadataOptionsCommand.Execute(null);
+        model.RemoveDate = model.RemoveCamera = false;
+        Assert.Equal("Removes location, names and notes, plus editing data that can repeat them.", model.MetadataSummary);
+        Capture(window, "7-metadata");
+
+        // Choosing nothing is the same as switching it off, and switching it on starts fresh.
+        model.RemoveLocation = model.RemoveNames = false;
+        Assert.False(model.RemoveMetadata);
+        model.RemoveMetadata = true;
+        Assert.True(model.RemoveLocation && model.RemoveDate && model.RemoveCamera && model.RemoveNames);
     }
 
     [AvaloniaFact]

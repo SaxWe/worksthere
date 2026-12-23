@@ -37,7 +37,7 @@ public sealed partial class MainWindow : Window
     private async void OnAddPhotos(object? sender, RoutedEventArgs e) =>
         await AddAsync(await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Choose photos",
+            Title = "Choose Photos",
             AllowMultiple = true,
             FileTypeFilter =
             [

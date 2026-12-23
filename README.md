@@ -9,15 +9,15 @@ has no accounts, ads or tracking.
 
 | Going to | What you get |
 | --- | --- |
-| Open on any PC | A high quality JPG |
+| Open on Any PC | A high quality JPG |
 | Send on Discord | Under 19 MB each |
-| Attach to an email | Under 14 MB altogether |
-| Upload to a form | A JPG under the size you type |
-| Just pick a format | JPG, PNG or WebP |
+| Attach to an Email | Under 14 MB altogether |
+| Upload to a Form | A JPG under the size you type |
+| Just Pick a Format | JPG, PNG or WebP |
 
 It opens HEIC, AVIF, JPG, PNG, WebP, TIFF and BMP. Photos that already work at the destination are
-left alone. New files keep the date taken, and the place too unless you tick
-"Remove where photos were taken".
+left alone. New files keep details such as the date and place unless you tick
+"Remove Metadata". Its advanced options choose which details go.
 
 ## Trying a test version safely
 

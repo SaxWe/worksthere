@@ -3,12 +3,14 @@ using ImageMagick;
 namespace WorksThere.Core;
 
 /// <summary>What one conversion should produce.</summary>
+/// <param name="FallbackFolder">Where to save when the original's folder is read-only. Normally Pictures\WorksThere.</param>
 public sealed record PhotoRecipe(
     PhotoFormat Format,
     IReadOnlySet<PhotoFormat> AcceptedAsIs,
     long? MaxBytes = null,
-    bool RemoveLocation = false,
-    bool NeedsUpright = false);
+    MetadataKinds Remove = MetadataKinds.None,
+    bool NeedsUpright = false,
+    string? FallbackFolder = null);
 
 public enum Outcome
 {
@@ -32,6 +34,7 @@ public static class PhotoConverter
     private const uint ShrunkQuality = 80;
     private const uint SmallestSide = 200;
     private const long LargestInput = 1_000_000_000;
+    private const int WriteProtected = unchecked((int)0x80070013);
 
     static PhotoConverter()
     {
@@ -52,7 +55,7 @@ public static class PhotoConverter
         }
         catch (UnauthorizedAccessException)
         {
-            return ConversionResult.Fail("Windows didn't allow access to this file or its folder.");
+            return ConversionResult.Fail("Windows didn't let WorksThere read this photo.");
         }
         catch (IOException e)
         {
@@ -93,13 +96,35 @@ public static class PhotoConverter
         if (encoded is null)
             return ConversionResult.Fail("This photo can't be made that small. Try a larger size limit.");
 
-        var output = SaveBeside(inputPath, encoded, PhotoFormats.ExtensionFor(recipe.Format), cancel);
+        var notes = new List<string>();
+        string output;
+        try
+        {
+            output = Save(Path.GetDirectoryName(Path.GetFullPath(inputPath))!, inputPath, encoded, recipe, cancel);
+        }
+        catch (Exception e) when (IsReadOnlyFolder(e))
+        {
+            try
+            {
+                var folder = recipe.FallbackFolder ?? Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "WorksThere");
+                Directory.CreateDirectory(folder);
+                output = Save(folder, inputPath, encoded, recipe, cancel);
+                notes.Add($"It's in {folder}, because Windows doesn't allow saving next to the original.");
+            }
+            catch (Exception again) when (IsReadOnlyFolder(again))
+            {
+                return ConversionResult.Fail("Windows didn't allow saving next to this photo or in your Pictures folder.");
+            }
+        }
 
-        var message = damaged ? "Part of this photo may be damaged, so check the result."
-            : HasMorePages(data, source) ? "Only the first picture in this file was converted."
-            : shrunk ? $"Made smaller to fit ({image.Width} × {image.Height} before)."
-            : null;
-        return new(Outcome.Converted, output, encoded.Length, message);
+        if (damaged)
+            notes.Add("Part of this photo may be damaged, so check the result.");
+        if (HasMorePages(data, source))
+            notes.Add("Only the first picture in this file was converted.");
+        if (shrunk)
+            notes.Add($"Made smaller to fit ({image.Width} × {image.Height} before).");
+        return new(Outcome.Converted, output, encoded.Length, notes.Count == 0 ? null : string.Join(" ", notes));
     }
 
     private static bool AlreadyWorks(string path, byte[] data, PhotoFormat source, PhotoRecipe recipe)
@@ -108,14 +133,23 @@ public static class PhotoConverter
             return false;
         if (data.Length > recipe.MaxBytes)
             return false;
-        if (!recipe.NeedsUpright && !recipe.RemoveLocation)
+        if (!recipe.NeedsUpright && recipe.Remove == MetadataKinds.None)
             return true;
 
         using var image = new MagickImage();
-        image.Ping(data, ReadSettings(source));
+        // A PNG can keep notes after the picture, where a quick look doesn't reach.
+        if (source == PhotoFormat.Png)
+            image.Read(data, ReadSettings(source));
+        else
+            image.Ping(data, ReadSettings(source));
         if (recipe.NeedsUpright && image.Orientation is not (ImageMagick.Orientation.Undefined or ImageMagick.Orientation.TopLeft))
             return false;
-        return !recipe.RemoveLocation || !MayHaveLocation(image);
+        if (recipe.Remove == MetadataKinds.None)
+            return true;
+
+        // Phones can hide extra pictures, with their own details, behind the main one.
+        var hasExtraPictures = source == PhotoFormat.Jpeg && data.AsSpan().IndexOf("MPF\0"u8) >= 0;
+        return !hasExtraPictures && !Metadata.Has(image, recipe.Remove);
     }
 
     // Naming the format stops ImageMagick from guessing and handing the file to another reader.
@@ -166,31 +200,12 @@ public static class PhotoConverter
         {
             exif.SetValue(ExifTag.Orientation, (ushort)1);
             exif.RemoveThumbnail(); // It would still show the old rotation.
-            if (recipe.RemoveLocation)
-            {
-                foreach (var tag in exif.Values.Select(v => v.Tag).Where(IsLocation).ToList())
-                    exif.RemoveValue(tag);
-            }
             image.SetProfile(exif);
         }
 
-        // ImageMagick keeps a second copy of these details, and PNG files would include it.
-        foreach (var name in image.AttributeNames.Where(n => n.StartsWith("exif:", StringComparison.Ordinal)).ToList())
-            image.RemoveAttribute(name);
-
-        if (recipe.RemoveLocation)
-        {
-            image.RemoveProfile("xmp");
-            image.RemoveProfile("iptc");
-        }
+        Metadata.Remove(image, recipe.Remove);
+        image.Settings.SetDefine(MagickFormat.Png, "exclude-chunks", "date,tIME"); // The time of conversion.
     }
-
-    private static bool IsLocation(ExifTag tag) => tag.ToString().StartsWith("GPS", StringComparison.Ordinal);
-
-    private static bool MayHaveLocation(MagickImage image) =>
-        image.HasProfile("xmp")
-        || image.HasProfile("iptc")
-        || image.GetExifProfile()?.Values.Any(v => IsLocation(v.Tag)) == true;
 
     /// <summary>
     /// Keeps the best quality that fits. Lowers quality first, because it shows less than
@@ -262,10 +277,15 @@ public static class PhotoConverter
         }
     }
 
-    /// <summary>Saves next to the original, adding a number instead of replacing anything.</summary>
-    private static string SaveBeside(string inputPath, byte[] data, string extension, CancellationToken cancel)
+    // Access denied, or a write-protected drive such as a locked memory card.
+    private static bool IsReadOnlyFolder(Exception e) =>
+        e is UnauthorizedAccessException || e is IOException { HResult: WriteProtected };
+
+    /// <summary>Saves in the folder, adding a number instead of replacing anything.</summary>
+    private static string Save(
+        string folder, string inputPath, byte[] data, PhotoRecipe recipe, CancellationToken cancel)
     {
-        var folder = Path.GetDirectoryName(Path.GetFullPath(inputPath))!;
+        var extension = PhotoFormats.ExtensionFor(recipe.Format);
         var name = Path.GetFileNameWithoutExtension(inputPath);
 
         // Written under a temporary name first, so a half-saved photo never looks finished.
@@ -273,7 +293,9 @@ public static class PhotoConverter
         try
         {
             File.WriteAllBytes(temporary, data);
-            File.SetLastWriteTimeUtc(temporary, File.GetLastWriteTimeUtc(inputPath));
+            // Keeps photos in order by date, unless the date is meant to go.
+            if (!recipe.Remove.HasFlag(MetadataKinds.DateTaken))
+                File.SetLastWriteTimeUtc(temporary, File.GetLastWriteTimeUtc(inputPath));
             cancel.ThrowIfCancellationRequested();
 
             for (var number = 1; ; number++)

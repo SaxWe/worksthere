@@ -36,8 +36,8 @@ public sealed class PhotoConverterTests : IDisposable
         return Save(image, name, format);
     }
 
-    private static PhotoRecipe To(PhotoFormat format, long? max = null, bool removeLocation = false, bool upright = false) =>
-        new(format, new HashSet<PhotoFormat> { format }, max, removeLocation, upright);
+    private static PhotoRecipe To(PhotoFormat format, long? max = null, MetadataKinds remove = MetadataKinds.None, bool upright = false) =>
+        new(format, new HashSet<PhotoFormat> { format }, max, remove, upright);
 
     private static ConversionResult Convert(string path, PhotoRecipe recipe) =>
         PhotoConverter.Convert(path, recipe, TestContext.Current.CancellationToken);
@@ -83,13 +83,138 @@ public sealed class PhotoConverterTests : IDisposable
     [InlineData(PhotoFormat.WebP)]
     public void Location_can_be_removed_while_the_date_stays(PhotoFormat format)
     {
-        var result = Convert(PhonePhoto(), To(format, removeLocation: true));
+        var result = Convert(PhonePhoto(), To(format, remove: MetadataKinds.Location));
 
         using var output = new MagickImage(result.OutputPath!);
         var exif = output.GetExifProfile()!;
         Assert.DoesNotContain(exif.Values, v => v.Tag.ToString().StartsWith("GPS"));
         Assert.NotNull(exif.GetValue(ExifTag.DateTimeOriginal));
         Assert.DoesNotContain(output.AttributeNames, n => n.Contains("GPS", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>A JPG with something in every place that can hold private details.</summary>
+    private string DetailedPhoto(string name, MagickFormat format)
+    {
+        using var image = new MagickImage(MagickColors.Teal, 60, 40);
+        var exif = new ExifProfile();
+        exif.SetValue(ExifTag.GPSLatitudeRef, "N");
+        exif.SetValue(ExifTag.GPSDateStamp, "2026:07:04");
+        exif.SetValue(ExifTag.DateTimeOriginal, "2026:07:04 12:34:56");
+        exif.SetValue(ExifTag.OffsetTimeOriginal, "+02:00");
+        exif.SetValue(ExifTag.Model, "SecretCam");
+        exif.SetValue(ExifTag.SerialNumber, "SN12345");
+        exif.SetValue(ExifTag.MakerNote, "makernote-secret"u8.ToArray());
+        exif.SetValue(ExifTag.Artist, "Private Person");
+        exif.SetValue(ExifTag.ImageDescription, "secret caption");
+        image.SetProfile(exif);
+        image.SetProfile(new ImageProfile("xmp", "<x:xmpmeta xmlns:x='adobe:ns:meta/'>xmp-secret</x:xmpmeta>"u8.ToArray()));
+        image.SetProfile(ColorProfiles.SRGB);
+        image.SetAttribute("comment", "comment-secret");
+        return Save(image, name, format);
+    }
+
+    [Theory]
+    [InlineData(PhotoFormat.Jpeg)]
+    [InlineData(PhotoFormat.Png)]
+    [InlineData(PhotoFormat.WebP)]
+    public void Removing_all_metadata_leaves_only_the_picture_and_its_colors(PhotoFormat format)
+    {
+        var input = DetailedPhoto("detailed.jpg", MagickFormat.Jpeg);
+        File.SetLastWriteTimeUtc(input, new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc));
+
+        var result = Convert(input, To(format, remove: MetadataKinds.All));
+
+        Assert.Equal(Outcome.Converted, result.Outcome);
+        using var output = new MagickImage(result.OutputPath!);
+        Assert.DoesNotContain(output.ProfileNames, n => n != "icc");
+        var raw = System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(result.OutputPath!));
+        Assert.DoesNotContain("secret", raw, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Private Person", raw);
+        Assert.DoesNotContain("2026", raw);
+        Assert.NotEqual(2020, File.GetLastWriteTimeUtc(result.OutputPath!).Year);
+
+        // The result is clean, so doing it again finds nothing to remove.
+        Assert.Equal(Outcome.AlreadyWorks, Convert(result.OutputPath!, To(format, remove: MetadataKinds.All)).Outcome);
+    }
+
+    [Theory]
+    [InlineData(MetadataKinds.Location, "DateTimeOriginal,Model,Artist")]
+    [InlineData(MetadataKinds.DateTaken, "GPSLatitudeRef,Model,Artist")]
+    [InlineData(MetadataKinds.Camera, "GPSLatitudeRef,DateTimeOriginal,Artist")]
+    [InlineData(MetadataKinds.NamesAndNotes, "GPSLatitudeRef,DateTimeOriginal,Model")]
+    public void Advanced_choices_remove_only_that_kind(MetadataKinds kinds, string kept)
+    {
+        var result = Convert(DetailedPhoto("detailed.jpg", MagickFormat.Jpeg), To(PhotoFormat.Jpeg, remove: kinds));
+
+        using var output = new MagickImage(result.OutputPath!);
+        var tags = output.GetExifProfile()!.Values.Select(v => v.Tag.ToString()).ToHashSet();
+        string[] all = ["GPSLatitudeRef", "DateTimeOriginal", "Model", "Artist"];
+        Assert.Equal(kept.Split(','), all.Where(tags.Contains));
+        if (kinds == MetadataKinds.DateTaken)
+            Assert.DoesNotContain("GPSDateStamp", tags);
+
+        // These can repeat any detail, so they always go.
+        Assert.DoesNotContain("MakerNote", tags);
+        Assert.False(output.HasProfile("xmp"));
+        Assert.Null(output.GetAttribute("comment"));
+    }
+
+    [Fact]
+    public void Png_with_hidden_notes_is_not_treated_as_clean()
+    {
+        using var image = new MagickImage(MagickColors.Teal, 60, 40);
+        image.SetAttribute("Author", "Private Person");
+        var input = Save(image, "notes.png", MagickFormat.Png);
+
+        Assert.Equal(Outcome.AlreadyWorks, Convert(input, To(PhotoFormat.Png)).Outcome);
+        var result = Convert(input, To(PhotoFormat.Png, remove: MetadataKinds.All));
+
+        Assert.Equal(Outcome.Converted, result.Outcome);
+        Assert.DoesNotContain("Private Person", System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(result.OutputPath!)));
+    }
+
+    [Fact]
+    public void Read_only_folder_saves_to_the_fallback_instead()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() || Environment.UserName != "root", "root can write anywhere.");
+        var folder = Directory.CreateDirectory(Path.Combine(_folder, "locked")).FullName;
+        var input = PhonePhoto(Path.Combine("locked", "photo.heic"));
+        var fallback = Path.Combine(_folder, "Pictures", "WorksThere");
+        var recipe = To(PhotoFormat.Jpeg) with { FallbackFolder = fallback };
+
+        SetWritable(folder, false);
+        try
+        {
+            var result = Convert(input, recipe);
+
+            Assert.Equal(Outcome.Converted, result.Outcome);
+            Assert.Equal(Path.Combine(fallback, "photo.jpg"), result.OutputPath);
+            Assert.Contains(fallback, result.Message);
+            Assert.Single(Directory.GetFiles(folder));
+
+            var stuck = Convert(input, recipe with { FallbackFolder = Path.Combine(folder, "inside") });
+            Assert.Equal(Outcome.Failed, stuck.Outcome);
+            Assert.Contains("didn't allow saving", stuck.Message);
+        }
+        finally
+        {
+            SetWritable(folder, true);
+        }
+    }
+
+    private static void SetWritable(string folder, bool writable)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute
+                | (writable ? UnixFileMode.UserWrite : 0));
+            return;
+        }
+        // *S-1-1-0 is "Everyone" in every language; WD and AD are adding files and folders.
+        string[] arguments = writable ? [folder, "/remove:d", "*S-1-1-0"] : [folder, "/deny", "*S-1-1-0:(WD,AD)"];
+        using var icacls = System.Diagnostics.Process.Start("icacls", arguments);
+        icacls.WaitForExit();
+        Assert.Equal(0, icacls.ExitCode);
     }
 
     [Fact]
@@ -148,7 +273,7 @@ public sealed class PhotoConverterTests : IDisposable
     public void Photo_that_already_works_is_left_alone()
     {
         var input = NoisePhoto("photo.jpg", 200, MagickFormat.Jpeg);
-        var result = Convert(input, To(PhotoFormat.Jpeg, 5_000_000, removeLocation: true, upright: true));
+        var result = Convert(input, To(PhotoFormat.Jpeg, 5_000_000, remove: MetadataKinds.Location, upright: true));
 
         Assert.Equal(Outcome.AlreadyWorks, result.Outcome);
         Assert.Equal(input, result.OutputPath);
@@ -167,7 +292,7 @@ public sealed class PhotoConverterTests : IDisposable
         var input = Save(image, "tagged.jpg", MagickFormat.Jpeg);
 
         Assert.Equal(Outcome.AlreadyWorks, Convert(input, To(PhotoFormat.Jpeg)).Outcome);
-        Assert.Equal(Outcome.Converted, Convert(input, To(PhotoFormat.Jpeg, removeLocation: true)).Outcome);
+        Assert.Equal(Outcome.Converted, Convert(input, To(PhotoFormat.Jpeg, remove: MetadataKinds.Location)).Outcome);
 
         var upright = Convert(input, To(PhotoFormat.Jpeg, upright: true));
         Assert.Equal(Outcome.Converted, upright.Outcome);

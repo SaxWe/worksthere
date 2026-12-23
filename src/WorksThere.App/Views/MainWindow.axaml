@@ -17,9 +17,9 @@
       <Grid Grid.Column="0" RowDefinitions="Auto,*,Auto" RowSpacing="12">
         <Grid ColumnDefinitions="*,Auto,Auto" MinHeight="34">
           <TextBlock Classes="heading" Text="Photos" VerticalAlignment="Center" />
-          <Button Grid.Column="1" Classes="plain" Content="Add photos" Click="OnAddPhotos"
+          <Button Grid.Column="1" Classes="plain" Content="Add Photos" Click="OnAddPhotos"
                   IsVisible="{Binding HasFiles}" IsEnabled="{Binding IsIdle}" />
-          <Button Grid.Column="2" Classes="plain" Content="Clear list" Command="{Binding ClearCommand}"
+          <Button Grid.Column="2" Classes="plain" Content="Clear List" Command="{Binding ClearCommand}"
                   IsVisible="{Binding HasFiles}" />
         </Grid>
 
@@ -27,10 +27,10 @@
           <Panel>
             <StackPanel IsVisible="{Binding !HasFiles}" Spacing="14" Margin="24"
                         VerticalAlignment="Center" HorizontalAlignment="Center">
-              <TextBlock Classes="heading" Text="Drop photos or folders here" HorizontalAlignment="Center" />
+              <TextBlock Classes="heading" Text="Drop Photos or Folders Here" HorizontalAlignment="Center" />
               <TextBlock Classes="quiet" Text="HEIC, AVIF, JPG, PNG, WebP, TIFF and BMP"
                          TextAlignment="Center" TextWrapping="Wrap" />
-              <Button Content="Choose photos" Click="OnAddPhotos" HorizontalAlignment="Center" />
+              <Button Content="Choose Photos" Click="OnAddPhotos" HorizontalAlignment="Center" />
             </StackPanel>
 
             <ScrollViewer IsVisible="{Binding HasFiles}">
@@ -44,13 +44,13 @@
                         <TextBlock Classes="quiet" Classes.problem="{Binding IsFailed}"
                                    Text="{Binding Status}" TextWrapping="Wrap" />
                       </StackPanel>
-                      <Button Grid.Column="1" Classes="plain" Content="Show in folder"
+                      <Button Grid.Column="1" Classes="plain" Content="Show in Folder"
                               IsVisible="{Binding CanShow}"
                               Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ShowInFolderCommand}"
                               CommandParameter="{Binding}" />
                       <Button Grid.Column="2" Classes="plain" Content="✕"
-                              ToolTip.Tip="Remove from the list"
-                              AutomationProperties.Name="Remove from the list"
+                              ToolTip.Tip="Remove from List"
+                              AutomationProperties.Name="Remove from List"
                               Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).RemoveCommand}"
                               CommandParameter="{Binding}" />
                     </Grid>
@@ -68,7 +68,7 @@
       <!-- Where they're going -->
       <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" RowSpacing="12">
         <Grid ColumnDefinitions="*,Auto" MinHeight="34">
-          <TextBlock Classes="heading" Text="Where are they going?" VerticalAlignment="Center" />
+          <TextBlock Classes="heading" Text="Where Are They Going?" VerticalAlignment="Center" />
           <Button Grid.Column="1" Classes="plain" Content="About" Command="{Binding ToggleAboutCommand}" />
         </Grid>
 
@@ -76,7 +76,7 @@
           <StackPanel Spacing="10" IsEnabled="{Binding IsIdle}">
             <ListBox Classes="destinations" ItemsSource="{Binding Destinations}"
                      SelectedItem="{Binding SelectedDestination}" SelectionMode="AlwaysSelected"
-                     AutomationProperties.Name="Where are they going?">
+                     AutomationProperties.Name="Where Are They Going?">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="core:Destination">
                   <StackPanel Spacing="1">
@@ -88,24 +88,39 @@
             </ListBox>
 
             <StackPanel IsVisible="{Binding AsksForSize}" Spacing="6">
-              <TextBlock Text="Largest size the form allows" />
+              <TextBlock Text="Largest Size the Form Allows" />
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <TextBox Text="{Binding SizeText}" Width="100"
-                         AutomationProperties.Name="Largest size the form allows" />
+                         AutomationProperties.Name="Largest Size the Form Allows" />
                 <ComboBox ItemsSource="{Binding SizeUnits}" SelectedItem="{Binding SizeUnit}"
-                          AutomationProperties.Name="Size unit" />
+                          AutomationProperties.Name="Size Unit" />
               </StackPanel>
               <TextBlock Classes="quiet problem" IsVisible="{Binding SizeProblem}"
                          Text="Type a size such as 2 or 1.5." />
             </StackPanel>
 
             <StackPanel IsVisible="{Binding AsksForFormat}" Spacing="6">
-              <TextBlock Text="Save as" />
+              <TextBlock Text="Save As" />
               <ComboBox ItemsSource="{Binding Formats}" SelectedItem="{Binding Format}" MinWidth="120"
-                        AutomationProperties.Name="Save as" />
+                        AutomationProperties.Name="Save As" />
             </StackPanel>
 
-            <CheckBox IsChecked="{Binding RemoveLocation}" Content="Remove where photos were taken" />
+            <StackPanel Spacing="4">
+              <Grid ColumnDefinitions="*,Auto">
+                <CheckBox IsChecked="{Binding RemoveMetadata}" Content="Remove Metadata" />
+                <Button Grid.Column="1" Classes="plain" Content="Advanced"
+                        Command="{Binding ToggleMetadataOptionsCommand}" />
+              </Grid>
+              <TextBlock Classes="quiet" Text="{Binding MetadataSummary}" TextWrapping="Wrap"
+                         IsVisible="{Binding RemoveMetadata}" />
+              <StackPanel IsVisible="{Binding ShowsMetadataOptions}" IsEnabled="{Binding RemoveMetadata}"
+                          Margin="28,0,0,0">
+                <CheckBox IsChecked="{Binding RemoveLocation}" Content="Location" />
+                <CheckBox IsChecked="{Binding RemoveDate}" Content="Date Taken" />
+                <CheckBox IsChecked="{Binding RemoveCamera}" Content="Camera Details" />
+                <CheckBox IsChecked="{Binding RemoveNames}" Content="Names and Notes" />
+              </StackPanel>
+            </StackPanel>
           </StackPanel>
         </ScrollViewer>
 

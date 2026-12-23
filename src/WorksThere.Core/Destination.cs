@@ -31,7 +31,7 @@ public sealed record Destination(
 
     public static IReadOnlyList<Destination> All { get; } =
     [
-        new(DestinationKind.AnyPc, "Open on any PC", "High quality JPG",
+        new(DestinationKind.AnyPc, "Open on Any PC", "High quality JPG",
             Set(PhotoFormat.Jpeg, PhotoFormat.Png)),
 
         // Discord's free limit is 20 MB per file (August 2026):
@@ -40,13 +40,13 @@ public sealed record Destination(
             Set(PhotoFormat.Jpeg, PhotoFormat.Png, PhotoFormat.WebP), 19 * Megabyte),
 
         // Mail services often allow 20 to 25 MB, and sending adds about a third.
-        new(DestinationKind.Email, "Attach to an email", "Under 14 MB altogether",
+        new(DestinationKind.Email, "Attach to an Email", "Under 14 MB altogether",
             Set(PhotoFormat.Jpeg, PhotoFormat.Png), 14 * Megabyte, LimitCoversAllFiles: true),
 
-        new(DestinationKind.Form, "Upload to a form", "JPG under the size you type",
+        new(DestinationKind.Form, "Upload to a Form", "JPG under the size you type",
             Set(PhotoFormat.Jpeg), NeedsUpright: true),
 
-        new(DestinationKind.SpecificFormat, "Just pick a format", "JPG, PNG or WebP",
+        new(DestinationKind.SpecificFormat, "Just Pick a Format", "JPG, PNG or WebP",
             Set()),
     ];
 

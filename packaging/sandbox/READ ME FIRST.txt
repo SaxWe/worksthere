@@ -7,6 +7,8 @@ WorksThere test version
    WorksThere and the test photos open by themselves.
 5. Drag photos into WorksThere, pick where they are going and press Convert.
    The new files appear in the same test-photos folder.
+   Added photos after the sandbox opened? They are in C:\WorksThereTest, which is
+   read-only, so their new files go to Pictures\WorksThere instead.
 6. Close the sandbox when you are done. Everything inside it is deleted, and
    nothing on your PC has changed.
 

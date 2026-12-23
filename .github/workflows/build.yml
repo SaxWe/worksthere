@@ -47,6 +47,25 @@ jobs:
           if ($settings.Configuration.Networking -ne 'Disable') { throw 'The internet must be off.' }
           if ($settings.Configuration.MappedFolders.MappedFolder.HostFolder -ne $env:PACKAGE) { throw 'Wrong folder.' }
 
+          & "$env:PACKAGE\sandbox\photo-viewer.ps1"
+          foreach ($extension in '.jpg', '.png', '.webp') {
+              $opener = [Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey($extension).GetValue('')
+              $command = [Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey("$opener\shell\open\command").GetValue('')
+              Write-Host "$extension opens with: $command"
+              if ($opener -notlike 'WorksThereTest.*') { throw "$extension has no opener." }
+          }
+
+          # Double-click a photo, as a tester would.
+          $photo = "$env:RUNNER_TEMP\my test photo.png"
+          Copy-Item "$env:RUNNER_TEMP\window.png" $photo
+          Start-Process $photo
+          for ($i = 0; $i -lt 40 -and -not $window; $i++) {
+              Start-Sleep -Milliseconds 500
+              $window = Get-Process | Where-Object MainWindowTitle -Like '*my test photo*'
+          }
+          if (-not $window) { throw 'The photo did not open.' }
+          Write-Host "Opened: $($window.MainWindowTitle)"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.NAME }}
