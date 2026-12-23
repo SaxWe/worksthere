@@ -15,6 +15,13 @@ function Set-Opener([string]$Extension, [string]$Command) {
     New-Item "$classes\$type\shell\open\command" -Value $Command -Force | Out-Null
 }
 
+# Stops Windows from asking which app to use the first time each type is opened.
+foreach ($hive in 'HKLM:', 'HKCU:') {
+    $policy = "$hive\SOFTWARE\Policies\Microsoft\Windows\Explorer"
+    New-Item $policy -Force -ErrorAction SilentlyContinue | Out-Null
+    Set-ItemProperty $policy NoNewAppAlert 1 -Type DWord -ErrorAction SilentlyContinue
+}
+
 $viewer = Join-Path $env:ProgramFiles 'Windows Photo Viewer\PhotoViewer.dll'
 $edge = Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'
 # Photo Viewer expects the file name without quotes, even when it has spaces.
