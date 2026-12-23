@@ -1,3 +1,4 @@
+using ImageMagick;
 using System.Diagnostics;
 using WorksThere.Core;
 using Xunit;
@@ -168,14 +169,65 @@ public sealed class VideoConverterTests : IDisposable
         var input = Make("clip.mkv", "854x480", 6);
         var options = new BatchOptions(
             Destination.All.Single(d => d.Kind == DestinationKind.FormatResize), Quality: quality, VideoFormat: format);
-        var estimate = FileSample.Take(input, TestContext.Current.CancellationToken)!.EstimateFor(options);
+        var sample = FileSample.Take(input, TestContext.Current.CancellationToken)!;
+        Assert.Null(sample.EstimateFor(options));
+        sample.Measure(options, TestContext.Current.CancellationToken);
+        var estimate = sample.EstimateFor(options)!;
         ConversionResult? result = null;
         BatchConverter.Run([input], options, _ => { }, (_, r) => result = r, TestContext.Current.CancellationToken);
         Assert.InRange(estimate.Bytes / (double)result!.OutputBytes, 0.5, 2);
         Assert.False(estimate.Unchanged);
         if (format == VideoFormat.Mp4)
-            Assert.True(FileSample.Take(result.OutputPath!, TestContext.Current.CancellationToken)!.EstimateFor(options).Unchanged);
-        Assert.Equal(100_000, FileSample.Take(input, TestContext.Current.CancellationToken)!.EstimateFor(options with { LimitBytes = 100_000 }).Bytes);
+            Assert.True(FileSample.Take(result.OutputPath!, TestContext.Current.CancellationToken)!.EstimateFor(options)!.Unchanged);
+        Assert.Equal(100_000, sample.EstimateFor(options with { LimitBytes = 100_000 })!.Bytes);
+    }
+
+    [Fact]
+    public void Pictures_can_be_taken_out_of_a_video()
+    {
+        // Black for two seconds, then white. The pixels are twice as wide as they are tall.
+        var clip = At("clip.mp4");
+        Ffmpeg("-f", "lavfi", "-i", "color=black:s=320x240:d=2", "-f", "lavfi", "-i", "color=white:s=320x240:d=2",
+            "-filter_complex", "[0][1]concat,setsar=2", "-pix_fmt", "yuv420p", clip);
+        (uint, uint, bool) Look(double seconds, uint? width, bool quick)
+        {
+            using var image = new MagickImage(FrameReader.Read(
+                clip, TimeSpan.FromSeconds(seconds), width, quick, cancel: TestContext.Current.CancellationToken)!);
+            using var pixels = image.GetPixels();
+            return (image.Width, image.Height, pixels.GetPixel(5, 5).ToColor()!.R > 128);
+        }
+        Assert.Equal((640u, 240u, false), Look(1.9, null, false));
+        Assert.Equal((640u, 240u, true), Look(2.1, null, false));
+        Assert.Equal((160u, 60u, false), Look(0, 160, true));
+        Assert.Null(FrameReader.Read(clip, TimeSpan.FromSeconds(60), 160, cancel: TestContext.Current.CancellationToken));
+        Assert.Null(FrameReader.Read(At("missing.mp4"), default, 160, cancel: TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData(VideoFormat.Mp4)]
+    [InlineData(VideoFormat.Gif)]
+    public void A_video_preview_compares_the_same_moment(VideoFormat format)
+    {
+        var clip = Make("clip.mkv", "854x480", 6);
+        var options = new BatchOptions(
+            Destination.All.Single(d => d.Kind == DestinationKind.FormatResize), LimitBytes: 900_000, VideoFormat: format, MaxPicture: new(LongSide: 400));
+        var (result, problem) = PreviewMaker.Make(
+            clip, options, 1, ShapeFix.LeaveAsIs, new(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5)), TestContext.Current.CancellationToken);
+        Assert.Null(problem);
+        Assert.InRange(result!.Bytes!.Value, 1, 900_000);
+        using var before = new MagickImage(result.Before);
+        using var after = new MagickImage(result.After);
+        Assert.Equal(854u, before.Width);
+        Assert.InRange(after.Width, 200u, 400u); // A GIF shrinks further to fit the limit.
+        using var later = new MagickImage(FrameReader.Read(
+            clip, TimeSpan.FromSeconds(3.2), null, exactColors: true, cancel: TestContext.Current.CancellationToken)!);
+        double Difference(MagickImage other)
+        {
+            other.Resize(new MagickGeometry(after.Width, after.Height) { IgnoreAspectRatio = true });
+            return other.Compare(after, ErrorMetric.RootMeanSquared);
+        }
+        Assert.InRange(Difference(before), 0, Difference(later) * 0.8);
+        Assert.Equal([clip], Directory.GetFiles(Path.GetDirectoryName(clip)!)); // Nothing is saved.
     }
 
     [Fact]

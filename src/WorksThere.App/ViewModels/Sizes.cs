@@ -40,9 +40,15 @@ public static class Sizes
         return seconds < 1_000_000 ? TimeSpan.FromSeconds(seconds) : null;
     }
 
-    public static string DescribeTime(TimeSpan time) => time.TotalHours >= 1
-        ? $"{(int)time.TotalHours}:{time.Minutes:00}:{time.Seconds:00}"
-        : $"{time.Minutes}:{time.Seconds:00}";
+    public static string DescribeTime(TimeSpan time, bool tenths = false)
+    {
+        if (tenths)
+            time = TimeSpan.FromSeconds(Math.Round(time.TotalSeconds, 1));
+        var part = tenths && time.Milliseconds > 0 ? $".{time.Milliseconds / 100}" : "";
+        return (time.TotalHours >= 1
+            ? $"{(int)time.TotalHours}:{time.Minutes:00}:{time.Seconds:00}"
+            : $"{time.Minutes}:{time.Seconds:00}") + part;
+    }
 
     /// <summary>Reads a typed width or height in pixels.</summary>
     public static uint? ParsePixels(string? text) =>

@@ -45,17 +45,7 @@
                         <ProgressBar Value="{Binding Progress}" IsVisible="{Binding IsWorking}"
                                      IsIndeterminate="{Binding !IsVideo}" Margin="0,4,12,2"
                                      AutomationProperties.Name="{Binding Name}" />
-                        <StackPanel IsVisible="{Binding IsTrimming}" Spacing="4" Margin="0,4,0,2"
-                                    IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsIdle}">
-                          <StackPanel Orientation="Horizontal" Spacing="8">
-                            <TextBlock Classes="quiet" Text="From" VerticalAlignment="Center" />
-                            <TextBox Text="{Binding TrimStart}" PlaceholderText="0:00" Width="90" AutomationProperties.Name="Trim Start" />
-                            <TextBlock Classes="quiet" Text="to" VerticalAlignment="Center" />
-                            <TextBox Text="{Binding TrimEnd}" PlaceholderText="{Binding LengthText}" Width="90" AutomationProperties.Name="Trim End" />
-                          </StackPanel>
-                          <TextBlock Classes="quiet problem" IsVisible="{Binding TrimProblem}" TextWrapping="Wrap"
-                                     Text="Type times such as 0:05 or 1:30, with the start before the end." />
-                        </StackPanel>
+                        <TextBlock Classes="quiet" IsVisible="{Binding IsTrimmed}" Text="{Binding TrimText}" />
                         <StackPanel IsVisible="{Binding NeedsFix}" Orientation="Horizontal" Spacing="8" Margin="0,4,0,2"
                                     IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsIdle}">
                           <TextBlock Classes="quiet" Text="The site would cut this off." VerticalAlignment="Center" />
@@ -63,13 +53,17 @@
                                     AutomationProperties.Name="Photo Shape" />
                         </StackPanel>
                       </StackPanel>
-                      <Button Grid.Column="1" Classes="plain" Content="Show in Folder"
-                              IsVisible="{Binding CanShow}"
-                              Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ShowInFolderCommand}"
-                              CommandParameter="{Binding}" />
-                      <ToggleButton Grid.Column="1" Classes="plain" Content="Trim" IsChecked="{Binding IsTrimming}"
-                                    IsVisible="{Binding CanTrim}" VerticalAlignment="Top"
-                                    IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsIdle}" />
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Classes="plain" Content="Show in Folder" IsVisible="{Binding CanShow}"
+                                Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ShowInFolderCommand}"
+                                CommandParameter="{Binding}" />
+                        <Button Classes="plain" Content="Trim" IsVisible="{Binding CanTrim}"
+                                Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenTrimCommand}"
+                                CommandParameter="{Binding}" />
+                        <Button Classes="plain" Content="Preview" IsVisible="{Binding !IsFailed}"
+                                Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenPreviewCommand}"
+                                CommandParameter="{Binding}" />
+                      </StackPanel>
                       <Button Grid.Column="2" Classes="plain" Content="✕"
                               ToolTip.Tip="Remove from List"
                               AutomationProperties.Name="Remove from List"
@@ -161,5 +155,7 @@
     </Grid>
 
     <views:SettingsView IsVisible="{Binding ShowsSettings}" />
+    <views:TrimView DataContext="{Binding TrimPanel}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" />
+    <views:PreviewView DataContext="{Binding PreviewPanel}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" />
   </Panel>
 </Window>

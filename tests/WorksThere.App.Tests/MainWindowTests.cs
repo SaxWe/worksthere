@@ -433,7 +433,7 @@ public sealed class MainWindowTests : IDisposable
         await model.AddPathsAsync([Sample("a.heic"), clip]);
         Assert.Equal("Convert 2 Files", model.ConvertLabel);
         Assert.EndsWith("KB", model.Files[0].Status); // The size now shows at once.
-        for (var i = 0; i < 200 && model.Files.Any(f => f.Sample is null); i++)
+        for (var i = 0; i < 200 && model.Files.Any(f => !f.Status.Contains("→ about")); i++)
             await Task.Delay(50, TestContext.Current.CancellationToken);
         Assert.All(model.Files, f => Assert.Matches(@"^[\d.,]+ [KM]B → about [\d.,]+ [KM]B$", f.Status));
         Capture(window, "2-sizes");
@@ -578,9 +578,39 @@ public sealed class MainWindowTests : IDisposable
         Assert.Equal((true, false), (video.CanTrim, model.Files[1].CanTrim));
         Assert.EndsWith("already works there", video.Status);
 
-        video.IsTrimming = true;
-        Assert.EndsWith("already works there", video.Status); // Empty boxes keep all of it.
-        Assert.Equal("0:08", video.LengthText);
+        model.OpenTrimCommand.Execute(video);
+        var panel = model.TrimPanel!;
+        await panel.Loading;
+        Assert.Equal((10, 960.0), (panel.Strip.Count, panel.Maximum * 120));
+        Assert.NotNull(panel.Frame);
+        Assert.EndsWith("already works there", video.Status); // Nothing is cut yet.
+        Assert.Equal(("0:08", "Keeps 0:08 of 0:08"), (video.LengthText, panel.Selected));
+
+        // Dragging the handles fills in the times.
+        window.UpdateLayout();
+        var bar = window.GetVisualDescendants().OfType<RangeBar>().Single();
+        Point At(double seconds) => bar.TranslatePoint(
+            new(RangeBar.HandleWidth + (bar.Bounds.Width - 2 * RangeBar.HandleWidth) * seconds / 8, 20), window)!.Value;
+        window.MouseDown(At(0.1), Avalonia.Input.MouseButton.Left);
+        window.MouseMove(At(2.5));
+        window.MouseUp(At(2.5), Avalonia.Input.MouseButton.Left);
+        window.MouseDown(At(8), Avalonia.Input.MouseButton.Left);
+        window.MouseMove(At(6));
+        window.MouseUp(At(6), Avalonia.Input.MouseButton.Left);
+        Assert.Equal(("0:02.5", "0:06", "Keeps 0:03.5 of 0:08"), (video.TrimStart, video.TrimEnd, panel.Selected));
+        await panel.Loading;
+        Capture(window, "4-trim-drag");
+        window.MouseDown(At(6), Avalonia.Input.MouseButton.Left);
+        window.MouseMove(At(1)); // The handles can't cross.
+        window.MouseUp(At(1), Avalonia.Input.MouseButton.Left);
+        Assert.Equal("0:02.6", video.TrimEnd);
+
+        // Typing moves the handles.
+        video.TrimStart = "0:04";
+        video.TrimEnd = "";
+        Assert.Equal((4.0, 8.0), (bar.Start, bar.End));
+        model.ClearTrimCommand.Execute(null);
+        Assert.Equal((0.0, 8.0, false), (bar.Start, bar.End, video.IsTrimmed));
         video.TrimStart = "0:05";
         video.TrimEnd = "0:03";
         Assert.True(video.TrimProblem);
@@ -588,7 +618,15 @@ public sealed class MainWindowTests : IDisposable
         Capture(window, "4-trim");
         video.TrimEnd = "0:07";
         Assert.False(video.TrimProblem);
-        Assert.Contains("→ about", video.Status);
+        model.ClosePanelCommand.Execute(null);
+        Assert.Null(model.TrimPanel);
+        Assert.Equal("Keeps 0:05 to 0:07", video.TrimText);
+        for (var i = 0; i < 400 && !video.Status.Contains("→ about"); i++)
+        {
+            Assert.EndsWith("calculating…", video.Status);
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+        Capture(window, "4-trimmed");
 
         var format = Get(model, DestinationKind.FormatResize);
         model.SelectedDestination = format;
@@ -597,6 +635,64 @@ public sealed class MainWindowTests : IDisposable
         format.VideoKind = "MP3 Sound Only";
         await model.ConvertCommand.ExecuteAsync(null);
         Assert.InRange(new FileInfo(Path.Combine(_folder, "clip.mp3")).Length, 45_000, 55_000); // Two seconds.
+    }
+
+    [AvaloniaFact]
+    public async Task A_file_can_be_compared_before_converting()
+    {
+        var (window, model) = Open();
+        var broken = Path.Combine(_folder, "broken.heic");
+        File.WriteAllText(broken, "not a photo");
+        await model.AddPathsAsync([Sample("photo.heic"), broken]);
+
+        model.OpenPreviewCommand.Execute(model.Files[0]);
+        var panel = model.PreviewPanel!;
+        Assert.True(panel.IsLoading);
+        await panel.Loading;
+        Assert.Equal((null, false), (panel.Problem, panel.IsLoading));
+        Assert.Equal(panel.Before!.PixelSize, panel.After!.PixelSize);
+        Assert.StartsWith("After, ", panel.AfterText);
+        Assert.Equal(2, Directory.GetFiles(_folder).Length); // Nothing is saved.
+        Capture(window, "4-preview");
+
+        // Zoomed in, dragging one picture moves both.
+        panel.IsCloseUp = true;
+        window.UpdateLayout();
+        var views = window.GetVisualDescendants().OfType<PictureView>().Where(v => v.IsEffectivelyVisible).ToArray();
+        Assert.Equal(2, views.Length);
+        var middle = views[1].TranslatePoint(new(80, 80), window)!.Value;
+        window.MouseDown(middle, Avalonia.Input.MouseButton.Left);
+        window.MouseMove(middle + new Point(-60, 0));
+        window.MouseUp(middle + new Point(-60, 0), Avalonia.Input.MouseButton.Left);
+        Assert.True(views[0].Center.X > 0.5);
+        Assert.Equal(views[0].Center, views[1].Center);
+        Capture(window, "4-preview-close");
+
+        window.KeyPress(Avalonia.Input.Key.Escape, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Escape, null);
+        Assert.Null(model.PreviewPanel);
+
+        model.OpenPreviewCommand.Execute(model.Files[1]);
+        await model.PreviewPanel!.Loading;
+        Assert.NotNull(model.PreviewPanel.Problem);
+        await model.FinishAsync();
+        Assert.Null(model.PreviewPanel);
+    }
+
+    [AvaloniaFact]
+    public async Task A_slow_video_doesnt_hold_up_the_other_estimates()
+    {
+        var clip = Path.Combine(_folder, "clip.mkv");
+        VideoTool.Run(["-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=30:d=6", "-c:v", "libvpx", "-deadline", "realtime", "-cpu-used", "8", clip],
+            TestContext.Current.CancellationToken);
+        var (_, model) = Open();
+        await model.AddPathsAsync([clip, Sample("photo.heic")]);
+        for (var i = 0; i < 2000 && !model.Files[1].Status.Contains("→ about"); i++)
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+        Assert.Contains("→ about", model.Files[1].Status);
+        Assert.EndsWith("→ calculating…", model.Files[0].Status);
+        for (var i = 0; i < 1200 && !model.Files[0].Status.Contains("→ about"); i++)
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        Assert.Contains("→ about", model.Files[0].Status);
     }
 
     [AvaloniaFact]

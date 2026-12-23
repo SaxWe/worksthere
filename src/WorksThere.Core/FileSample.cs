@@ -8,8 +8,8 @@ namespace WorksThere.Core;
 public sealed record Estimate(long Bytes, bool Unchanged = false);
 
 /// <summary>
-/// What a small part of a file says about the size it will have after converting. It is
-/// taken once for each file, and then gives an estimate for any choices without more work.
+/// What a small part of a file says about the size it will have after converting. A photo
+/// gives estimates for any choices at once. A video first needs <see cref="Measure"/>.
 /// </summary>
 public sealed class FileSample
 {
@@ -24,8 +24,8 @@ public sealed class FileSample
     private PhotoFormat? _photo;
     private readonly Dictionary<(PhotoFormat, PhotoQuality), double> _bytesPerPixel = [];
     private VideoInfo? _video;
-    private double _mp4Rate; // Bytes per second at full size and high quality.
-    private double _gifRate;
+    private double? _mp4Rate; // Bytes per second at full size and high quality.
+    private double? _gifRate;
 
     /// <summary>How long the video is, or null for a photo.</summary>
     public TimeSpan? Duration => _video?.Duration;
@@ -90,16 +90,32 @@ public sealed class FileSample
     {
         if (VideoTool.Read(path, cancel) is not { } video || video.Duration <= TimeSpan.Zero)
             return null;
-        var sample = new FileSample(path, video.Width, video.Height) { _video = video };
-        (sample._mp4Rate, sample._gifRate) = VideoConverter.SampleRates(path, video, ClipSeconds, cancel);
-        return sample;
+        return new FileSample(path, video.Width, video.Height) { _video = video };
+    }
+
+    /// <summary>Encodes short pieces of a video, which can take a few seconds. Only what the choices need, and only once.</summary>
+    public void Measure(BatchOptions options, CancellationToken cancel = default)
+    {
+        if (_video is null)
+            return;
+        try
+        {
+            if (options.VideoFormat == VideoFormat.Gif)
+                _gifRate ??= VideoConverter.SampleGifRate(_path, _video, ClipSeconds, cancel);
+            else
+                _mp4Rate ??= VideoConverter.SampleMp4Rate(_path, _video, ClipSeconds, cancel);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Win32Exception)
+        {
+            // Converting the video says what's wrong.
+        }
     }
 
     /// <summary>False when the site would cut off part of this photo.</summary>
     public bool ShowsIn(PhotoShape? shape) => _photo is null || shape is null || shape.Shows(_width, _height);
 
-    /// <summary>The expected result when this is one of <paramref name="files"/> files with the same choices.</summary>
-    public Estimate EstimateFor(BatchOptions options, int files = 1, ShapeFix fix = ShapeFix.LeaveAsIs, Trim? trim = null)
+    /// <summary>The expected result, or null when it needs measuring first. This is one of <paramref name="files"/> files with the same choices.</summary>
+    public Estimate? EstimateFor(BatchOptions options, int files = 1, ShapeFix fix = ShapeFix.LeaveAsIs, Trim? trim = null)
     {
         var max = _video is null ? options.PhotoLimit : options.MovieLimit;
         if (options.Destination.LimitCoversAllFiles)
@@ -125,9 +141,11 @@ public sealed class FileSample
             var isGif = options.VideoFormat == VideoFormat.Gif;
             if (!isGif && length == video.Duration && VideoConverter.PlaysAnywhere(video, _length, max, picture))
                 return new(_length, options.Remove == MetadataKinds.None && VideoConverter.IsMp4(_path, video));
+            if ((isGif ? _gifRate : _mp4Rate) is not { } rate)
+                return null;
             bytes = isGif
-                ? _gifRate * length.TotalSeconds
-                : (_mp4Rate * shrunk * VideoConverter.SizeFactor(options.Quality) + (video.AudioCodec is null ? 0 : 20_000))
+                ? rate * length.TotalSeconds
+                : (rate * shrunk * VideoConverter.SizeFactor(options.Quality) + (video.AudioCodec is null ? 0 : 20_000))
                     * length.TotalSeconds;
         }
         else

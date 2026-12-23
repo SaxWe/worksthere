@@ -144,37 +144,46 @@ public static class VideoConverter
         _ => 30,
     };
 
-    /// <summary>Encodes three short pieces and returns the bytes per second of an MP4 without sound and of a GIF.</summary>
-    internal static (double Mp4, double Gif) SampleRates(
-        string path, VideoInfo video, double clipSeconds, CancellationToken cancel)
+    /// <summary>Bytes per second of an MP4 at full size and high quality, without sound.</summary>
+    internal static double SampleMp4Rate(string path, VideoInfo video, double clipSeconds, CancellationToken cancel)
     {
-        var size = Even((video.Width, video.Height));
-        var small = new PictureLimit(LongSide: LargestGifSide).Fit(video.Width, video.Height);
+        // The middle of the picture is many times quicker than all of it, and tells nearly as much.
+        var (width, height) = Even((Math.Min(video.Width, 1280), Math.Min(video.Height, 1280)));
+        var whole = (double)video.Width * video.Height / ((double)width * height);
+        var filter = $"{Upright(video.IsHdr)}scale=iw*sar:ih,setsar=1,crop={width}:{height},format=yuv420p";
+        return whole * SampleRate(
+            path, video, clipSeconds,
+            ["-map", "0:V:0", "-vf", filter, "-c:v", "libx264", "-preset", "medium", "-crf", Whole(Crf(PhotoQuality.High)), .. Mp4], cancel);
+    }
+
+    /// <summary>Bytes per second of a GIF as <see cref="MakeGif"/> first tries it.</summary>
+    internal static double SampleGifRate(string path, VideoInfo video, double clipSeconds, CancellationToken cancel)
+    {
+        var size = new PictureLimit(LongSide: LargestGifSide).Fit(video.Width, video.Height);
+        var filter = GifFilter(video, size, Math.Min(FastestGif, video.FramesPerSecond));
+        return SampleRate(path, video, clipSeconds, ["-filter_complex", filter, "-an", "-f", "gif"], cancel);
+    }
+
+    /// <summary>Encodes three short pieces and returns their average bytes per second.</summary>
+    private static double SampleRate(
+        string path, VideoInfo video, double clipSeconds, string[] arguments, CancellationToken cancel)
+    {
         var length = video.Duration.TotalSeconds;
         var clip = Math.Min(clipSeconds, length);
-        string[] starts = [.. new[] { 0.1, 0.45, 0.8 }.Select(p => ((length - clip) * p).ToString("0.###", CultureInfo.InvariantCulture))];
-        string[] duration = ["-t", clip.ToString("0.###", CultureInfo.InvariantCulture)];
-
-        double Measure(IEnumerable<string> arguments)
+        var file = Path.GetTempFileName();
+        try
         {
-            var file = Path.GetTempFileName();
-            try
+            return new[] { 0.1, 0.45, 0.8 }.Average(part =>
             {
-                return starts.Average(start =>
-                {
-                    VideoTool.Run(["-y", "-ss", start, .. duration, .. VideoTool.Input(path), .. arguments, file], cancel);
-                    return new FileInfo(file).Length / clip;
-                });
-            }
-            finally
-            {
-                File.Delete(file);
-            }
+                VideoTool.Run(
+                    ["-y", "-ss", Exact((length - clip) * part), "-t", Exact(clip), .. VideoTool.Input(path), .. arguments, file], cancel);
+                return new FileInfo(file).Length / clip;
+            });
         }
-
-        return (
-            Measure(["-map", "0:V:0", .. Picture(video, size), "-crf", Whole(Crf(PhotoQuality.High)), .. Mp4]),
-            Measure(["-filter_complex", GifFilter(video, small, Math.Min(FastestGif, video.FramesPerSecond)), "-an", "-f", "gif"]));
+        finally
+        {
+            File.Delete(file);
+        }
     }
 
     private sealed record Job(
@@ -326,7 +335,7 @@ public static class VideoConverter
         var scale = (double)StickerSide / Math.Max(job.Video.Width, job.Video.Height);
         var (width, height) = Even(((uint)Math.Round(job.Video.Width * scale), (uint)Math.Round(job.Video.Height * scale)));
         var seconds = Math.Min(StickerSeconds, job.Seconds);
-        var filter = $"{Upright(job.Video)}fps={Math.Min(30, job.Video.FramesPerSecond).ToString("0.###", CultureInfo.InvariantCulture)},"
+        var filter = $"{Upright(job.Video.IsHdr)}fps={Math.Min(30, job.Video.FramesPerSecond).ToString("0.###", CultureInfo.InvariantCulture)},"
             + $"scale={width}:{height}:flags=lanczos,setsar=1,format=yuv420p";
         var rate = job.MaxBytes * 8 / seconds * 0.85;
         for (var attempt = 0; attempt < 5; attempt++)
@@ -373,18 +382,18 @@ public static class VideoConverter
     }
 
     private static string GifFilter(VideoInfo video, (uint Width, uint Height) size, double framesPerSecond) =>
-        $"[0:V:0]{Upright(video)}fps={framesPerSecond.ToString("0.###", CultureInfo.InvariantCulture)},"
+        $"[0:V:0]{Upright(video.IsHdr)}fps={framesPerSecond.ToString("0.###", CultureInfo.InvariantCulture)},"
         + $"scale={size.Width}:{size.Height}:flags=lanczos,setsar=1,split[a][b];"
         + "[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle";
 
     private static string[] Picture(VideoInfo video, (uint Width, uint Height) size) =>
     [
-        "-vf", $"{Upright(video)}scale={size.Width}:{size.Height}:flags=lanczos,setsar=1,format=yuv420p",
+        "-vf", $"{Upright(video.IsHdr)}scale={size.Width}:{size.Height}:flags=lanczos,setsar=1,format=yuv420p",
         "-c:v", "libx264", "-preset", "medium",
     ];
 
     // HDR looks washed out on screens and apps that don't expect it. FFmpeg turns the picture upright by itself.
-    private static string Upright(VideoInfo video) => video.IsHdr
+    internal static string Upright(bool isHdr) => isHdr
         ? "zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=mobius:desat=0,"
             + "zscale=t=bt709:m=bt709:r=tv,format=yuv420p,"
         : "";
@@ -392,7 +401,7 @@ public static class VideoConverter
     private static (uint Width, uint Height) Even((uint Width, uint Height) size) =>
         (Math.Max(2, size.Width & ~1u), Math.Max(2, size.Height & ~1u)); // H.264 needs even sides.
 
-    private static string Exact(double number) => number.ToString("0.###", CultureInfo.InvariantCulture);
+    internal static string Exact(double number) => number.ToString("0.###", CultureInfo.InvariantCulture);
 
     private static string Whole(double number) => Math.Floor(number).ToString(CultureInfo.InvariantCulture);
 

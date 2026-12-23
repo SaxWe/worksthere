@@ -49,11 +49,7 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null) 
     partial void OnFixNameChanged(string value) => choiceChanged?.Invoke();
 
     /// <summary>Finished videos show their folder button in the same place.</summary>
-    public bool CanTrim => IsVideo && !CanShow;
-
-    /// <summary>Whether the start and end boxes are open. Closing them keeps the whole video.</summary>
-    [ObservableProperty]
-    public partial bool IsTrimming { get; set; }
+    public bool CanTrim => IsVideo && !CanShow && Sample?.Duration is not null;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TrimProblem))]
@@ -63,23 +59,28 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null) 
     [NotifyPropertyChangedFor(nameof(TrimProblem))]
     public partial string TrimEnd { get; set; } = "";
 
+    public bool IsTrimmed => IsVideo && !(string.IsNullOrWhiteSpace(TrimStart) && string.IsNullOrWhiteSpace(TrimEnd));
+
+    /// <summary>For example "Keeps 0:05 to 0:12".</summary>
+    public string TrimText => $"Keeps {(string.IsNullOrWhiteSpace(TrimStart) ? "0:00" : TrimStart)} to {(string.IsNullOrWhiteSpace(TrimEnd) ? LengthText : TrimEnd)}";
+
     /// <summary>The video's length, shown as the end when none is typed.</summary>
     public string LengthText => Sample?.Duration is { } length ? Sizes.DescribeTime(length) : "End";
 
-    public Trim? Trim => IsVideo && IsTrimming ? new(Sizes.ParseTime(TrimStart), Sizes.ParseTime(TrimEnd)) : null;
+    public Trim? Trim => IsTrimmed ? new(Sizes.ParseTime(TrimStart), Sizes.ParseTime(TrimEnd)) : null;
 
-    public bool TrimProblem => IsTrimming
+    public bool TrimProblem => IsTrimmed
         && (IsUnreadable(TrimStart) || IsUnreadable(TrimEnd) || Trim!.In(Sample?.Duration ?? TimeSpan.MaxValue) is null);
 
     private static bool IsUnreadable(string? text) => !string.IsNullOrWhiteSpace(text) && Sizes.ParseTime(text) is null;
 
-    partial void OnIsTrimmingChanged(bool value) => TrimChanged();
     partial void OnTrimStartChanged(string value) => TrimChanged();
     partial void OnTrimEndChanged(string value) => TrimChanged();
 
     private void TrimChanged()
     {
-        OnPropertyChanged(nameof(TrimProblem));
+        OnPropertyChanged(nameof(IsTrimmed));
+        OnPropertyChanged(nameof(TrimText));
         choiceChanged?.Invoke();
     }
 
@@ -89,10 +90,13 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null) 
 
     /// <summary>What a small part of the file says about its size after converting. Null until it's known.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(LengthText))]
+    [NotifyPropertyChangedFor(nameof(LengthText), nameof(CanTrim))]
     public partial FileSample? Sample { get; set; }
 
     public bool WasSampled { get; set; }
+
+    /// <summary>The kinds of video already measured, so one that can't be isn't tried again.</summary>
+    public HashSet<VideoFormat> Measured { get; } = [];
 
     public long? Length { get; } = LengthOf(path);
 
@@ -111,10 +115,10 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null) 
     public void Reset() => Set(FileState.Waiting, Describe(Length, null), null);
 
     /// <summary>Shows the size now and the size to expect.</summary>
-    public void Expect(Estimate? estimate)
+    public void Expect(Estimate? estimate, bool isComing)
     {
         if (State == FileState.Waiting)
-            Status = Describe(Length, estimate);
+            Status = Describe(Length, estimate) + (estimate is null && isComing ? " → calculating…" : "");
     }
 
     private static string Describe(long? length, Estimate? estimate) => (length, estimate) switch

@@ -17,6 +17,8 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly List<string> _arrivedWhileWorking = [];
     private CancellationTokenSource? _stop;
     private bool _isSampling;
+    private Task _panelWork = Task.CompletedTask; // Panels that were closed but still have to stop.
+    private CancellationTokenSource? _measuring;
     private readonly bool _isReady; // False while the saved choices are being read.
     private readonly CancellationTokenSource _closing = new();
 
@@ -54,7 +56,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIdle))]
-    [NotifyCanExecuteChangedFor(nameof(ConvertCommand), nameof(CancelCommand), nameof(ClearCommand), nameof(RemoveCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConvertCommand), nameof(CancelCommand), nameof(ClearCommand), nameof(RemoveCommand), nameof(OpenTrimCommand), nameof(OpenPreviewCommand))]
     public partial bool IsWorking { get; private set; }
 
     [ObservableProperty]
@@ -200,30 +202,60 @@ public sealed partial class MainViewModel : ObservableObject
         SelectedDestination.PickedBorder,
         SelectedDestination.Zip);
 
-    /// <summary>Looks at new files one at a time in the background, so the window stays quick.</summary>
+    /// <summary>
+    /// Looks at files one at a time in the background, so the window stays quick. Measuring
+    /// videos comes last, because it takes longest.
+    /// </summary>
     private async Task SampleFilesAsync()
     {
         if (_isSampling)
             return;
         _isSampling = true;
-        while (!IsWorking && !_closing.IsCancellationRequested && Files.FirstOrDefault(f => !f.WasSampled) is { } file)
+        while (!IsWorking && !_closing.IsCancellationRequested)
         {
-            file.WasSampled = true;
-            file.Sample = await Task.Run(() =>
+            var options = Options;
+            if (Files.FirstOrDefault(f => !f.WasSampled) is { } file)
             {
-                try
+                file.WasSampled = true;
+                file.Sample = await InBackground(cancel => FileSample.Take(file.Path, cancel));
+            }
+            else if (Files.FirstOrDefault(f => NeedsMeasuring(f, options)) is { Sample: { } sample } video)
+            {
+                using var stop = _measuring = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
+                await InBackground(_ =>
                 {
-                    return FileSample.Take(file.Path, _closing.Token);
-                }
-                catch (OperationCanceledException)
-                {
-                    return null;
-                }
-            });
+                    sample.Measure(options, stop.Token);
+                    return sample;
+                });
+                _measuring = null;
+                if (!stop.IsCancellationRequested)
+                    video.Measured.Add(options.VideoFormat);
+            }
+            else
+            {
+                break;
+            }
             ShowEstimates();
         }
         _isSampling = false;
     }
+
+    private async Task<FileSample?> InBackground(Func<CancellationToken, FileSample?> work) => await Task.Run(() =>
+    {
+        try
+        {
+            return work(_closing.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+    });
+
+    private static bool NeedsMeasuring(FileItem file, BatchOptions options) =>
+        file is { State: FileState.Waiting, TrimProblem: false, Sample: { } sample }
+        && !file.Measured.Contains(options.VideoFormat)
+        && sample.EstimateFor(options, 1, file.Fix, file.Trim) is null;
 
     private void ShowEstimates()
     {
@@ -233,7 +265,9 @@ public sealed partial class MainViewModel : ObservableObject
         foreach (var file in Files)
         {
             file.NeedsFix = file.Sample is { } sample && !sample.ShowsIn(options.Destination.Shape);
-            file.Expect(file.TrimProblem ? null : file.Sample?.EstimateFor(options, Files.Count, file.Fix, file.Trim));
+            file.Expect(
+                file.TrimProblem ? null : file.Sample?.EstimateFor(options, Files.Count, file.Fix, file.Trim),
+                isComing: !file.WasSampled || (file.Sample is not null && NeedsMeasuring(file, options)));
         }
     }
 
@@ -359,6 +393,7 @@ public sealed partial class MainViewModel : ObservableObject
     public async Task OpenPathsAsync(IReadOnlyList<string> paths)
     {
         ShowsSettings = false;
+        ClosePanel();
         if (IsWorking)
             _arrivedWhileWorking.AddRange(paths);
         else if (paths.Count > 0)
@@ -423,6 +458,7 @@ public sealed partial class MainViewModel : ObservableObject
         Notice = null;
         Progress = 0;
         IsWorking = true;
+        _measuring?.Cancel(); // Leaves the PC's power for converting.
         using var stop = _stop = new CancellationTokenSource();
         try
         {
@@ -509,13 +545,15 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Stops everything, so nothing half-made or still running is left when the window closes.</summary>
     public async Task FinishAsync()
     {
+        ClosePanel();
         _closing.Cancel();
         Cancel();
         while (IsWorking || _isSampling)
             await Task.Delay(20);
+        await _panelWork;
     }
 
-    public bool IsBusy => IsWorking || _isSampling;
+    public bool IsBusy => IsWorking || _isSampling || TrimPanel is not null || PreviewPanel is not null || !_panelWork.IsCompleted;
 
     private bool CanClear() => !IsWorking && Files.Count > 0;
 
@@ -531,6 +569,47 @@ public sealed partial class MainViewModel : ObservableObject
     {
         Files.Remove(file);
         Notice = null;
+    }
+
+    [ObservableProperty]
+    public partial TrimViewModel? TrimPanel { get; private set; }
+
+    [ObservableProperty]
+    public partial PreviewViewModel? PreviewPanel { get; private set; }
+
+    [RelayCommand(CanExecute = nameof(IsIdle))]
+    private void OpenTrim(FileItem file)
+    {
+        if (file.Sample?.Duration is null)
+            return;
+        ClosePanel();
+        TrimPanel = new(file);
+    }
+
+    [RelayCommand]
+    private void ClearTrim()
+    {
+        if (TrimPanel is { } panel)
+            panel.File.TrimStart = panel.File.TrimEnd = "";
+    }
+
+    [RelayCommand(CanExecute = nameof(IsIdle))]
+    private void OpenPreview(FileItem file)
+    {
+        if (file.TrimProblem)
+            return;
+        ClosePanel();
+        PreviewPanel = new(file, Options, Files.Count, SelectedDestination.PreviewText);
+    }
+
+    [RelayCommand]
+    private void ClosePanel()
+    {
+        TrimPanel?.Dispose();
+        PreviewPanel?.Dispose();
+        _panelWork = Task.WhenAll(_panelWork, TrimPanel?.Loading ?? Task.CompletedTask, PreviewPanel?.Loading ?? Task.CompletedTask);
+        TrimPanel = null;
+        PreviewPanel = null;
     }
 
     [RelayCommand]

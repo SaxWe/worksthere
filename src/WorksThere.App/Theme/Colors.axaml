@@ -14,6 +14,7 @@
       <SolidColorBrush x:Key="AccentTintBrush" Color="#E2F1ED" />
       <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF" />
       <SolidColorBrush x:Key="ProblemBrush" Color="#B3341F" />
+      <SolidColorBrush x:Key="DimBrush" Color="#C0F3F5F4" />
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
       <SolidColorBrush x:Key="WindowBrush" Color="#131A18" />
@@ -27,6 +28,7 @@
       <SolidColorBrush x:Key="AccentTintBrush" Color="#1D3A33" />
       <SolidColorBrush x:Key="OnAccentBrush" Color="#0C1F1A" />
       <SolidColorBrush x:Key="ProblemBrush" Color="#FF9A86" />
+      <SolidColorBrush x:Key="DimBrush" Color="#C0131A18" />
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
 </ResourceDictionary>

@@ -71,22 +71,6 @@
     <Setter Property="Foreground" Value="{DynamicResource QuietInkBrush}" />
   </Style>
 
-  <!-- Switches that look like the plain buttons beside them. -->
-  <Style Selector="ToggleButton.plain">
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-    <Setter Property="Padding" Value="8,5" />
-    <Setter Property="CornerRadius" Value="6" />
-  </Style>
-  <Style Selector="ToggleButton.plain:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-  </Style>
-  <Style Selector="ToggleButton.plain:checked /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource AccentTintBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
-  </Style>
-
   <Style Selector="Button.tab">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />

@@ -56,6 +56,9 @@ public sealed partial class DestinationCard : ObservableObject
     public string Title => _destination.Title;
     public string SettingsName => (AsksSite ? PickedSite.Name : Title) + " Settings";
 
+    /// <summary>Names the destination above a preview.</summary>
+    public string PreviewText => (AsksSite ? PickedSite.Name : Title) + ". Nothing is saved yet.";
+
     public bool AsksSite => Kind == DestinationKind.Social;
     public bool AsksChoice => AsksSite && PickedSite.ChoiceTitle is not null;
     public bool AsksZip => Kind == DestinationKind.Email;
