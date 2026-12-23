@@ -13,4 +13,8 @@
     <ProjectReference Include="../../src/WorksThere.Core/WorksThere.Core.csproj" />
     <Content Include="Samples/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <ItemGroup>
+    <None Include="../../packaging/samples/**" LinkBase="AllSamples" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

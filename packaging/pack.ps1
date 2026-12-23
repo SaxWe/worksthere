@@ -81,7 +81,8 @@ foreach ($file in Get-ChildItem $viewer -File | Where-Object Extension -NE '.pdb
 Remove-Item $viewer -Recurse -Force
 $photos = New-Item (Join-Path $package 'test-photos') -ItemType Directory
 Copy-Item (Join-Path $root 'tests/WorksThere.Core.Tests/Samples/sideways.heic') (Join-Path $photos 'sample.heic')
-Copy-Item (Join-Path $PSScriptRoot 'samples/*') $photos
+# One made-up file in every format the app opens.
+Copy-Item (Join-Path $PSScriptRoot 'samples') $photos -Recurse
 
 # Limits agreed for the finished app: 150 MB to download and 400 MB installed.
 $size = (Get-ChildItem $app -Recurse -File | Measure-Object Length -Sum).Sum / 1MB

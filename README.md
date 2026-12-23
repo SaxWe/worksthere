@@ -49,7 +49,7 @@ until you turn it on. Before deleting the app's folder, turn it off again to rem
 ## Trying a test version safely
 
 1. Download the test zip from Releases and extract it.
-2. Put copies of a few files in `test-photos`.
+2. `test-photos` has a made-up sample in every format. Add copies of your own files if you like.
 3. Double-click `Try in Windows Sandbox`. The app opens in a temporary Windows with no internet
    (this needs Windows Pro).
 

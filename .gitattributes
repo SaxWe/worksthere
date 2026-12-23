@@ -4,3 +4,5 @@
 *.heic binary
 *.ico binary
 *.png binary
+packaging/samples/** -text
+*.zip binary

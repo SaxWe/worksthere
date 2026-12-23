@@ -179,7 +179,7 @@ public sealed class DocumentTests : IDisposable
         Assert.Contains("<dc:creator>Someone</dc:creator>", Unzip(book, "book/book.opf"));
 
         var folder = Converted(To(TextFormat.Markdown), book);
-        Assert.Equal(At("in/notes"), folder);
+        Assert.Equal(Path.GetFullPath(At("in/notes")), folder);
         var text = File.ReadAllText(Path.Combine(folder, "notes.md"));
         Assert.Contains("# First", text);
         Assert.Contains("Hello **world**, see [the plan](#c2-second)", text);

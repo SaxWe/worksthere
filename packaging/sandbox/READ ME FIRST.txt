@@ -1,7 +1,8 @@
 WorksThere test version
 
 1. Extract the whole zip file (right-click it, "Extract All").
-2. Put copies of a few photos, videos and other files in the "test-photos" folder. Never your only copies.
+2. The "samples" folder in "test-photos" has a made-up file in every format WorksThere
+   opens. To try your own files too, put copies of them in "test-photos". Never your only copies.
 3. Double-click "Try in Windows Sandbox". Windows may ask if you trust the file.
 4. A separate, temporary Windows opens with no internet. After a short wait,
    WorksThere, the test photos and a small photo viewer open by themselves.
@@ -9,14 +10,16 @@ WorksThere test version
    The new files appear in the same test-photos folder and in the photo viewer,
    which also shows what metadata each photo has. Double-click a video, GIF or sound
    file to play it in Edge, where PDFs and web pages open too. MKV files and H.265
-   videos may not play there. Excel files and ebooks have no app in the sandbox, but
-   you can open them from the test-photos folder on your own PC.
+   videos may not play there. The sandbox has no app for Excel files and ebooks.
+   To see what's in a new one, add it to WorksThere and save it as CSV or HTML.
+   You can also drag the whole samples folder into WorksThere. The files in "Should
+   Not Open" are broken on purpose, so WorksThere can say what's wrong with them.
    Added files after the sandbox opened? They are in C:\WorksThereTest, which is
    read-only, so their new files go to Pictures\WorksThere instead.
 6. Word and PowerPoint files need Microsoft Office or LibreOffice, and the sandbox has
    neither. To try them, download LibreOffice for Windows on your own PC from
    libreoffice.org, and put the .msi file in the test-photos folder before step 3.
-   In the sandbox, double-click it, install it, then convert sample.docx.
+   In the sandbox, double-click it, install it, then convert the files in samples\Documents.
 7. Close the sandbox when you are done. Everything inside it is deleted, and
    nothing on your PC has changed.
 

@@ -1,6 +1,13 @@
+---
+title: Sample Notes
+author: Sample Person
+---
+
 # Sample Notes
 
-This is a **made-up** Markdown file for testing WorksThere.
+This is a **made-up** Markdown file for testing WorksThere. See [the costs](#costs).
+
+![A sunset](sunset.jpg)
 
 ## Shopping
 

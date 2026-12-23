@@ -1,0 +1,4 @@
+Sample Text
+
+This is a made-up text file for testing WorksThere.
+It has two paragraphs, and accents: café, naïve, 李雷.
