@@ -20,7 +20,7 @@ they come from are in [`SocialSite.cs`](src/WorksThere.Core/SocialSite.cs).
 
 Discord can turn videos into GIFs, and Telegram can make stickers. When X or Instagram would cut off a photo,
 the list offers to crop it or add borders. Nothing is cropped unless you ask. You can also pick an aspect
-ratio and a resolution yourself, for photos and videos. Nothing is enlarged past its original size.
+ratio and a resolution yourself, for photos and videos. Nothing is enlarged past its original size. A crop can be moved and resized on the picture.
 Videos can be trimmed by dragging two handles over a strip of frames, or by typing the times. **Preview** shows a file before and after converting, side by side, without saving anything.
 
 The list shows each file's size and about how large it will be. The estimate comes from small parts of the file.

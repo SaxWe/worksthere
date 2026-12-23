@@ -223,6 +223,16 @@ public sealed class VideoConverterTests : IDisposable
         else
             Assert.True(top.G < 20 && left.R > 200); // All of it is there, with black above.
 
+        if (fix == ShapeFix.Crop)
+        {
+            // Half as large, in the top right corner, which is red.
+            var corner = Convert(clip, tall with { Crop = new(1, 0, 0.5) });
+            Assert.Equal((134u, 240u), (Read(corner.OutputPath!).Width, Read(corner.OutputPath!).Height));
+            using var part = new MagickImage(FrameReader.Read(corner.OutputPath!, default, null, exactColors: true, cancel: TestContext.Current.CancellationToken)!);
+            using var red = part.GetPixels();
+            Assert.True(red.GetPixel(4, 100).ToColor()!.R > 200);
+        }
+
         var gif = Convert(clip, tall with { Format = VideoFormat.Gif, Shape = PictureShape.Exactly(1, 1) });
         Assert.Equal((480u, 480u), (Read(gif.OutputPath!).Width, Read(gif.OutputPath!).Height));
         Assert.Equal(Outcome.AlreadyWorks, Convert(clip, tall with { Shape = new(3 / 4.0, 2) }).Outcome); // It fits.
@@ -261,7 +271,7 @@ public sealed class VideoConverterTests : IDisposable
         var options = new BatchOptions(
             Destination.All.Single(d => d.Kind == DestinationKind.FormatResize), LimitBytes: 900_000, VideoFormat: format, MaxPicture: new(LongSide: 400));
         var (result, problem) = PreviewMaker.Make(
-            clip, options, 1, ShapeFix.LeaveAsIs, new(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5)), TestContext.Current.CancellationToken);
+            clip, options, 1, ShapeFix.LeaveAsIs, new(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5)), cancel: TestContext.Current.CancellationToken);
         Assert.Null(problem);
         Assert.InRange(result!.Bytes!.Value, 1, 900_000);
         using var before = new MagickImage(result.Before);

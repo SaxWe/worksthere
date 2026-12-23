@@ -21,7 +21,8 @@ public sealed record PhotoRecipe(
     ShapeFix Fix = ShapeFix.LeaveAsIs,
     BorderColor Border = BorderColor.White,
     bool IsSticker = false,
-    bool Compresses = false)
+    bool Compresses = false,
+    CropPlace? Crop = null)
 {
     /// <summary>Whether a photo that already works gets a smaller copy. PNG has no quality to lower.</summary>
     internal bool MakesSmaller(PhotoFormat source) => Compresses && !IsSticker && source == Format && source != PhotoFormat.Png;
@@ -114,11 +115,17 @@ public static class PhotoConverter
         cancel.ThrowIfCancellationRequested();
 
         var (width, height) = (image.Width, image.Height);
-        if (recipe.Shape is { } shape && recipe.Fix != ShapeFix.LeaveAsIs)
+        if (recipe.Shape is { } shape && recipe.Fix == ShapeFix.Crop && !shape.Shows(width, height))
         {
-            (width, height) = shape.Apply(recipe.Fix, width, height);
+            (var x, var y, width, height) = shape.CropPixels(width, height, recipe.Crop);
+            image.Crop(new MagickGeometry((int)x, (int)y, width, height));
+            image.ResetPage();
+        }
+        else if (recipe.Shape is { } frame && recipe.Fix == ShapeFix.AddBorders)
+        {
+            (width, height) = frame.Frame(width, height);
             image.BackgroundColor = recipe.Border == BorderColor.Black ? MagickColors.Black : MagickColors.White;
-            image.Extent(width, height, Gravity.Center); // Cuts off what's outside, or fills what's missing.
+            image.Extent(width, height, Gravity.Center);
             image.ResetPage();
         }
         if (recipe.IsSticker)

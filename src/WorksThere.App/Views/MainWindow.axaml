@@ -51,6 +51,9 @@
                           <TextBlock Classes="quiet" Text="{Binding FixNote}" VerticalAlignment="Center" />
                           <ComboBox ItemsSource="{Binding FixNames}" SelectedItem="{Binding FixName}"
                                     AutomationProperties.Name="Change This File's Shape" />
+                          <Button Classes="plain" Content="Adjust Crop" IsVisible="{Binding CanPlaceCrop}"
+                                  Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenCropCommand}"
+                                  CommandParameter="{Binding}" />
                         </StackPanel>
                       </StackPanel>
                       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -156,6 +159,7 @@
 
     <views:SettingsView IsVisible="{Binding ShowsSettings}" />
     <views:TrimView DataContext="{Binding TrimPanel}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" />
+    <views:CropView DataContext="{Binding CropPanel}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" />
     <views:PreviewView DataContext="{Binding PreviewPanel}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" />
   </Panel>
 </Window>

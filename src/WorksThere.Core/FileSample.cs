@@ -118,7 +118,7 @@ public sealed class FileSample
         || shape.Shows(_width, _height);
 
     /// <summary>The expected result, or null when it needs measuring first. This is one of <paramref name="files"/> files with the same choices.</summary>
-    public Estimate? EstimateFor(BatchOptions options, int files = 1, ShapeFix fix = ShapeFix.LeaveAsIs, Trim? trim = null)
+    public Estimate? EstimateFor(BatchOptions options, int files = 1, ShapeFix fix = ShapeFix.LeaveAsIs, Trim? trim = null, CropPlace? crop = null)
     {
         var max = _video is null ? options.PhotoLimit : options.MovieLimit;
         if (options.Destination.LimitCoversAllFiles)
@@ -127,7 +127,7 @@ public sealed class FileSample
         if (options.Destination.MakesStickers)
             return new(max ?? 0); // Only the limit is known, and stickers are small anyway.
         var fixing = fix != ShapeFix.LeaveAsIs && !Matches(options);
-        var (fixedWidth, fixedHeight) = fixing ? options.Destination.Shape!.Apply(fix, _width, _height) : (_width, _height);
+        var (fixedWidth, fixedHeight) = fixing ? options.Destination.Shape!.Apply(fix, _width, _height, crop) : (_width, _height);
         var (width, height) = picture.Fit(fixedWidth, fixedHeight);
         var pixels = (double)width * height;
         if (fixing && fix == ShapeFix.AddBorders)

@@ -501,6 +501,8 @@ public sealed class MainWindowTests : IDisposable
             Assert.Equal((900u, 1200u), (bordered.Width, bordered.Height));
 
         model.Files[1].FixName = "Crop"; // A new choice makes it ready again.
+        Assert.NotNull(model.CropPanel); // Choosing it asks where.
+        model.ClosePanelCommand.Execute(null);
         Assert.Equal(FileState.Waiting, model.Files[1].State);
         await model.ConvertCommand.ExecuteAsync(null);
         using (var cropped = new ImageMagick.MagickImage(Path.Combine(_folder, "tall_x (2).jpg")))
@@ -513,6 +515,85 @@ public sealed class MainWindowTests : IDisposable
         social.Site = "Discord";
         Assert.All(model.Files, f => Assert.False(f.NeedsFix));
         Assert.Equal("Original", social.Shape);
+    }
+
+    [AvaloniaFact]
+    public async Task A_crop_can_be_moved_and_resized()
+    {
+        // Red on the left, green in the middle, blue on the right. All of it is 1200 × 600.
+        var wide = Path.Combine(_folder, "wide.png");
+        using (var strip = new ImageMagick.MagickImageCollection
+        {
+            new ImageMagick.MagickImage(ImageMagick.MagickColors.Red, 400, 600),
+            new ImageMagick.MagickImage(ImageMagick.MagickColors.Lime, 400, 600),
+            new ImageMagick.MagickImage(ImageMagick.MagickColors.Blue, 400, 600),
+        })
+        using (var image = strip.AppendHorizontally())
+            image.Write(wide);
+        var (window, model) = Open();
+        await model.AddPathsAsync([wide]);
+        for (var i = 0; i < 200 && model.Files.Any(f => f.Sample is null); i++)
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        var file = model.Files[0];
+        Get(model, DestinationKind.Everywhere).Shape = "1:1";
+        Assert.Null(model.CropPanel); // Only a file's own choice opens it.
+        Assert.True(file.CanPlaceCrop);
+        model.OpenCropCommand.Execute(file);
+        var panel = model.CropPanel!;
+        await panel.Loading;
+        window.UpdateLayout();
+        var box = window.GetVisualDescendants().OfType<CropBox>().First(b => b.IsEffectivelyVisible);
+        (Point From, Rect Picture, Rect Frame) Now()
+        {
+            var (picture, frame) = box.Layout();
+            var at = box.TranslatePoint(default, window)!.Value;
+            return (at, picture.Translate(at), frame.Translate(at));
+        }
+        void Drag(Point from, Point to)
+        {
+            window.MouseDown(from, Avalonia.Input.MouseButton.Left);
+            window.MouseMove((from + to) / 2);
+            window.MouseMove(to);
+            window.MouseUp(to, Avalonia.Input.MouseButton.Left);
+        }
+        Assert.Equal(Now().Picture.Center.X, Now().Frame.Center.X, 1);
+        Assert.Equal(Now().Picture.Height, Now().Frame.Height, 1);
+
+        // Far past the right edge, where it has to stop.
+        Drag(Now().Frame.Center, Now().Frame.Center + new Point(900, 300));
+        Assert.Equal(Now().Picture.Right, Now().Frame.Right, 1);
+        var before = Now().Frame;
+
+        // The bottom left corner moves and the top right one stays. The shape stays too.
+        Drag(before.BottomLeft, before.BottomLeft + new Point(before.Width / 2, -before.Height / 2));
+        var half = Now().Frame;
+        Assert.Equal((before.Right, before.Top), (half.Right, half.Top));
+        Assert.Equal(before.Width / 2, half.Width, 1);
+        Assert.Equal(half.Width, half.Height, 1);
+        Assert.Equal(50, panel.Percent);
+        Capture(window, "4-crop");
+        window.KeyPress(Avalonia.Input.Key.Escape, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Escape, null);
+        Assert.Null(model.CropPanel);
+        await model.ConvertCommand.ExecuteAsync(null);
+        using (var result = new ImageMagick.MagickImage(Path.Combine(_folder, "wide_resized.jpg")))
+        {
+            Assert.Equal((300u, 300u), (result.Width, result.Height));
+            using var pixels = result.GetPixels();
+            Assert.True(pixels.GetPixel(150, 150).ToColor()!.B > 200);
+        }
+
+        // Stretching a corner stops at the edge, and the slider keeps the middle where it can.
+        model.OpenCropCommand.Execute(file);
+        await model.CropPanel!.Loading;
+        window.UpdateLayout();
+        Drag(Now().Frame.BottomLeft, Now().Frame.BottomLeft + new Point(-900, 900));
+        Assert.Equal(1, file.Crop!.Scale, 3);
+        Assert.Equal(FileState.Waiting, file.State);
+        model.CropPanel.Percent = 20;
+        Assert.Equal(0.2, file.Crop.Scale, 3);
+        model.CropPanel.ResetCommand.Execute(null);
+        Assert.Equal(new CropPlace(), file.Crop);
+        model.ClosePanelCommand.Execute(null);
     }
 
     [AvaloniaFact]

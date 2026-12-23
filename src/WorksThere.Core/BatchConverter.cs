@@ -50,8 +50,8 @@ public sealed record BatchOptions(
 public static class BatchConverter
 {
     /// <summary>
-    /// Converts photos and videos in order. <paramref name="fixes"/> and
-    /// <paramref name="trims"/> have one for each path. One failure doesn't stop the rest.
+    /// Converts photos and videos in order. <paramref name="fixes"/>,
+    /// <paramref name="trims"/> and <paramref name="crops"/> have one for each path. One failure doesn't stop the rest.
     /// </summary>
     /// <returns>The zip if one was asked for and there was something to put in it.</returns>
     public static ConversionResult? Run(
@@ -62,7 +62,8 @@ public static class BatchConverter
         CancellationToken cancel = default,
         Action<int, double>? progress = null,
         IReadOnlyList<ShapeFix>? fixes = null,
-        IReadOnlyList<Trim?>? trims = null)
+        IReadOnlyList<Trim?>? trims = null,
+        IReadOnlyList<CropPlace?>? crops = null)
     {
         var destination = options.Destination;
         var limit = options.PhotoLimit;
@@ -133,7 +134,8 @@ public static class BatchConverter
                 Fix: fixes?[i] ?? ShapeFix.LeaveAsIs,
                 Border: options.Border,
                 IsSticker: destination.MakesStickers,
-                Compresses: options.Compresses),
+                Compresses: options.Compresses,
+                Crop: crops?[i]),
             cancel);
 
         ConversionResult ConvertVideo(int i, long? maxBytes) => VideoConverter.Convert(
@@ -151,7 +153,8 @@ public static class BatchConverter
                 Shape: destination.Shape,
                 Fix: fixes?[i] ?? ShapeFix.LeaveAsIs,
                 Border: options.Border,
-                Compresses: options.Compresses),
+                Compresses: options.Compresses,
+                Crop: crops?[i]),
             share => progress?.Invoke(i, share),
             cancel);
     }

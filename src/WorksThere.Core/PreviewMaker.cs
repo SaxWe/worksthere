@@ -15,7 +15,7 @@ public static class PreviewMaker
     /// <summary>Returns the pictures, or the reason there are none.</summary>
     /// <param name="files">How many files share the destination's limit.</param>
     public static (Comparison? Result, string? Problem) Make(
-        string path, BatchOptions options, int files, ShapeFix fix, Trim? trim, CancellationToken cancel = default)
+        string path, BatchOptions options, int files, ShapeFix fix, Trim? trim, CropPlace? crop = null, CancellationToken cancel = default)
     {
         var folder = Directory.CreateTempSubdirectory("worksthere-preview-").FullName;
         try
@@ -24,8 +24,8 @@ public static class PreviewMaker
             if (options.Destination.LimitCoversAllFiles)
                 alone = alone with { LimitBytes = options.PhotoLimit / files };
             return VideoFormats.HasVideoExtension(path)
-                ? OfVideo(path, alone, fix, trim, cancel)
-                : OfPhoto(path, alone, fix, cancel);
+                ? OfVideo(path, alone, fix, trim, crop, cancel)
+                : OfPhoto(path, alone, fix, crop, cancel);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or MagickException)
         {
@@ -37,16 +37,16 @@ public static class PreviewMaker
         }
     }
 
-    private static (Comparison?, string?) OfPhoto(string path, BatchOptions options, ShapeFix fix, CancellationToken cancel)
+    private static (Comparison?, string?) OfPhoto(string path, BatchOptions options, ShapeFix fix, CropPlace? crop, CancellationToken cancel)
     {
-        var result = Convert(path, options, fix, null, cancel);
+        var result = Convert(path, options, fix, null, crop, cancel);
         if (result.OutputPath is not { } output)
             return (null, result.Message);
         cancel.ThrowIfCancellationRequested();
         return (new(ToPng(path), ToPng(output), result.OutputBytes), null);
     }
 
-    private static (Comparison?, string?) OfVideo(string path, BatchOptions options, ShapeFix fix, Trim? trim, CancellationToken cancel)
+    private static (Comparison?, string?) OfVideo(string path, BatchOptions options, ShapeFix fix, Trim? trim, CropPlace? crop, CancellationToken cancel)
     {
         if (options.VideoFormat == VideoFormat.Mp3)
             return (null, "An MP3 has no picture to compare.");
@@ -55,7 +55,7 @@ public static class PreviewMaker
 
         var middle = part.Start + part.Length / 2;
         var size = new FileInfo(path).Length;
-        if (FileSample.Take(path, cancel)?.EstimateFor(options, 1, fix, trim) is { } estimate && estimate.Bytes == size)
+        if (FileSample.Take(path, cancel)?.EstimateFor(options, 1, fix, trim, crop) is { } estimate && estimate.Bytes == size)
         {
             // The picture is kept exactly as it is.
             var same = FrameReader.Read(path, middle, null, exactColors: true, cancel: cancel);
@@ -79,7 +79,7 @@ public static class PreviewMaker
             share = share with { Destination = share.Destination with { MaxPicture = null } };
         var result = Convert(
             path, share, fix,
-            new(TimeSpan.FromSeconds(start), TimeSpan.FromSeconds(start + piece)), cancel);
+            new(TimeSpan.FromSeconds(start), TimeSpan.FromSeconds(start + piece)), crop, cancel);
         if (result.OutputPath is not { } output)
             return (null, result.Message);
 
@@ -90,19 +90,39 @@ public static class PreviewMaker
         return (new(before, after, (long)(result.OutputBytes * length / piece)), null);
     }
 
-    private static ConversionResult Convert(string path, BatchOptions options, ShapeFix fix, Trim? trim, CancellationToken cancel)
+    private static ConversionResult Convert(string path, BatchOptions options, ShapeFix fix, Trim? trim, CropPlace? crop, CancellationToken cancel)
     {
         ConversionResult? result = null;
-        BatchConverter.Run([path], options, _ => { }, (_, r) => result = r, cancel, fixes: [fix], trims: [trim]);
+        BatchConverter.Run([path], options, _ => { }, (_, r) => result = r, cancel, fixes: [fix], trims: [trim], crops: [crop]);
         return result!;
     }
 
-    private static byte[] ToPng(string path)
+    /// <summary>A picture to choose a crop on: the photo, or one frame of the part of the video that is kept.</summary>
+    public static byte[]? ToCrop(string path, Trim? trim, uint longSide, CancellationToken cancel = default)
+    {
+        try
+        {
+            if (!VideoFormats.HasVideoExtension(path))
+                return ToPng(path, new(LongSide: longSide));
+            if (VideoTool.Read(path, cancel) is not { } video || (trim ?? new()).In(video.Duration) is not { } part)
+                return null;
+            var width = new PictureLimit(LongSide: longSide).Fit(video.Width, video.Height).Width;
+            return FrameReader.Read(path, part.Start + part.Length / 2, width, cancel: cancel);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or MagickException)
+        {
+            return null;
+        }
+    }
+
+    private static byte[] ToPng(string path, PictureLimit? max = null)
     {
         using var image = PhotoConverter.Open(path)!.Value.Image;
         image.AutoOrient();
         if (image.GetColorProfile() is not null || image.ColorSpace == ColorSpace.CMYK)
             image.TransformColorSpace(ColorProfiles.SRGB);
+        if (max?.Fit(image.Width, image.Height) is { } size && size != (image.Width, image.Height))
+            image.Resize(new MagickGeometry(size.Width, size.Height) { IgnoreAspectRatio = true });
         image.Strip();
         image.Quality = 10; // Quick instead of small. It's only shown once.
         return image.ToByteArray(MagickFormat.Png);

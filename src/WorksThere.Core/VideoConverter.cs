@@ -18,7 +18,8 @@ public sealed record VideoRecipe(
     PictureShape? Shape = null,
     ShapeFix Fix = ShapeFix.LeaveAsIs,
     BorderColor Border = BorderColor.White,
-    bool Compresses = false);
+    bool Compresses = false,
+    CropPlace? Crop = null);
 
 /// <summary>
 /// Converts one video at a time to an MP4 that plays nearly everywhere (H.264 and AAC), a GIF, a sticker or an MP3.
@@ -155,9 +156,10 @@ public static class VideoConverter
     /// <summary>Cuts off or adds edges as the first step. Everything after it sees a video of the new size.</summary>
     private static VideoInfo Reshape(VideoInfo video, VideoRecipe recipe)
     {
-        var (width, height) = Even(recipe.Shape!.Apply(recipe.Fix, video.Width, video.Height));
+        var (width, height) = Even(recipe.Shape!.Apply(recipe.Fix, video.Width, video.Height, recipe.Crop));
+        var (x, y, _, _) = recipe.Shape.CropPixels(video.Width, video.Height, recipe.Crop);
         var step = recipe.Fix == ShapeFix.Crop
-            ? $"crop={width}:{height}"
+            ? $"crop={width}:{height}:{x}:{y}"
             : $"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:{(recipe.Border == BorderColor.Black ? "black" : "white")}";
         return video with { Width = width, Height = height, Reshape = $"scale=iw*sar:ih,setsar=1,{step}," };
     }

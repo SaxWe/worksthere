@@ -12,7 +12,7 @@ public enum FileState
 }
 
 /// <summary>One row in the file list.</summary>
-public sealed partial class FileItem(string path, Action? choiceChanged = null) : ObservableObject
+public sealed partial class FileItem(string path, Action? choiceChanged = null, Action<FileItem>? cropChosen = null) : ObservableObject
 {
     private static readonly (ShapeFix Fix, string Name)[] Fixes =
         [(ShapeFix.LeaveAsIs, "Leave As Is"), (ShapeFix.Crop, "Crop"), (ShapeFix.AddBorders, "Add Borders")];
@@ -57,9 +57,20 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null) 
                 return;
             _ownFix = FixNamed(value);
             OnPropertyChanged();
+            OnPropertyChanged(nameof(CanPlaceCrop));
             choiceChanged?.Invoke();
+            if (CanPlaceCrop)
+                cropChosen?.Invoke(this);
         }
     }
+
+    public bool CanPlaceCrop => Fix == ShapeFix.Crop;
+
+    /// <summary>The part of this file to keep, or null for the largest one in the middle.</summary>
+    [ObservableProperty]
+    public partial CropPlace? Crop { get; set; }
+
+    partial void OnCropChanged(CropPlace? value) => choiceChanged?.Invoke();
 
     internal static IReadOnlyList<string> AllFixNames { get; } = [.. Fixes.Select(f => f.Name)];
     internal static string NameOf(ShapeFix fix) => Fixes.Single(f => f.Fix == fix).Name;
@@ -71,10 +82,12 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null) 
     public void AskForFix(bool isNeeded, ShapeFix usual, string note)
     {
         (NeedsFix, FixNote) = (isNeeded, note);
-        if (usual == _usualFix)
-            return;
-        _usualFix = usual;
-        OnPropertyChanged(nameof(FixName));
+        if (usual != _usualFix)
+        {
+            _usualFix = usual;
+            OnPropertyChanged(nameof(FixName));
+        }
+        OnPropertyChanged(nameof(CanPlaceCrop));
     }
 
     /// <summary>Finished videos show their folder button in the same place.</summary>

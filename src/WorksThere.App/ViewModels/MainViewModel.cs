@@ -56,7 +56,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIdle))]
-    [NotifyCanExecuteChangedFor(nameof(ConvertCommand), nameof(CancelCommand), nameof(ClearCommand), nameof(RemoveCommand), nameof(OpenTrimCommand), nameof(OpenPreviewCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConvertCommand), nameof(CancelCommand), nameof(ClearCommand), nameof(RemoveCommand), nameof(OpenTrimCommand), nameof(OpenCropCommand), nameof(OpenPreviewCommand))]
     public partial bool IsWorking { get; private set; }
 
     [ObservableProperty]
@@ -256,7 +256,7 @@ public sealed partial class MainViewModel : ObservableObject
     private static bool NeedsMeasuring(FileItem file, BatchOptions options) =>
         file is { State: FileState.Waiting, TrimProblem: false, Sample: { } sample }
         && !file.Measured.Contains(options.VideoFormat)
-        && sample.EstimateFor(options, 1, file.Fix, file.Trim) is null;
+        && sample.EstimateFor(options, 1, file.Fix, file.Trim, file.Crop) is null;
 
     private void ShowEstimates()
     {
@@ -268,7 +268,7 @@ public sealed partial class MainViewModel : ObservableObject
             file.AskForFix(
                 file.Sample is { } sample && !sample.Matches(options), SelectedDestination.PickedFix, SelectedDestination.FixNote);
             file.Expect(
-                file.TrimProblem ? null : file.Sample?.EstimateFor(options, Files.Count, file.Fix, file.Trim),
+                file.TrimProblem ? null : file.Sample?.EstimateFor(options, Files.Count, file.Fix, file.Trim, file.Crop),
                 isComing: !file.WasSampled || (file.Sample is not null && NeedsMeasuring(file, options)));
         }
     }
@@ -418,7 +418,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         var known = Files.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var file in found.Where(known.Add))
-            Files.Add(new FileItem(file, ResetFiles));
+            Files.Add(new FileItem(file, ResetFiles, OpenCrop));
 
         Notice = skipped switch
         {
@@ -468,6 +468,7 @@ public sealed partial class MainViewModel : ObservableObject
             var paths = batch.Select(f => f.Path).ToList();
             var fixes = batch.Select(f => f.Fix).ToList();
             var trims = batch.Select(f => f.Trim).ToList();
+            var crops = batch.Select(f => f.Crop).ToList();
 
             // Large files take longer, so they count for more of the total.
             var work = batch.Select(f => f.Length is > 0 and { } length ? (double)length : 1).ToList();
@@ -493,7 +494,8 @@ public sealed partial class MainViewModel : ObservableObject
                     Progress = 100 * (done + work[i] * share) / all;
                 }),
                 fixes,
-                trims));
+                trims,
+                crops));
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 Notice = Summarize(batch, zip);
@@ -556,7 +558,7 @@ public sealed partial class MainViewModel : ObservableObject
         await _panelWork;
     }
 
-    public bool IsBusy => IsWorking || _isSampling || TrimPanel is not null || PreviewPanel is not null || !_panelWork.IsCompleted;
+    public bool IsBusy => IsWorking || _isSampling || TrimPanel is not null || CropPanel is not null || PreviewPanel is not null || !_panelWork.IsCompleted;
 
     private bool CanClear() => !IsWorking && Files.Count > 0;
 
@@ -576,6 +578,18 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     public partial TrimViewModel? TrimPanel { get; private set; }
+
+    [ObservableProperty]
+    public partial CropViewModel? CropPanel { get; private set; }
+
+    [RelayCommand(CanExecute = nameof(IsIdle))]
+    private void OpenCrop(FileItem file)
+    {
+        if (!file.CanPlaceCrop || SelectedDestination.PickedShape is not { } shape)
+            return;
+        ClosePanel();
+        CropPanel = new(file, shape);
+    }
 
     [ObservableProperty]
     public partial PreviewViewModel? PreviewPanel { get; private set; }
@@ -609,9 +623,12 @@ public sealed partial class MainViewModel : ObservableObject
     private void ClosePanel()
     {
         TrimPanel?.Dispose();
+        CropPanel?.Dispose();
         PreviewPanel?.Dispose();
-        _panelWork = Task.WhenAll(_panelWork, TrimPanel?.Loading ?? Task.CompletedTask, PreviewPanel?.Loading ?? Task.CompletedTask);
+        _panelWork = Task.WhenAll(_panelWork, TrimPanel?.Loading ?? Task.CompletedTask, CropPanel?.Loading ?? Task.CompletedTask,
+            PreviewPanel?.Loading ?? Task.CompletedTask);
         TrimPanel = null;
+        CropPanel = null;
         PreviewPanel = null;
     }
 
