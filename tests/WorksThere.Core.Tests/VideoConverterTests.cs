@@ -608,4 +608,23 @@ public sealed class VideoConverterTests : IDisposable
         Assert.True(time.Elapsed < TimeSpan.FromSeconds(8));
         Assert.Single(Directory.GetFiles(_folder));
     }
+
+    [Fact]
+    public void A_new_encoding_does_not_make_a_small_file_large()
+    {
+        // Moving noise, squeezed hard. Keeping every mark that left would take far more space than the original.
+        var input = Make("small.mp4", "640x360", 3, true, "-vf", "noise=alls=40:allf=t", "-c:v", "libx264", "-crf", "38", "-pix_fmt", "yuv420p");
+        var length = new FileInfo(input).Length;
+        VideoRecipe To(PhotoQuality quality) => new(VideoFormat.Mp4, null, null, MetadataKinds.None, Quality: quality, Encoding: VideoEncoding.H265, SaveFolder: At(quality.ToString()));
+
+        var high = Convert(input, To(PhotoQuality.High));
+        Assert.True(high.Outcome == Outcome.Converted, high.Message);
+        Assert.InRange(high.OutputBytes, length * 0.6, length * 1.1);
+        Assert.Null(high.Message);
+        Assert.Equal((640u, 360u), (Read(high.OutputPath!).Width, Read(high.OutputPath!).Height));
+
+        var highest = Convert(input, To(PhotoQuality.Highest));
+        Assert.True(highest.OutputBytes > length * 1.1);
+        Assert.StartsWith("That's larger than the original", highest.Message);
+    }
 }

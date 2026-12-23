@@ -44,6 +44,11 @@ public sealed partial class DestinationCard : ObservableObject
     private static readonly (VideoFormat Format, string Name)[] SoundKinds =
         [(VideoFormat.Mp3, "MP3"), (VideoFormat.M4a, "M4A"), (VideoFormat.Wav, "WAV"), (VideoFormat.Flac, "FLAC")];
 
+    private static readonly (SheetFormat Format, string Name)[] SheetKinds = [(SheetFormat.Excel, "Excel"), (SheetFormat.Csv, "CSV")];
+
+    private static readonly (TextFormat Format, string Name)[] TextKinds =
+        [(TextFormat.Html, "HTML"), (TextFormat.Markdown, "Markdown"), (TextFormat.Epub, "EPUB"), (TextFormat.PlainText, "Plain Text")];
+
     private static readonly (VideoEncoding Encoding, string Name)[] Encodings =
         [(VideoEncoding.H264, "H.264"), (VideoEncoding.H265, "H.265"), (VideoEncoding.Vp9, "VP9"), (VideoEncoding.Av1, "AV1")];
 
@@ -192,13 +197,14 @@ public sealed partial class DestinationCard : ObservableObject
 
     public string Hint => Kind switch
     {
-        DestinationKind.Everywhere => "Photos become JPG, videos MP4 and sound MP3. PDFs already work everywhere.",
+        DestinationKind.Everywhere => "Photos become JPG, videos MP4 and sound MP3. Word and PowerPoint files become PDFs, and ebooks and Markdown become web pages. PDFs and spreadsheets stay as they are.",
         DestinationKind.Social => PickedSite.Hint,
         DestinationKind.Email => "For all files together. Many mail services stop at 20 to 25 MB, and sending adds about a third.",
         _ => (Combine ? "Photos and PDFs go into one PDF, in the order of the list. Other files are saved apart. "
                 : PickedPdf is not null ? "Each photo becomes a PDF. To put them in one, tick Combine into One PDF. "
                 : $"PDFs become {Format} pictures, one for each page. ")
-            + (Combine ? "" : "The size limit is for each file.")
+            + (Combine ? "" : "The size limit is for each file. ")
+            + "Word and PowerPoint files become PDFs."
             + (!PickedFormat.IsLossless() ? "" : $" {Format} keeps every detail, so quality doesn't change it and files are large.")
             + (PickedFormat == PhotoFormat.Avif ? " AVIF files are small, but take longer and don't open everywhere." : ""),
     };
@@ -456,6 +462,24 @@ public sealed partial class DestinationCard : ObservableObject
     {
         get => SoundKinds.Single(s => s.Format == PickedSoundFormat).Name;
         set => Choose(value, SoundKind, () => _settings.FormatSound = SoundKinds.Single(s => s.Name == value).Format);
+    }
+
+    public SheetFormat PickedSheetFormat => _settings.FormatSheets;
+    public IReadOnlyList<string> SheetKindNames { get; } = [.. SheetKinds.Select(s => s.Name)];
+
+    public string SheetKind
+    {
+        get => SheetKinds.Single(s => s.Format == PickedSheetFormat).Name;
+        set => Choose(value, SheetKind, () => _settings.FormatSheets = SheetKinds.Single(s => s.Name == value).Format);
+    }
+
+    public TextFormat PickedTextFormat => _settings.FormatText;
+    public IReadOnlyList<string> TextKindNames { get; } = [.. TextKinds.Select(s => s.Name)];
+
+    public string TextKind
+    {
+        get => TextKinds.Single(s => s.Format == PickedTextFormat).Name;
+        set => Choose(value, TextKind, () => _settings.FormatText = TextKinds.Single(s => s.Name == value).Format);
     }
 
     public string Format

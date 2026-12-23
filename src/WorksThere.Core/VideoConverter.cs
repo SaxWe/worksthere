@@ -147,7 +147,7 @@ public static class VideoConverter
                 isSmaller = !works || new FileInfo(temporary).Length < length;
             }
             else if (!canCopy)
-                (width, height) = MakeVideo(job);
+                (width, height) = MakeVideo(job, staysNear: true);
             else if (recipe.Compresses)
             {
                 (width, height) = MakeVideo(job);
@@ -175,6 +175,11 @@ public static class VideoConverter
             notes.Add($"Made smaller to fit the size limit ({width} × {height} now, {video.Width} × {video.Height} before).");
         else if (width + 1 < video.Width || height + 1 < video.Height)
             notes.Add($"Made smaller to fit ({video.Width} × {video.Height} before).");
+        if (!recipe.Format.IsSound() && recipe.Format is not (VideoFormat.Gif or VideoFormat.Sticker)
+            && bytes > length * (part.Length / video.Duration) * 1.05 && bytes - length * (part.Length / video.Duration) > 20_000)
+            notes.Add(recipe.VideoRate is not null ? "That's larger than the original, because of the bitrate you typed."
+                : recipe.Quality == PhotoQuality.Low ? "That's larger than the original, which was already compressed more."
+                : "That's larger than the original, which was already compressed more. Pick a lower quality to make it smaller.");
         if (recipe.Format == VideoFormat.Sticker && part.Length.TotalSeconds > StickerSeconds + 0.05)
             notes.Add("Stickers can only have the first 3 seconds.");
         if (tooLong.Length > 0)
@@ -346,8 +351,15 @@ public static class VideoConverter
     /// Aims for the chosen quality first. If that is too large, it works out how much data each
     /// second may use, makes the picture smaller if needed, and encodes twice to land just under the limit.
     /// </summary>
-    private static (uint Width, uint Height) MakeVideo(Job job)
+    /// <param name="staysNear">Whether a file that gets larger than the original is made again, closer to its size.</param>
+    private static (uint Width, uint Height) MakeVideo(Job job, bool staysNear = false)
     {
+        // Without a tight limit, staying near the original's size is only a wish.
+        var useful = staysNear ? UsefulBytes(job.Video, new FileInfo(job.Input).Length, job.Part.Length, job.Recipe) : null;
+        var isWish = useful < job.MaxBytes;
+        var original = job;
+        if (isWish)
+            job = job with { Recipe = job.Recipe with { MaxBytes = useful } };
         var recipe = job.Recipe;
         var encoding = recipe.EncodingInUse;
         var size = Even((recipe.MaxPicture ?? new()).Fit(job.Video.Width, job.Video.Height));
@@ -370,7 +382,8 @@ public static class VideoConverter
             {
                 if (videoRate < SmallestVideoRate)
                     break;
-                size = SizeFor(videoRate, size, job.Video.FramesPerSecond);
+                if (!isWish)
+                    size = SizeFor(videoRate, size, job.Video.FramesPerSecond);
                 string[] picture =
                     [.. Picture(job, size), "-b:v", Whole(videoRate), "-maxrate", Whole(videoRate * 2), "-bufsize", Whole(videoRate * 4)];
                 // A first look at the whole video spends the data better. The other encoders can't share theirs in the same way.
@@ -387,7 +400,16 @@ public static class VideoConverter
                 var bytes = new FileInfo(job.Output).Length;
                 if (bytes <= job.MaxBytes)
                     return size;
+                if (isWish && bytes <= original.MaxBytes && (bytes <= job.MaxBytes * 1.05 || attempt > 0))
+                    return size; // Near enough, and another try would take as long again.
                 videoRate *= 0.95 * job.MaxBytes / bytes;
+            }
+            if (isWish)
+            {
+                // Too little data to look good. The chosen quality decides instead.
+                original.Run([.. Streams(job), .. Picture(job, size), .. rate, .. sound, .. ending]);
+                if (new FileInfo(job.Output).Length <= original.MaxBytes)
+                    return size;
             }
         }
         finally
@@ -396,6 +418,20 @@ public static class VideoConverter
                 File.Delete(file);
         }
         throw new ConversionFailedException("This video is too long to be made that small. Try a larger size limit or a shorter video.");
+    }
+
+    /// <summary>
+    /// The size from which more data only keeps the marks that the original's own compression left. An
+    /// encoding that needs more space for the same picture gets it. Null when the person decided about the size, or wants the most.
+    /// </summary>
+    internal static long? UsefulBytes(VideoInfo video, long length, TimeSpan part, VideoRecipe recipe)
+    {
+        if (recipe.VideoRate is not null || recipe.Quality == PhotoQuality.Highest || video.Duration <= TimeSpan.Zero)
+            return null;
+        // Roughly how much each needs next to H.264.
+        double Needs(string codec) => codec switch { "hevc" => 0.6, "vp9" => 0.65, "av1" => 0.5, "h264" => 1, _ => 1.5 };
+        var more = Math.Max(1, Needs(recipe.EncodingInUse.CodecName()) / Needs(video.VideoCodec));
+        return (long)(length * (part / video.Duration) * more);
     }
 
     /// <summary>The largest picture that still looks good at this rate.</summary>

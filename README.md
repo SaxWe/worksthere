@@ -1,18 +1,26 @@
 # WorksThere
 
-Convert photos and videos by choosing where they're going, not which format they need.
+Convert files by choosing where they're going, not which format they need.
 
 WorksThere runs entirely on your PC. It never uploads anything, never changes your originals, and
 has no accounts, ads or tracking.
 
-**This is an early test version for Windows 10 and 11. It converts photos and videos; audio files come next.**
+**This is an early test version for Windows 10 and 11. It converts photos, videos, sound, PDFs, spreadsheets, text, ebooks, and Word and PowerPoint files.**
 
 | Going to | What you get |
 | --- | --- |
 | Works Everywhere | JPG or MP4, for almost any device |
 | Send on Social Media | A file that fits the site you pick, such as Discord, Instagram or X |
 | Attach to an Email | Under 14 MB altogether, in one zip if you want |
-| Format/Resize | JPG, PNG, WebP, AVIF, TIFF or BMP photos. MP4, MOV, MKV, WebM or GIF videos, with H.264, H.265 or AV1. Or only the sound as MP3, M4A, WAV or FLAC. With a size limit, width or height if you want |
+| Format/Resize | JPG, PNG, WebP, AVIF, TIFF or BMP photos. MP4, MOV, MKV, WebM or GIF videos, with H.264, H.265 or AV1. Or only the sound as MP3, M4A, WAV or FLAC. With a size limit, width or height if you want. Other files are in the list below |
+
+| Files | What Format/Resize makes |
+| --- | --- |
+| Photos and PDFs | Photos become PDFs, on their own or combined into one with other PDFs. PDF pages become pictures |
+| Sound: MP3, M4A, WAV, FLAC, OGG, Opus, WMA, AIFF and more | MP3, M4A, WAV or FLAC, trimmed if you want |
+| Spreadsheets: Excel, CSV and TSV | Excel or CSV. Only the values are kept, not colors, charts or formulas |
+| Markdown, HTML, EPUB and plain text | Any of the four |
+| Word, PowerPoint and OpenDocument | PDF. This needs Microsoft Office or [LibreOffice](https://www.libreoffice.org) on your PC, because only they know how those files should look |
 
 The cog on each one changes its settings, such as a size limit or the photo quality. Each social media site has
 its own, such as your Discord plan. Reddit doesn't publish a limit for photos, so none is applied there. The limits and where
@@ -25,7 +33,7 @@ Videos can be trimmed by dragging two handles over a strip of frames, or by typi
 
 The list shows each file's size and about how large it will be. The estimate comes from small parts of the file.
 
-It opens HEIC, AVIF, JPG, PNG, WebP, TIFF, BMP, MP4, MOV, MKV, WebM, AVI, WMV, GIF, MPEG, 3GP and FLV. Files that already work at the destination are
+It opens HEIC, AVIF, JPG, PNG, WebP, TIFF, BMP, MP4, MOV, MKV, WebM, AVI, WMV, GIF, MPEG, 3GP and FLV, and the files in the list above. Files that already work at the destination are
 left alone. New files keep details such as the date and place unless you tick
 "Remove Metadata". Its advanced options choose which details go.
 
@@ -35,13 +43,13 @@ make these shorter or turn them off.
 
 New files go next to the originals, or to a WorksThere folder in Pictures if you choose that in Settings.
 
-Settings can also add "Open in WorksThere" to File Explorer's right-click menu for photos and videos. It's off
+Settings can also add "Open in WorksThere" to File Explorer's right-click menu for the files it opens. It's off
 until you turn it on. Before deleting the app's folder, turn it off again to remove the entry.
 
 ## Trying a test version safely
 
 1. Download the test zip from Releases and extract it.
-2. Put copies of a few photos in `test-photos`.
+2. Put copies of a few files in `test-photos`.
 3. Double-click `Try in Windows Sandbox`. The app opens in a temporary Windows with no internet
    (this needs Windows Pro).
 

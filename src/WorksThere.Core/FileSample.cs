@@ -23,6 +23,7 @@ public sealed class FileSample
     private readonly string _path;
     private PhotoFormat? _photo;
     private int? _pages; // Only for PDFs.
+    private bool _isDocument; // Spreadsheets, text and office files.
     private readonly Dictionary<(PhotoFormat, PhotoQuality), double> _bytesPerPixel = [];
     private VideoInfo? _video;
     private bool _isTransparent;
@@ -50,6 +51,7 @@ public sealed class FileSample
             {
                 FileKind.Video or FileKind.Sound => TakeVideo(path, cancel),
                 FileKind.Pdf => TakePdf(path),
+                FileKind.Sheet or FileKind.Text or FileKind.Office => new(path, 0, 0) { _isDocument = true },
                 _ => TakePhoto(path),
             };
         }
@@ -137,6 +139,8 @@ public sealed class FileSample
     /// <summary>True when an estimate for these choices needs <see cref="Measure(BatchOptions, CancellationToken)"/> first.</summary>
     public bool NeedsMeasuring(BatchOptions options)
     {
+        if (_isDocument)
+            return false;
         if (_video is null)
             return !_tried.Contains(FormatFor(options));
         var format = options.VideoFormatFor(_path);
@@ -186,19 +190,25 @@ public sealed class FileSample
 
     /// <summary>False when this file has another shape than the site shows or the person picked.</summary>
     public bool Matches(BatchOptions options) =>
-        options.Destination.Shape is not { } shape
+        _isDocument
+        || options.Destination.Shape is not { } shape
         || (_video is not null && (shape.PhotosOnly || options.VideoFormatFor(_path).IsSound()))
         || shape.Shows(_width, _height);
 
     /// <summary>The shape this file could be cropped to, or null when it has it already.</summary>
     public PictureShape? ShapeToOffer(BatchOptions options) =>
-        _video is not null && options.VideoFormatFor(_path).IsSound() ? null
+        _isDocument || (_video is not null && options.VideoFormatFor(_path).IsSound()) ? null
         : options.Destination.ShapeFor(_video is not null) is { } shape && !shape.Shows(_width, _height) ? shape
         : null;
 
     /// <summary>The expected result, or null when it needs measuring first. This is one of <paramref name="files"/> files with the same choices.</summary>
     public Estimate? EstimateFor(BatchOptions options, int files = 1, ShapeFix fix = ShapeFix.LeaveAsIs, Trim? trim = null, CropPlace? crop = null)
     {
+        // How small a document gets can't be said without converting it.
+        if (_isDocument)
+            return options.Takes(_path) && !options.Destination.MakesStickers && options.DocumentExtensionFor(_path) is null
+                && options.Remove == MetadataKinds.None && (options.Destination.LimitCoversAllFiles || _length <= (options.DocumentLimit ?? long.MaxValue))
+                ? new(_length, true) : null;
         if (_video is { IsSound: true } && !options.Destination.TakesSound)
             return null; // Converting says why.
         var max = _video is null ? options.PhotoLimit : _video.IsSound ? options.DocumentLimit : options.MovieLimit;
@@ -270,6 +280,8 @@ public sealed class FileSample
                 if (options.VideoRate is null && recipe.MaxFrameRate < video.FramesPerSecond)
                     picturePerSecond *= Math.Pow(recipe.MaxFrameRate.Value / video.FramesPerSecond, 0.6);
                 bytes = (picturePerSecond + (video.AudioCodec is null ? 0 : 20_000)) * length.TotalSeconds;
+                if (works is null)
+                    bytes = Math.Min(bytes, VideoConverter.UsefulBytes(video, _length, length, recipe) ?? double.MaxValue);
             }
         }
         else

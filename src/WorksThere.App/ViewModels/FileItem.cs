@@ -23,7 +23,7 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
 
     /// <summary>True for files that take a while and can be trimmed.</summary>
     public bool HasLength => IsVideo || IsSound;
-    public bool CanPreview => !IsFailed && !IsSound;
+    public bool CanPreview => !IsFailed && (FileKinds.Of(Path) is FileKind.Photo or FileKind.Video or FileKind.Pdf);
     public string Name { get; } = System.IO.Path.GetFileName(path);
 
     [ObservableProperty]
@@ -40,6 +40,10 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
     /// <summary>Technical facts about a failure, ready to copy and send.</summary>
     [ObservableProperty]
     public partial string? Details { get; private set; }
+
+    /// <summary>A page that helps with a failure, such as where to get LibreOffice.</summary>
+    [ObservableProperty]
+    public partial string? Link { get; private set; }
 
     [ObservableProperty]
     public partial string CopyText { get; private set; } = "Copy Details";
@@ -228,7 +232,7 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
     {
         if (result.Outcome == Outcome.Failed)
         {
-            Set(FileState.Failed, result.Message ?? "Something went wrong.", null, result.Details);
+            Set(FileState.Failed, result.Message ?? "Something went wrong.", null, result.Details, result.Link);
             return;
         }
 
@@ -250,8 +254,9 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
             Set(FileState.Failed, zip.Message!, null);
     }
 
-    private void Set(FileState state, string status, string? output, string? details = null)
+    private void Set(FileState state, string status, string? output, string? details = null, string? link = null)
     {
+        Link = link;
         CopyText = "Copy Details";
         Details = details;
         State = state;

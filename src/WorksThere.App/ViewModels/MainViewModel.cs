@@ -210,7 +210,9 @@ public sealed partial class MainViewModel : ObservableObject
         SelectedDestination.PickedFrameRate,
         SelectedDestination.PickedVideoRate,
         SelectedDestination.PickedPdf,
-        SelectedDestination.PickedSoundFormat);
+        SelectedDestination.PickedSoundFormat,
+        SelectedDestination.PickedSheetFormat,
+        SelectedDestination.PickedTextFormat);
 
     /// <summary>
     /// Looks at files one at a time in the background, so the window stays quick. Measuring
@@ -681,6 +683,22 @@ public sealed partial class MainViewModel : ObservableObject
 
     [RelayCommand]
     private void ShowAbout() => (ShowsSystem, ShowsAbout) = (false, true);
+
+    /// <summary>Opens the page that helps with a failed file, in the browser. Only when the person presses its button.</summary>
+    [RelayCommand]
+    private void OpenLink(FileItem file)
+    {
+        if (file.Link is not { } link)
+            return;
+        try
+        {
+            using var _ = Process.Start(new ProcessStartInfo(link) { UseShellExecute = true });
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            Notice = $"Windows couldn't open the page. The address is {link}";
+        }
+    }
 
     /// <summary>Opens File Explorer with the finished photo selected.</summary>
     [RelayCommand]

@@ -29,6 +29,8 @@ jobs:
       # Stops if the video converter differs from its recorded checksum.
       - shell: pwsh
         run: '"WORKSTHERE_FFMPEG=$(./packaging/get-ffmpeg.ps1)\ffmpeg.exe" >> $env:GITHUB_ENV'
+      # Word and PowerPoint files need it. The tests for them are skipped without it.
+      - run: choco install libreoffice-fresh --no-progress --limit-output -y
       - run: dotnet test --no-restore
 
       - name: Build the test package
@@ -56,7 +58,7 @@ jobs:
           & "$env:PACKAGE\sandbox\photo-viewer.ps1" -Package $env:PACKAGE -Target "$env:RUNNER_TEMP\PhotoViewer"
           & packaging\check-app.ps1 -App "$env:RUNNER_TEMP\PhotoViewer\PhotoViewer.exe" -Open $photo -Title 'my test photo.heic - Photo Viewer'
 
-          foreach ($extension in '.mp4', '.mov', '.webm', '.gif', '.mp3', '.m4a', '.wav', '.flac') {
+          foreach ($extension in '.mp4', '.mov', '.webm', '.gif', '.mp3', '.m4a', '.wav', '.flac', '.pdf', '.html') {
               $type = [Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey($extension).GetValue('')
               $command = [Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey("$type\shell\open\command").GetValue('')
               if ($command -notlike '*msedge.exe" "%1"') { throw "$extension opens with: $command" }
@@ -77,11 +79,11 @@ jobs:
 
           $folder = (New-Item "$env:RUNNER_TEMP\right click" -ItemType Directory).FullName
           foreach ($name in 'one.heic', 'two.jpg', 'three.mp4') { Copy-Item "$env:PACKAGE\test-photos\sample.heic" "$folder\$name" }
-          Set-Content "$folder\notes.txt" 'text'
+          Set-Content "$folder\notes.ini" 'text'
           $items = (New-Object -ComObject Shell.Application).Namespace($folder)
           function Find-Entry($name) { @($items.ParseName($name).Verbs() | Where-Object Name -EQ 'Open in WorksThere') }
 
-          if (Find-Entry 'notes.txt') { throw 'The entry must only be on photos and videos.' }
+          if (Find-Entry 'notes.ini') { throw 'The entry must only be on files the app opens.' }
           foreach ($name in 'one.heic', 'two.jpg', 'three.mp4') {
               $entry = @(Find-Entry $name)
               if ($entry.Count -ne 1) { throw "$name has $($entry.Count) entries." }

@@ -27,7 +27,7 @@
             <StackPanel IsVisible="{Binding !HasFiles}" Spacing="14" Margin="24"
                         VerticalAlignment="Center" HorizontalAlignment="Center">
               <TextBlock Classes="heading" Text="Drop Files or Folders Here" HorizontalAlignment="Center" />
-              <TextBlock Classes="quiet" Text="Photos, videos, sound and PDFs"
+              <TextBlock Classes="quiet" Text="Photos, videos, sound, PDFs, documents and ebooks"
                          TextAlignment="Center" TextWrapping="Wrap" />
               <Button Content="Choose Files" Click="OnAddFiles" HorizontalAlignment="Center" />
             </StackPanel>
@@ -60,6 +60,10 @@
                         <Button Classes="plain" Content="{Binding CopyText}" Click="OnCopyDetails"
                                 ToolTip.Tip="Copies technical facts about this file to send to the person who makes WorksThere. No file names or places."
                                 IsVisible="{Binding Details, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        <Button Classes="plain" Content="Get LibreOffice" ToolTip.Tip="Opens LibreOffice's download page in your browser."
+                                IsVisible="{Binding Link, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenLinkCommand}"
+                                CommandParameter="{Binding}" />
                         <Button Classes="plain" Content="Show in Folder" IsVisible="{Binding CanShow}"
                                 Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ShowInFolderCommand}"
                                 CommandParameter="{Binding}" />
@@ -131,7 +135,7 @@
                       <PathIcon Data="{StaticResource CogIcon}" Width="16" Height="16"
                                 Foreground="{DynamicResource QuietInkBrush}" />
                       <Button.Flyout>
-                        <Flyout Placement="BottomEdgeAlignedRight" Opened="OnCardSettingsOpened">
+                        <Flyout Placement="BottomEdgeAlignedRight" PlacementConstraintAdjustment="SlideX,SlideY" Opening="OnCardSettingsOpening" Opened="OnCardSettingsOpened">
                           <views:DestinationSettingsView />
                         </Flyout>
                       </Button.Flyout>

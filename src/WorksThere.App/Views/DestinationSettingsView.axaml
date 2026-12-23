@@ -47,6 +47,18 @@
                 AutomationProperties.Name="Save Sound As" />
     </Grid>
 
+    <Grid ColumnDefinitions="120,*" IsVisible="{Binding AsksFormat}">
+      <TextBlock Text="Save Sheets As" VerticalAlignment="Center" />
+      <ComboBox Grid.Column="1" ItemsSource="{Binding SheetKindNames}" SelectedItem="{Binding SheetKind}" HorizontalAlignment="Stretch"
+                AutomationProperties.Name="Save Sheets As" />
+    </Grid>
+
+    <Grid ColumnDefinitions="120,*" IsVisible="{Binding AsksFormat}">
+      <TextBlock Text="Save Text As" VerticalAlignment="Center" />
+      <ComboBox Grid.Column="1" ItemsSource="{Binding TextKindNames}" SelectedItem="{Binding TextKind}" HorizontalAlignment="Stretch"
+                AutomationProperties.Name="Save Text As" />
+    </Grid>
+
     <StackPanel IsVisible="{Binding AsksPicture}" Spacing="6">
       <Grid ColumnDefinitions="120,*">
         <TextBlock Text="Aspect Ratio" VerticalAlignment="Center" />

@@ -34,6 +34,10 @@ public sealed class AppSettings
     /// <summary>What sound files become with "Format/Resize".</summary>
     public VideoFormat FormatSound { get; set; } = VideoFormat.Mp3;
 
+    /// <summary>The same for spreadsheets, and for text files and ebooks.</summary>
+    public SheetFormat FormatSheets { get; set; }
+    public TextFormat FormatText { get; set; }
+
     /// <summary>What photos become on Discord. Null picks by itself.</summary>
     public PhotoFormat? DiscordPhotos { get; set; }
 
@@ -110,6 +114,8 @@ public sealed class AppSettings
         && Enum.IsDefined(Destination)
         && Enum.IsDefined(FormatVideos) && FormatVideos != VideoFormat.Sticker
         && FormatSound.IsSound()
+        && Enum.IsDefined(FormatSheets)
+        && Enum.IsDefined(FormatText)
         && DiscordPhotos is (null or PhotoFormat.Jpeg or PhotoFormat.Png or PhotoFormat.WebP)
         && (Encoding is null || Enum.IsDefined(Encoding.Value))
         && (FrameRate is null or (>= 1 and <= 240))

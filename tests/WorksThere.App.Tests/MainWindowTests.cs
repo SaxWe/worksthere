@@ -109,7 +109,7 @@ public sealed class MainWindowTests : IDisposable
         Sample("trip/a.heic");
         Sample("trip/day two/b.HEIC");
         File.WriteAllText(Path.Combine(_folder, "trip", "clip.mov"), "");
-        File.WriteAllText(Path.Combine(_folder, "trip", "notes.txt"), "");
+        File.WriteAllText(Path.Combine(_folder, "trip", "notes.ini"), "");
 
         await model.AddPathsAsync([Path.Combine(_folder, "trip")]);
         await model.AddPathsAsync([Path.Combine(_folder, "trip", "a.heic")]); // Already in the list.
@@ -237,6 +237,28 @@ public sealed class MainWindowTests : IDisposable
         Assert.Equal(("Up to 1080 Pixels", "Highest"), (social.Choice, social.Quality));
         social.Site = "Discord";
         Assert.Equal("Nitro Basic (50 MB)", social.Choice);
+    }
+
+    [AvaloniaFact]
+    public void Every_setting_can_be_reached_in_a_small_window()
+    {
+        var (window, model) = Open();
+        (window.Width, window.Height) = (window.MinWidth, window.MinHeight);
+        Dispatcher.UIThread.RunJobs();
+        var card = model.Destinations.Single(d => d.Kind == DestinationKind.FormatResize);
+        card.ShowsAdvanced = true;
+        var cog = window.GetVisualDescendants().OfType<Button>().Single(b => b.Flyout is not null && b.DataContext == card);
+        cog.Flyout!.ShowAt(cog);
+        Dispatcher.UIThread.RunJobs();
+        var panel = (DestinationSettingsView)((Flyout)cog.Flyout).Content!;
+        var scroller = panel.GetVisualDescendants().OfType<ScrollViewer>().First();
+        scroller.ScrollToEnd();
+        Dispatcher.UIThread.RunJobs();
+        Capture(window, "card-small-window");
+        Assert.InRange(panel.PointToScreen(default).Y, window.PointToScreen(default).Y, int.MaxValue);
+        Assert.True(panel.PointToScreen(new(0, panel.Bounds.Height)).Y <= window.PointToScreen(new(0, window.Bounds.Height)).Y);
+        Assert.Equal(scroller.Extent.Height, scroller.Offset.Y + scroller.Viewport.Height, 1.0);
+        cog.Flyout.Hide();
     }
 
     [AvaloniaFact]
@@ -427,6 +449,28 @@ public sealed class MainWindowTests : IDisposable
         await model.ConvertCommand.ExecuteAsync(null);
         Assert.InRange(new FileInfo(Path.Combine(_folder, "memo.mp3")).Length, 68_000, 78_000); // Three seconds.
         Capture(window, "4-sound");
+    }
+
+    [AvaloniaFact]
+    public async Task Documents_can_be_converted()
+    {
+        var (window, model) = Open();
+        File.WriteAllText(Path.Combine(_folder, "budget.csv"), "Day,Cost\n2026-12-23,5\n");
+        File.WriteAllText(Path.Combine(_folder, "notes.md"), "# Notes\n\nHello");
+        File.WriteAllBytes(Path.Combine(_folder, "locked.docx"), [0xD0, 0xCF, 0x11, 0xE0]);
+        await model.AddPathsAsync([Path.Combine(_folder, "budget.csv"), Path.Combine(_folder, "notes.md"), Path.Combine(_folder, "locked.docx")]);
+        var card = model.Destinations.Single(d => d.Kind == DestinationKind.FormatResize);
+        model.SelectedDestination = card;
+        card.TextKind = "EPUB";
+        Assert.Equal((SheetFormat.Excel, TextFormat.Epub), (card.PickedSheetFormat, card.PickedTextFormat));
+        Assert.All(model.Files, f => Assert.False(f.CanPreview));
+        await model.ConvertCommand.ExecuteAsync(null);
+        Assert.True(File.Exists(Path.Combine(_folder, "budget.xlsx")));
+        Assert.True(File.Exists(Path.Combine(_folder, "notes.epub")));
+        Assert.Contains("password", model.Files[2].Status);
+        Capture(window, "5-documents");
+        model.Files[2].Finish(ConversionResult.Fail("This needs Microsoft Word or LibreOffice on this PC. LibreOffice is free. Install it, then convert again.") with { Link = "https://www.libreoffice.org" });
+        Capture(window, "5-office");
     }
 
     [AvaloniaFact]

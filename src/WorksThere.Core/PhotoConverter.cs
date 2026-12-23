@@ -42,6 +42,9 @@ public enum Outcome
 /// <param name="Details">Technical facts about a failure, for the person to send. Never names or places.</param>
 public sealed record ConversionResult(Outcome Outcome, string? OutputPath, long OutputBytes, string? Message = null, string? Details = null)
 {
+    /// <summary>A page that helps with a failure, or null.</summary>
+    public string? Link { get; init; }
+
     internal const string AlreadySmall = "Already as small as this quality makes it, so no copy was needed.";
 
     public static ConversionResult Fail(string message, string? details = null) =>

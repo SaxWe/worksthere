@@ -32,6 +32,13 @@ public sealed partial class MainWindow : Window
 
     private MainViewModel? Model => DataContext as MainViewModel;
 
+    // The panel scrolls when it's taller than the window, so every choice can be reached on a small screen.
+    private void OnCardSettingsOpening(object? sender, EventArgs e)
+    {
+        if (sender is Flyout { Content: DestinationSettingsView panel })
+            panel.MaxHeight = Math.Clamp(Bounds.Height - 120, 240, 560);
+    }
+
     private void OnCardSettingsOpened(object? sender, EventArgs e) =>
         ((sender as Flyout)?.Target?.DataContext as DestinationCard)?.ShowSavedSize();
 

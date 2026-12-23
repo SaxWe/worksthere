@@ -10,6 +10,8 @@ namespace WorksThere.Core;
 /// <param name="VideoRate">Bits per second for the picture of a video, or null to follow the quality.</param>
 /// <param name="Pdf">Turns photos into PDFs instead of <paramref name="Format"/>, or null.</param>
 /// <param name="SoundFormat">What sound files become.</param>
+/// <param name="SheetFormat">What spreadsheets become when the person picks the format.</param>
+/// <param name="TextFormat">The same for text files and ebooks.</param>
 /// <param name="Resolution">A picture limit that comes on top of the destination's own.</param>
 /// <param name="MaxPicture">Replaces the destination's own picture limit, or null to keep it.</param>
 public sealed record BatchOptions(
@@ -29,7 +31,9 @@ public sealed record BatchOptions(
     double? MaxFrameRate = null,
     long? VideoRate = null,
     PdfOptions? Pdf = null,
-    VideoFormat SoundFormat = VideoFormat.Mp3)
+    VideoFormat SoundFormat = VideoFormat.Mp3,
+    SheetFormat SheetFormat = SheetFormat.Excel,
+    TextFormat TextFormat = TextFormat.Html)
 {
     /// <summary>True for "Format/Resize", where the person picks the format.</summary>
     internal bool IsPicked => Destination.Kind == DestinationKind.FormatResize;
@@ -50,6 +54,29 @@ public sealed record BatchOptions(
 
     /// <summary>True when a PDF stays one instead of becoming pictures.</summary>
     internal bool KeepsPdfs => IsPicked ? Pdf is not null : Destination.TakesDocuments;
+
+    /// <summary>
+    /// What a spreadsheet, text file or office file becomes, such as ".pdf". Null keeps it as it is.
+    /// Only for destinations that <see cref="Takes"/> it.
+    /// </summary>
+    internal string? DocumentExtensionFor(string path)
+    {
+        var extension = (FileKinds.Of(path), IsPicked) switch
+        {
+            (FileKind.Sheet, true) => DocumentFormats.ExtensionFor(SheetFormat),
+            (FileKind.Text, true) => DocumentFormats.ExtensionFor(TextFormat),
+            (FileKind.Office, true) => PdfFormat.Extension,
+            // These need an app that many devices don't have. A web page and a PDF open on all of them.
+            (FileKind.Text, _) when Destination.Kind == DestinationKind.Everywhere && Path.GetExtension(path).ToLowerInvariant() is ".md" or ".markdown" or ".epub" => ".html",
+            (FileKind.Office, _) when Destination.Kind == DestinationKind.Everywhere => PdfFormat.Extension,
+            _ => null,
+        };
+        return extension is null || DocumentFormats.IsKind(path, extension) ? null : extension;
+    }
+
+    /// <summary>True when a spreadsheet, text file or office file can go there. Some sites only show the kinds everyone knows.</summary>
+    internal bool Takes(string path) => IsPicked || (Destination.TakesDocuments
+        && (Destination.TakesSound || Path.GetExtension(path).ToLowerInvariant() is ".docx" or ".doc" or ".pptx" or ".ppt"));
 
     internal long? DocumentLimit => Destination.LargestDocument ?? PhotoLimit;
 
@@ -94,7 +121,7 @@ public sealed record BatchOptions(
 public static class BatchConverter
 {
     /// <summary>
-    /// Converts photos and videos in order. <paramref name="fixes"/>,
+    /// Converts files in order. <paramref name="fixes"/>,
     /// <paramref name="trims"/> and <paramref name="crops"/> have one for each path. One failure doesn't stop the rest.
     /// </summary>
     /// <returns>The zip or combined PDF if one was asked for and there was something to put in it.</returns>
@@ -160,6 +187,7 @@ public static class BatchConverter
                     ConversionResult.Fail($"{destination.Title} doesn't take sound files, only photos and videos."),
                 FileKind.Sound => ConvertVideo(i, destination.LimitCoversAllFiles ? maxBytes : options.DocumentLimit),
                 FileKind.Pdf => ConvertPdf(i, maxBytes),
+                FileKind.Sheet or FileKind.Text or FileKind.Office => ConvertDocument(i, destination.LimitCoversAllFiles ? maxBytes : options.DocumentLimit),
                 _ when options.Pdf is { } alone => PdfConverter.FromPhoto(paths[i], RecipeFor(i, maxBytes), alone.Paper, cancel),
                 _ => PhotoConverter.Convert(paths[i], RecipeFor(i, maxBytes), cancel),
             };
@@ -189,6 +217,19 @@ public static class BatchConverter
             var endings = EndingsFor(paths[i], PdfFormat.Extension);
             return PdfConverter.Keep(
                 paths[i], RecipeFor(i, destination.LimitCoversAllFiles ? maxBytes : options.DocumentLimit) with { Endings = endings }, cancel);
+        }
+
+        ConversionResult ConvertDocument(int i, long? maxBytes)
+        {
+            if (destination.MakesStickers)
+                return ConversionResult.Fail("A document can't become a sticker.");
+            if (!options.Takes(paths[i]))
+                return ConversionResult.Fail(FileKinds.Of(paths[i]) == FileKind.Office
+                    ? $"{destination.Title} doesn't take this kind of file. Save it as a PDF with Format/Resize first, and add that."
+                    : $"{destination.Title} doesn't take this kind of file.");
+            // Documents have no size to change, so only a place is worth naming.
+            var named = destination.Kind is DestinationKind.Everywhere or DestinationKind.FormatResize ? endings with { Place = "" } : endings;
+            return DocumentConverter.Convert(paths[i], new(options.DocumentExtensionFor(paths[i]), maxBytes, options.Remove, named, saveFolder), cancel);
         }
 
         PhotoRecipe RecipeFor(int i, long? maxBytes) => new(
