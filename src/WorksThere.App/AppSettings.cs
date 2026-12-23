@@ -31,6 +31,12 @@ public sealed class AppSettings
     public bool DiscordGifs { get; set; }
     public bool FormatGifs { get; set; }
 
+    /// <summary>The name of the tallest photo shape picked for each site that has one.</summary>
+    public Dictionary<SocialSiteKind, string> SiteShapes { get; set; } = [];
+
+    /// <summary>The color of borders added to photos.</summary>
+    public BorderColor Border { get; set; }
+
     public Dictionary<SocialSiteKind, PhotoQuality> SiteQualities { get; set; } = [];
     public long EmailLimitBytes { get; set; } = 14 * Destination.Megabyte;
 
@@ -72,6 +78,8 @@ public sealed class AppSettings
         Enum.IsDefined(NameStyle)
         && Enum.IsDefined(Site)
         && SiteChoices is not null
+        && SiteShapes is not null
+        && Enum.IsDefined(Border)
         && SiteQualities is not null
         && SiteQualities.Values.All(Enum.IsDefined)
         && Enum.IsDefined(AnyPcQuality)

@@ -89,16 +89,16 @@ public sealed class MainWindowTests : IDisposable
         var broken = Path.Combine(_folder, "Broken.heic");
         File.WriteAllText(broken, "not a photo");
         await model.AddPathsAsync([Sample("IMG_4021.HEIC"), Sample("IMG_4022.HEIC"), broken]);
-        Assert.Equal("Convert 3 Photos", model.ConvertLabel);
+        Assert.Equal("Convert 3 Files", model.ConvertLabel);
         Capture(window, "2-ready");
 
         await model.ConvertCommand.ExecuteAsync(null);
 
         Assert.True(File.Exists(Path.Combine(_folder, "IMG_4021.jpg")));
         Assert.Equal([FileState.Done, FileState.Done, FileState.Failed], model.Files.Select(f => f.State));
-        Assert.Equal("2 photos are ready. 1 couldn't be converted.", model.Notice);
+        Assert.Equal("2 files are ready. 1 couldn't be converted.", model.Notice);
         Assert.True(model.IsIdle);
-        Assert.Equal("Convert 1 Photo", model.ConvertLabel); // Only the failed one is left to try.
+        Assert.Equal("Convert 1 File", model.ConvertLabel); // Only the failed one is left to try.
         Capture(window, "3-done");
     }
 
@@ -393,7 +393,7 @@ public sealed class MainWindowTests : IDisposable
 
         Assert.Equal(["a.heic", "b.heic"], model.Files.Select(f => f.Name));
         Assert.Equal(FileState.Done, model.Files[0].State);
-        Assert.Equal("Convert 1 Photo", model.ConvertLabel);
+        Assert.Equal("Convert 1 File", model.ConvertLabel);
     }
 
     [Theory]
@@ -454,6 +454,97 @@ public sealed class MainWindowTests : IDisposable
         social.Site = "Telegram";
         Assert.False(social.AsksVideoKind);
         Assert.Equal(VideoFormat.Mp4, social.PickedVideoFormat);
+    }
+
+    [AvaloniaFact]
+    public async Task A_photo_that_doesnt_fit_a_site_gets_its_own_choice()
+    {
+        // The sample is 3:4, which X shows in full.
+        var tall = Path.Combine(_folder, "tall.png");
+        using (var image = new ImageMagick.MagickImage(ImageMagick.MagickColors.Teal, 600, 1200))
+            image.Write(tall);
+        var path = Path.Combine(_folder, "settings.json");
+        var (window, model) = Open(AppSettings.Load(path));
+        var social = Get(model, DestinationKind.Social);
+        social.Site = "X (formerly Twitter)";
+        await model.AddPathsAsync([Sample("a.heic"), tall]);
+        for (var i = 0; i < 200 && model.Files.Any(f => f.Sample is null); i++)
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        Assert.Equal([false, true], model.Files.Select(f => f.NeedsFix));
+        Assert.EndsWith("already works there", model.Files[1].Status); // Nothing is cropped unasked.
+
+        model.Files[1].FixName = "Add Borders";
+        Assert.Contains("→ about", model.Files[1].Status);
+        Capture(window, "4-shape");
+        await model.ConvertCommand.ExecuteAsync(null);
+        using (var bordered = new ImageMagick.MagickImage(Path.Combine(_folder, "tall_x.jpg")))
+            Assert.Equal((900u, 1200u), (bordered.Width, bordered.Height));
+
+        model.Files[1].FixName = "Crop"; // A new choice makes it ready again.
+        Assert.Equal(FileState.Waiting, model.Files[1].State);
+        await model.ConvertCommand.ExecuteAsync(null);
+        using (var cropped = new ImageMagick.MagickImage(Path.Combine(_folder, "tall_x (2).jpg")))
+            Assert.Equal((600u, 800u), (cropped.Width, cropped.Height));
+
+        social.Shape = "4:5";
+        Assert.All(model.Files, f => Assert.True(f.NeedsFix));
+        Assert.Equal("4:5", Get(new MainViewModel(AppSettings.Load(path)), DestinationKind.Social).Shape);
+        social.Site = "Discord";
+        Assert.All(model.Files, f => Assert.False(f.NeedsFix));
+        Assert.False(social.AsksShape);
+    }
+
+    [AvaloniaFact]
+    public async Task Progress_moves_forward_and_cancel_keeps_finished_files()
+    {
+        var clip = Path.Combine(_folder, "clip.mkv");
+        VideoTool.Run(["-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=30:d=12", "-c:v", "libx264", "-preset", "ultrafast", clip],
+            TestContext.Current.CancellationToken);
+        var (window, model) = Open();
+        model.SelectedDestination.Quality = "Highest";
+        await model.AddPathsAsync([Sample("a.heic"), clip]);
+        for (var i = 0; i < 400 && model.Files.Any(f => f.Sample is null); i++)
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        // The wrapper alone would be copied in an instant, so ask for a new size.
+        model.SelectedDestination = Get(model, DestinationKind.FormatResize);
+        model.SelectedDestination.WidthText = "1600";
+
+        var converting = model.ConvertCommand.ExecuteAsync(null);
+        var video = model.Files[1];
+        for (var i = 0; i < 400 && video.Progress < 5; i++)
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        Assert.InRange(video.Progress, 5, 99);
+        Assert.InRange(model.Progress, 1, 99);
+        Assert.True(video.IsWorking);
+        Capture(window, "4-progress");
+        model.CancelCommand.Execute(null);
+        await converting;
+
+        Assert.StartsWith("Cancelled.", model.Notice);
+        Assert.Equal([FileState.Done, FileState.Waiting], model.Files.Select(f => f.State));
+        Assert.Equal(["a.heic", "a_resized.jpg", "clip.mkv"], Directory.GetFiles(_folder).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+    }
+
+    [AvaloniaFact]
+    public async Task Closing_during_a_conversion_leaves_nothing_half_made()
+    {
+        var clip = Path.Combine(_folder, "clip.mkv");
+        VideoTool.Run(["-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=30:d=12", "-c:v", "libvpx", "-deadline", "realtime", "-cpu-used", "8", clip],
+            TestContext.Current.CancellationToken);
+        var (window, model) = Open();
+        var closed = false;
+        window.Closed += (_, _) => closed = true;
+        await model.AddPathsAsync([clip]);
+        _ = model.ConvertCommand.ExecuteAsync(null);
+        for (var i = 0; i < 400 && model.Files[0].Progress < 1; i++)
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        Assert.Equal(2, Directory.GetFiles(_folder).Length);
+
+        window.Close();
+        for (var i = 0; i < 200 && !closed; i++)
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        Assert.True(closed);
+        Assert.Equal([clip], Directory.GetFiles(_folder));
     }
 
     [AvaloniaFact]

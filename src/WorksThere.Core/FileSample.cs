@@ -92,15 +92,24 @@ public sealed class FileSample
         return sample;
     }
 
+    /// <summary>False when the site would cut off part of this photo.</summary>
+    public bool ShowsIn(PhotoShape? shape) => _photo is null || shape is null || shape.Shows(_width, _height);
+
     /// <summary>The expected result when this is one of <paramref name="files"/> files with the same choices.</summary>
-    public Estimate EstimateFor(BatchOptions options, int files = 1)
+    public Estimate EstimateFor(BatchOptions options, int files = 1, ShapeFix fix = ShapeFix.LeaveAsIs)
     {
         var max = _video is null ? options.PhotoLimit : options.MovieLimit;
         if (options.Destination.LimitCoversAllFiles)
             max /= files;
         var picture = (_video is null ? options.PhotoPicture : options.MoviePicture) ?? new();
-        var (width, height) = picture.Fit(_width, _height);
+        if (options.Destination.MakesStickers)
+            return new(max ?? 0); // Only the limit is known, and stickers are small anyway.
+        var fixing = _photo is not null && fix != ShapeFix.LeaveAsIs && !ShowsIn(options.Destination.Shape);
+        var (fixedWidth, fixedHeight) = fixing ? options.Destination.Shape!.Apply(fix, _width, _height) : (_width, _height);
+        var (width, height) = picture.Fit(fixedWidth, fixedHeight);
         var pixels = (double)width * height;
+        if (fixing && fix == ShapeFix.AddBorders)
+            pixels *= (double)_width * _height / ((double)fixedWidth * fixedHeight); // Plain borders take almost nothing.
         // Shrinking packs more detail into each pixel, so size falls more slowly than the number of pixels.
         var shrunk = Math.Pow(pixels / ((double)_width * _height), 0.8);
 
@@ -117,11 +126,10 @@ public sealed class FileSample
         }
         else
         {
-            var accepted = options.IsPicked ? _photo == options.Format : options.Destination.AcceptedAsIs.Contains(_photo!.Value);
-            if (accepted && options.Remove == MetadataKinds.None && _length <= (max ?? long.MaxValue)
+            if (!fixing && options.AcceptedAsIs.Contains(_photo!.Value) && options.Remove == MetadataKinds.None && _length <= (max ?? long.MaxValue)
                 && PhotoFormats.ExtensionMatches(_path, _photo!.Value) && (width, height) == (_width, _height))
                 return new(_length, true);
-            var format = options.IsPicked ? options.Format : PhotoFormat.Jpeg;
+            var format = options.PhotoFormatInUse;
             var quality = format == PhotoFormat.Png ? PhotoQuality.High : options.Quality;
             bytes = _bytesPerPixel[(format, quality)] * _width * _height * shrunk;
         }

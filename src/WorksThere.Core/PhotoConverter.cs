@@ -16,7 +16,11 @@ public sealed record PhotoRecipe(
     string? SaveFolder = null,
     PhotoQuality Quality = PhotoQuality.High,
     string? FallbackFolder = null,
-    PictureLimit? MaxPicture = null);
+    PictureLimit? MaxPicture = null,
+    PhotoShape? Shape = null,
+    ShapeFix Fix = ShapeFix.LeaveAsIs,
+    BorderColor Border = BorderColor.White,
+    bool IsSticker = false);
 
 public enum Outcome
 {
@@ -38,6 +42,7 @@ public static class PhotoConverter
     private const uint LowestQuality = 60;
     private const uint ShrunkQuality = 80;
     private const uint SmallestSide = 200;
+    private const uint StickerSide = 512;
     private const long LargestInput = 1_000_000_000;
 
     static PhotoConverter()
@@ -101,6 +106,21 @@ public static class PhotoConverter
         cancel.ThrowIfCancellationRequested();
 
         var (width, height) = (image.Width, image.Height);
+        if (recipe.Shape is { } shape && recipe.Fix != ShapeFix.LeaveAsIs)
+        {
+            (width, height) = shape.Apply(recipe.Fix, width, height);
+            image.BackgroundColor = recipe.Border == BorderColor.Black ? MagickColors.Black : MagickColors.White;
+            image.Extent(width, height, Gravity.Center); // Cuts off what's outside, or fills what's missing.
+            image.ResetPage();
+        }
+        if (recipe.IsSticker)
+        {
+            // One side must be exactly 512 pixels, so small pictures grow.
+            var scale = (double)StickerSide / Math.Max(width, height);
+            image.Resize(new MagickGeometry(
+                Math.Max(1, (uint)Math.Round(width * scale)), Math.Max(1, (uint)Math.Round(height * scale))) { IgnoreAspectRatio = true });
+            (width, height) = (image.Width, image.Height);
+        }
         if (recipe.MaxPicture?.Fit(width, height) is { } fit && fit != (width, height))
             image.Resize(new MagickGeometry(fit.Width, fit.Height) { IgnoreAspectRatio = true });
 
@@ -135,7 +155,7 @@ public static class PhotoConverter
             return false;
         if (data.Length > recipe.MaxBytes)
             return false;
-        if (!recipe.NeedsUpright && recipe.MaxPicture is null && recipe.Remove == MetadataKinds.None)
+        if (!recipe.NeedsUpright && recipe.MaxPicture is null && recipe.Fix == ShapeFix.LeaveAsIs && recipe.Remove == MetadataKinds.None)
             return true;
 
         using var image = new MagickImage();
@@ -146,7 +166,10 @@ public static class PhotoConverter
             image.Ping(data, ReadSettings(source));
         if (recipe.NeedsUpright && image.Orientation is not (ImageMagick.Orientation.Undefined or ImageMagick.Orientation.TopLeft))
             return false;
-        if (recipe.MaxPicture is { } max && !Allows(max, image))
+        var (width, height) = IsSideways(image) ? (image.Height, image.Width) : (image.Width, image.Height);
+        if (!(recipe.MaxPicture?.Allows(width, height) ?? true))
+            return false;
+        if (recipe.Fix != ShapeFix.LeaveAsIs && !(recipe.Shape?.Shows(width, height) ?? true))
             return false;
         if (recipe.Remove == MetadataKinds.None)
             return true;
@@ -157,11 +180,9 @@ public static class PhotoConverter
     }
 
     // A photo stored on its side has its width and height swapped.
-    private static bool Allows(PictureLimit max, MagickImage image) =>
+    private static bool IsSideways(MagickImage image) =>
         image.Orientation is ImageMagick.Orientation.LeftTop or ImageMagick.Orientation.RightTop
-            or ImageMagick.Orientation.RightBottom or ImageMagick.Orientation.LeftBottom
-            ? max.Allows(image.Height, image.Width)
-            : max.Allows(image.Width, image.Height);
+            or ImageMagick.Orientation.RightBottom or ImageMagick.Orientation.LeftBottom;
 
     // Naming the format stops ImageMagick from guessing and handing the file to another reader.
     private static MagickReadSettings ReadSettings(PhotoFormat format) => new()

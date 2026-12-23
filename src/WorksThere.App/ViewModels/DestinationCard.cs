@@ -3,7 +3,7 @@ using WorksThere.Core;
 
 namespace WorksThere.App.ViewModels;
 
-/// <summary>One card under "Where Are They Going?", with the choices behind its cog.</summary>
+/// <summary>One card under "Destination", with the choices behind its cog.</summary>
 public sealed partial class DestinationCard : ObservableObject
 {
     private static readonly (PhotoQuality Quality, string Name)[] Qualities =
@@ -27,6 +27,9 @@ public sealed partial class DestinationCard : ObservableObject
 
     private static readonly (bool Gif, string Name)[] VideoKinds = [(false, "MP4 Video"), (true, "GIF Without Sound")];
 
+    private static readonly Dictionary<SocialSiteKind, string[]> SiteShapeNames =
+        SocialSite.All.ToDictionary(s => s.Kind, s => (s.Shapes ?? []).Select(c => c.Name).ToArray());
+
     private readonly Destination _destination;
     private readonly AppSettings _settings;
     private readonly Action<DestinationCard, bool> _changed;
@@ -42,23 +45,24 @@ public sealed partial class DestinationCard : ObservableObject
     }
 
     /// <summary>What works there with the current choices, except typed sizes.</summary>
-    public Destination Destination => AsksSite ? PickedSite.For(PickedChoice) : _destination;
+    public Destination Destination => AsksSite ? PickedSite.For(PickedChoice, PickedShape?.Shape) : _destination;
     public DestinationKind Kind => _destination.Kind;
     public string Title => _destination.Title;
     public string SettingsName => (AsksSite ? PickedSite.Name : Title) + " Settings";
 
     public bool AsksSite => Kind == DestinationKind.Social;
     public bool AsksChoice => AsksSite && PickedSite.ChoiceTitle is not null;
+    public bool AsksShape => AsksSite && PickedSite.Shapes is not null;
     public bool AsksSize => Kind == DestinationKind.Email || AsksFormat;
     public bool AsksPixels => AsksFormat;
     public bool AsksFormat => Kind == DestinationKind.FormatResize;
     public bool AsksVideoKind => AsksFormat || (AsksSite && _settings.Site == SocialSiteKind.Discord);
-    public bool AsksQuality => Kind == DestinationKind.AnyPc || AsksSite || (AsksFormat && PickedFormat != PhotoFormat.Png);
+    public bool AsksQuality => Kind == DestinationKind.AnyPc || (AsksSite && !PickedChoice.IsSticker) || (AsksFormat && PickedFormat != PhotoFormat.Png);
 
     /// <summary>What the person gets with the current choices.</summary>
     public string Description => Kind switch
     {
-        DestinationKind.Social when LimitBytes is { } limit => $"Under {Sizes.Describe(limit)} each",
+        DestinationKind.Social when LimitBytes is { } limit => (PickedChoice.IsSticker ? "Stickers under " : "Under ") + Sizes.Describe(limit) + " each",
         DestinationKind.AnyPc or DestinationKind.Social => $"{Quality} quality JPG or MP4",
         DestinationKind.Email => $"Under {Sizes.Describe(LimitBytes!.Value)} altogether",
         _ => string.Join(", ", FormatParts()),
@@ -140,9 +144,17 @@ public sealed partial class DestinationCard : ObservableObject
         PickedSite.Choices.FirstOrDefault(c => c.Name == _settings.SiteChoices.GetValueOrDefault(_settings.Site))
         ?? PickedSite.Choices[0];
 
+    private ShapeChoice? PickedShape =>
+        PickedSite.Shapes?.FirstOrDefault(c => c.Name == _settings.SiteShapes.GetValueOrDefault(_settings.Site))
+        ?? PickedSite.Shapes?[0];
+
+    public BorderColor PickedBorder => _settings.Border;
+
     public IReadOnlyList<string> SiteNames { get; } = [.. SocialSite.All.Select(s => s.Name)];
     public string? ChoiceTitle => PickedSite.ChoiceTitle;
     public IReadOnlyList<string> ChoiceNames => SiteChoiceNames[_settings.Site];
+    public IReadOnlyList<string> ShapeNames => SiteShapeNames[_settings.Site];
+    public IReadOnlyList<string> BorderNames { get; } = Enum.GetNames<BorderColor>();
     public IReadOnlyList<string> QualityNames { get; } = [.. Qualities.Select(q => q.Name)];
     public IReadOnlyList<string> FormatNames { get; } = [.. Formats.Select(f => f.Name)];
     public IReadOnlyList<string> VideoKindNames { get; } = [.. VideoKinds.Select(v => v.Name)];
@@ -166,6 +178,23 @@ public sealed partial class DestinationCard : ObservableObject
             if (PickedSite.Choices.Any(c => c.Name == value))
                 Choose(value, Choice, () => _settings.SiteChoices[_settings.Site] = value);
         }
+    }
+
+    /// <summary>The tallest photo the site should get. Taller ones get a notice in the list.</summary>
+    public string? Shape
+    {
+        get => PickedShape?.Name;
+        set
+        {
+            if (PickedSite.Shapes?.Any(c => c.Name == value) == true)
+                Choose(value, Shape!, () => _settings.SiteShapes[_settings.Site] = value!);
+        }
+    }
+
+    public string Border
+    {
+        get => _settings.Border.ToString();
+        set => Choose(value, Border, () => _settings.Border = Enum.Parse<BorderColor>(value));
     }
 
     public string Quality

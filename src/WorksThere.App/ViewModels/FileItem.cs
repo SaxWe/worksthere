@@ -12,14 +12,17 @@ public enum FileState
 }
 
 /// <summary>One row in the file list.</summary>
-public sealed partial class FileItem(string path) : ObservableObject
+public sealed partial class FileItem(string path, Action? fixChanged = null) : ObservableObject
 {
+    private static readonly (ShapeFix Fix, string Name)[] Fixes =
+        [(ShapeFix.LeaveAsIs, "Leave As Is"), (ShapeFix.Crop, "Crop"), (ShapeFix.AddBorders, "Add Borders")];
+
     public string Path { get; } = path;
     public bool IsVideo { get; } = VideoFormats.HasVideoExtension(path);
     public string Name { get; } = System.IO.Path.GetFileName(path);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsFailed), nameof(CanShow))]
+    [NotifyPropertyChangedFor(nameof(IsFailed), nameof(IsWorking), nameof(CanShow))]
     public partial FileState State { get; private set; }
 
     [ObservableProperty]
@@ -29,6 +32,23 @@ public sealed partial class FileItem(string path) : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanShow))]
     public partial string? OutputPath { get; private set; }
 
+    /// <summary>From 0 to 100. Photos are too quick to have steps, so theirs just shows activity.</summary>
+    [ObservableProperty]
+    public partial double Progress { get; set; }
+
+    /// <summary>True when the picked site would cut off part of this photo.</summary>
+    [ObservableProperty]
+    public partial bool NeedsFix { get; set; }
+
+    [ObservableProperty]
+    public partial string FixName { get; set; } = Fixes[0].Name;
+
+    public IReadOnlyList<string> FixNames { get; } = [.. Fixes.Select(f => f.Name)];
+    public ShapeFix Fix => NeedsFix ? Fixes.Single(f => f.Name == FixName).Fix : ShapeFix.LeaveAsIs;
+
+    partial void OnFixNameChanged(string value) => fixChanged?.Invoke();
+
+    public bool IsWorking => State == FileState.Working;
     public bool IsFailed => State == FileState.Failed;
     public bool CanShow => State == FileState.Done && OutputPath is not null;
 
@@ -36,7 +56,7 @@ public sealed partial class FileItem(string path) : ObservableObject
     public FileSample? Sample { get; set; }
     public bool WasSampled { get; set; }
 
-    private long? Length { get; } = LengthOf(path);
+    public long? Length { get; } = LengthOf(path);
 
     private static long? LengthOf(string path)
     {
@@ -67,7 +87,11 @@ public sealed partial class FileItem(string path) : ObservableObject
         ({ } now, { } then) => $"{Sizes.Describe(now)} → about {Sizes.Describe(then.Bytes)}",
     };
 
-    public void Start() => Set(FileState.Working, "Converting…", null);
+    public void Start()
+    {
+        Progress = 0;
+        Set(FileState.Working, "Converting…", null);
+    }
 
     public void Finish(ConversionResult result)
     {

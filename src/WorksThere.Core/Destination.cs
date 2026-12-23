@@ -21,6 +21,8 @@ public sealed record VideoLimit(long? Bytes = null, PictureLimit? MaxPicture = n
 /// <param name="LimitCoversAllFiles">True when the limit is for all files together, as in an email.</param>
 /// <param name="MaxPicture">Largest width and height that work there, or null for no limit.</param>
 /// <param name="Video">Limits for videos where they differ from the ones for photos.</param>
+/// <param name="Shape">Shapes of photos that show in full there, or null when any does.</param>
+/// <param name="MakesStickers">True when files become Telegram stickers.</param>
 /// <param name="Ending">What new file names get, such as "_email", and a shorter version of it.</param>
 public sealed record Destination(
     DestinationKind Kind,
@@ -31,7 +33,9 @@ public sealed record Destination(
     PictureLimit? MaxPicture = null,
     string Ending = "",
     string ShortEnding = "",
-    VideoLimit? Video = null)
+    VideoLimit? Video = null,
+    PhotoShape? Shape = null,
+    bool MakesStickers = false)
 {
     // Limits count 1 MB as 1,000,000 bytes, the stricter of the two common meanings.
     public const long Megabyte = 1_000_000;

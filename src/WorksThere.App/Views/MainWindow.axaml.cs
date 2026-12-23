@@ -17,6 +17,18 @@ public sealed partial class MainWindow : Window
         AddHandler(DragDrop.DropEvent, OnDrop);
     }
 
+    /// <summary>Closing during a conversion cancels it cleanly first.</summary>
+    protected override async void OnClosing(WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+        if (e.Cancel || Model is not { IsBusy: true } model)
+            return;
+        e.Cancel = true;
+        Hide();
+        await model.FinishAsync();
+        Close();
+    }
+
     private MainViewModel? Model => DataContext as MainViewModel;
 
     private void OnCardSettingsOpened(object? sender, EventArgs e) =>

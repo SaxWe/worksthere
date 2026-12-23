@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
-using System.Globalization;
 using System.Reflection;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -18,6 +17,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly List<string> _arrivedWhileWorking = [];
     private CancellationTokenSource? _stop;
     private bool _isSampling;
+    private readonly CancellationTokenSource _closing = new();
 
     public ObservableCollection<FileItem> Files { get; } = [];
     public IReadOnlyList<DestinationCard> Destinations { get; }
@@ -74,15 +74,10 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsIdle => !IsWorking;
     public bool HasFiles => Files.Count > 0;
     public string ConvertLabel => NextBatch() is { Count: > 0 } batch
-        ? "Convert " + CultureInfo.InvariantCulture.TextInfo.ToTitleCase(CountOf(batch))
+        ? "Convert " + CountOf(batch.Count).Replace("f", "F")
         : "Convert";
 
-    /// <summary>For example "1 photo", "3 videos", or "4 files" when there are both.</summary>
-    private static string CountOf(IReadOnlyCollection<FileItem> files)
-    {
-        var word = files.All(f => f.IsVideo) ? "video" : files.Any(f => f.IsVideo) ? "file" : "photo";
-        return files.Count == 1 ? "1 " + word : $"{files.Count} {word}s";
-    }
+    private static string CountOf(int files) => files == 1 ? "1 file" : $"{files} files";
 
     /// <param name="setExplorerMenu">Adds or removes the right-click entry and says if that worked. Null hides the choice.</param>
     /// <param name="picturesFolder">Used instead of Pictures\WorksThere by the tests.</param>
@@ -194,7 +189,8 @@ public sealed partial class MainViewModel : ObservableObject
         _settings.SaveToPictures ? _picturesFolder : null,
         SelectedDestination.PickedQuality,
         SelectedDestination.MaxPicture,
-        SelectedDestination.PickedVideoFormat);
+        SelectedDestination.PickedVideoFormat,
+        SelectedDestination.PickedBorder);
 
     /// <summary>Looks at new files one at a time in the background, so the window stays quick.</summary>
     private async Task SampleFilesAsync()
@@ -202,10 +198,20 @@ public sealed partial class MainViewModel : ObservableObject
         if (_isSampling)
             return;
         _isSampling = true;
-        while (!IsWorking && Files.FirstOrDefault(f => !f.WasSampled) is { } file)
+        while (!IsWorking && !_closing.IsCancellationRequested && Files.FirstOrDefault(f => !f.WasSampled) is { } file)
         {
             file.WasSampled = true;
-            file.Sample = await Task.Run(() => FileSample.Take(file.Path));
+            file.Sample = await Task.Run(() =>
+            {
+                try
+                {
+                    return FileSample.Take(file.Path, _closing.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    return null;
+                }
+            });
             ShowEstimates();
         }
         _isSampling = false;
@@ -217,7 +223,10 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         var options = Options;
         foreach (var file in Files)
-            file.Expect(file.Sample?.EstimateFor(options, Files.Count));
+        {
+            file.NeedsFix = file.Sample is { } sample && !sample.ShowsIn(options.Destination.Shape);
+            file.Expect(file.Sample?.EstimateFor(options, Files.Count, file.Fix));
+        }
     }
 
     private void RefreshConvert()
@@ -333,7 +342,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         var known = Files.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var file in found.Where(known.Add))
-            Files.Add(new FileItem(file));
+            Files.Add(new FileItem(file, ResetFiles));
 
         Notice = skipped switch
         {
@@ -380,6 +389,12 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             var paths = batch.Select(f => f.Path).ToList();
+            var fixes = batch.Select(f => f.Fix).ToList();
+
+            // Large files take longer, so they count for more of the total.
+            var work = batch.Select(f => f.Length is > 0 and { } length ? (double)length : 1).ToList();
+            var all = work.Sum();
+            double done = 0;
             await Task.Run(() => BatchConverter.Run(
                 paths,
                 options,
@@ -387,14 +402,19 @@ public sealed partial class MainViewModel : ObservableObject
                 (i, result) => Dispatcher.UIThread.Post(() =>
                 {
                     batch[i].Finish(result);
-                    Progress = 100.0 * (i + 1) / batch.Count;
+                    done += work[i];
+                    Progress = 100 * done / all;
                 }),
                 stop.Token,
                 (i, share) => Dispatcher.UIThread.Post(() =>
                 {
-                    if (batch[i].State == FileState.Working)
-                        Progress = 100.0 * (i + share) / batch.Count;
-                })));
+                    // A second try starts over, but the bars never go back.
+                    if (!batch[i].IsWorking || 100 * share <= batch[i].Progress)
+                        return;
+                    batch[i].Progress = 100 * share;
+                    Progress = 100 * (done + work[i] * share) / all;
+                }),
+                fixes));
             await Dispatcher.UIThread.InvokeAsync(() => Notice = Summarize(batch), DispatcherPriority.Background);
         }
         catch (OperationCanceledException)
@@ -403,7 +423,7 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 foreach (var file in batch.Where(f => f.State == FileState.Working))
                     file.Reset();
-                Notice = "Stopped. Files that were already saved are still there.";
+                Notice = "Cancelled. Files that were already finished are kept.";
             }, DispatcherPriority.Background);
         }
         finally
@@ -425,7 +445,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var failed = batch.Count(f => f.IsFailed);
         var done = batch.Count - failed;
-        var ready = CountOf([.. batch.Where(f => !f.IsFailed)]) + (done == 1 ? " is ready" : " are ready");
+        var ready = CountOf(done) + (done == 1 ? " is ready" : " are ready");
         return failed == 0 ? $"{ready}."
             : done == 0 ? (failed == 1 ? "The file couldn't be converted." : "None of the files could be converted.")
             : $"{ready}. {failed} couldn't be converted.";
@@ -433,6 +453,17 @@ public sealed partial class MainViewModel : ObservableObject
 
     [RelayCommand(CanExecute = nameof(IsWorking))]
     private void Cancel() => _stop?.Cancel();
+
+    /// <summary>Stops everything, so nothing half-made or still running is left when the window closes.</summary>
+    public async Task FinishAsync()
+    {
+        _closing.Cancel();
+        Cancel();
+        while (IsWorking || _isSampling)
+            await Task.Delay(20);
+    }
+
+    public bool IsBusy => IsWorking || _isSampling;
 
     private bool CanClear() => !IsWorking && Files.Count > 0;
 

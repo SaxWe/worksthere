@@ -202,6 +202,32 @@ public sealed class VideoConverterTests : IDisposable
     }
 
     [Fact]
+    public void Telegram_stickers_follow_its_rules()
+    {
+        var telegram = SocialSite.Get(SocialSiteKind.Telegram);
+        var options = new BatchOptions(telegram.For(telegram.Choices.Single(c => c.IsSticker)));
+        var video = Make("clip.mkv", "1280x720", 5, extra: ["-vf", "noise=alls=30:allf=t"]);
+        var photo = At("small.png");
+        using (var image = new ImageMagick.MagickImage(ImageMagick.MagickColors.Transparent, 200, 100))
+        {
+            image.GetPixels().SetPixel(100, 50, [255, 0, 0, 255]);
+            image.Write(photo);
+        }
+        var results = new List<ConversionResult>();
+        BatchConverter.Run([video, photo], options, _ => { }, (_, r) => results.Add(r), TestContext.Current.CancellationToken);
+
+        Assert.Equal(("clip_sticker.webm", "small_sticker.webp"), (Path.GetFileName(results[0].OutputPath), Path.GetFileName(results[1].OutputPath)));
+        Assert.InRange(results[0].OutputBytes, 1, 256_000);
+        Assert.Contains("first 3 seconds", results[0].Message);
+        var sticker = Read(results[0].OutputPath!);
+        Assert.Equal(("vp9", 512u, 288u, null), (sticker.VideoCodec, sticker.Width, sticker.Height, sticker.AudioCodec));
+        Assert.InRange(sticker.Duration.TotalSeconds, 2.5, 3.0);
+        using var output = new ImageMagick.MagickImage(results[1].OutputPath!);
+        Assert.Equal((512u, 256u, true), (output.Width, output.Height, output.HasAlpha));
+        Assert.Equal(0, output.GetPixels().GetPixel(0, 0).ToColor()!.A);
+    }
+
+    [Fact]
     public void Files_that_arent_videos_are_refused()
     {
         File.WriteAllText(At("notes.mp4"), "not a video");

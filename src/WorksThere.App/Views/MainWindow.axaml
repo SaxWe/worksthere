@@ -42,6 +42,15 @@
                                    ToolTip.Tip="{Binding Path}" />
                         <TextBlock Classes="quiet" Classes.problem="{Binding IsFailed}"
                                    Text="{Binding Status}" TextWrapping="Wrap" />
+                        <ProgressBar Value="{Binding Progress}" IsVisible="{Binding IsWorking}"
+                                     IsIndeterminate="{Binding !IsVideo}" Margin="0,4,12,2"
+                                     AutomationProperties.Name="{Binding Name}" />
+                        <StackPanel IsVisible="{Binding NeedsFix}" Orientation="Horizontal" Spacing="8" Margin="0,4,0,2"
+                                    IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsIdle}">
+                          <TextBlock Classes="quiet" Text="The site would cut this off." VerticalAlignment="Center" />
+                          <ComboBox ItemsSource="{Binding FixNames}" SelectedItem="{Binding FixName}"
+                                    AutomationProperties.Name="Photo Shape" />
+                        </StackPanel>
                       </StackPanel>
                       <Button Grid.Column="1" Classes="plain" Content="Show in Folder"
                               IsVisible="{Binding CanShow}"
@@ -64,10 +73,10 @@
                    Text="{Binding SaveNote}" />
       </Grid>
 
-      <!-- Where they're going -->
+      <!-- Destination -->
       <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" RowSpacing="12">
         <Grid ColumnDefinitions="*,Auto" MinHeight="34">
-          <TextBlock Classes="heading" Text="Where Are They Going?" VerticalAlignment="Center" />
+          <TextBlock Classes="heading" Text="Destination" VerticalAlignment="Center" />
           <Button Grid.Column="1" Classes="plain" Content="Settings" Command="{Binding OpenSettingsCommand}"
                   IsEnabled="{Binding IsIdle}" />
         </Grid>
@@ -76,7 +85,7 @@
           <StackPanel Spacing="10" IsEnabled="{Binding IsIdle}">
             <ListBox Classes="destinations" ItemsSource="{Binding Destinations}"
                      SelectedItem="{Binding SelectedDestination}" SelectionMode="AlwaysSelected"
-                     AutomationProperties.Name="Where Are They Going?">
+                     AutomationProperties.Name="Destination">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:DestinationCard">
                   <Grid ColumnDefinitions="*,Auto">
@@ -130,7 +139,7 @@
                        AutomationProperties.Name="Progress" />
           <Button Classes="primary" Content="{Binding ConvertLabel}" Command="{Binding ConvertCommand}"
                   IsVisible="{Binding IsIdle}" />
-          <Button Classes="primary" Content="Stop" Command="{Binding CancelCommand}"
+          <Button Classes="primary" Content="Cancel" Command="{Binding CancelCommand}"
                   IsVisible="{Binding IsWorking}" />
         </StackPanel>
       </Grid>

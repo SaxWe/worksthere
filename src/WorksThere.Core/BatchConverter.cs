@@ -4,6 +4,7 @@ namespace WorksThere.Core;
 /// <param name="LimitBytes">Replaces the destination's own size limit, or null to keep it.</param>
 /// <param name="SaveFolder">Where new files go, or null for each original's folder.</param>
 /// <param name="Format">The format picked for "Format/Resize".</param>
+/// <param name="Border">The color used when a photo gets borders.</param>
 /// <param name="MaxPicture">Replaces the destination's own picture limit, or null to keep it.</param>
 public sealed record BatchOptions(
     Destination Destination,
@@ -14,10 +15,20 @@ public sealed record BatchOptions(
     string? SaveFolder = null,
     PhotoQuality Quality = PhotoQuality.High,
     PictureLimit? MaxPicture = null,
-    VideoFormat VideoFormat = VideoFormat.Mp4)
+    VideoFormat VideoFormat = VideoFormat.Mp4,
+    BorderColor Border = BorderColor.White)
 {
     /// <summary>True for "Format/Resize", where the person picks the format.</summary>
     internal bool IsPicked => Destination.Kind == DestinationKind.FormatResize;
+
+    // Stickers keep see-through parts, which JPG can't.
+    internal PhotoFormat PhotoFormatInUse =>
+        IsPicked ? Format : Destination.MakesStickers ? PhotoFormat.WebP : PhotoFormat.Jpeg;
+
+    internal IReadOnlySet<PhotoFormat> AcceptedAsIs =>
+        IsPicked ? new HashSet<PhotoFormat> { Format }
+        : Destination.MakesStickers ? new HashSet<PhotoFormat>()
+        : Destination.AcceptedAsIs;
 
     internal long? PhotoLimit => LimitBytes ?? Destination.LimitBytes;
     internal PictureLimit? PhotoPicture => MaxPicture ?? Destination.MaxPicture;
@@ -28,7 +39,7 @@ public sealed record BatchOptions(
 public static class BatchConverter
 {
     /// <summary>
-    /// Converts photos and videos in order. One failure doesn't stop the rest.
+    /// Converts photos and videos in order. <paramref name="fixes"/> has one for each path. One failure doesn't stop the rest.
     /// </summary>
     public static void Run(
         IReadOnlyList<string> paths,
@@ -36,7 +47,8 @@ public static class BatchConverter
         Action<int> started,
         Action<int, ConversionResult> finished,
         CancellationToken cancel = default,
-        Action<int, double>? progress = null)
+        Action<int, double>? progress = null,
+        IReadOnlyList<ShapeFix>? fixes = null)
     {
         var destination = options.Destination;
         var limit = options.PhotoLimit;
@@ -73,21 +85,25 @@ public static class BatchConverter
         ConversionResult ConvertPhoto(int i, long? maxBytes) => PhotoConverter.Convert(
             paths[i],
             new(
-                picked ? options.Format : PhotoFormat.Jpeg,
-                picked ? new HashSet<PhotoFormat> { options.Format } : destination.AcceptedAsIs,
+                options.PhotoFormatInUse,
+                options.AcceptedAsIs,
                 maxBytes,
                 options.Remove,
                 picked && resizes, // Upload forms often ignore the tag that turns a photo upright.
                 endings,
                 options.SaveFolder,
                 options.Quality,
-                MaxPicture: maxPicture),
+                MaxPicture: maxPicture,
+                Shape: destination.Shape,
+                Fix: fixes?[i] ?? ShapeFix.LeaveAsIs,
+                Border: options.Border,
+                IsSticker: destination.MakesStickers),
             cancel);
 
         ConversionResult ConvertVideo(int i, long? maxBytes) => VideoConverter.Convert(
             paths[i],
             new(
-                options.VideoFormat,
+                destination.MakesStickers ? VideoFormat.Sticker : options.VideoFormat,
                 destination.Video is null ? maxBytes : options.MovieLimit,
                 options.MoviePicture,
                 options.Remove,

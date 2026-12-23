@@ -4,6 +4,9 @@ public enum VideoFormat
 {
     Mp4,
     Gif,
+
+    /// <summary>A short WebM without sound that Telegram takes as a video sticker.</summary>
+    Sticker,
 }
 
 public static class VideoFormats
@@ -15,5 +18,10 @@ public static class VideoFormats
     public static bool HasVideoExtension(string path) =>
         Extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
-    public static string ExtensionFor(VideoFormat format) => format == VideoFormat.Gif ? ".gif" : ".mp4";
+    public static string ExtensionFor(VideoFormat format) => format switch
+    {
+        VideoFormat.Gif => ".gif",
+        VideoFormat.Sticker => ".webm",
+        _ => ".mp4",
+    };
 }

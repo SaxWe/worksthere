@@ -23,6 +23,8 @@ public static class VideoConverter
 {
     private const double SmallestVideoRate = 60_000; // Bits per second. Below this there is little left to see.
     private const double BitsPerPixel = 0.05; // Below this H.264 looks blocky, so a smaller picture looks better.
+    private const double StickerSeconds = 3;
+    private const uint StickerSide = 512;
     private const uint SmallestSide = 240;
     private const uint LargestGifSide = 640;
     private const double FastestGif = 25;
@@ -92,6 +94,8 @@ public static class VideoConverter
             var job = new Job(inputPath, temporary, video, recipe, progress, cancel);
             if (recipe.Format == VideoFormat.Gif)
                 (width, height) = MakeGif(job);
+            else if (recipe.Format == VideoFormat.Sticker)
+                MakeSticker(job);
             else if (!playsAnywhere || !CopyStreams(job)) // Copying is quick and loses nothing.
                 (width, height) = MakeMp4(job);
             bytes = new FileInfo(temporary).Length;
@@ -104,6 +108,8 @@ public static class VideoConverter
             notes.Add(note);
         if (width + 1 < video.Width || height + 1 < video.Height) // One pixel can go to make the sides even.
             notes.Add($"Made smaller to fit ({video.Width} × {video.Height} before).");
+        if (recipe.Format == VideoFormat.Sticker && video.Duration.TotalSeconds > StickerSeconds + 0.05)
+            notes.Add("Stickers can only have the first 3 seconds.");
         if (tooLong.Length > 0)
             notes.Add(tooLong.Trim());
         return new(Outcome.Converted, output, bytes, notes.Count == 0 ? null : string.Join(" ", notes));
@@ -298,6 +304,31 @@ public static class VideoConverter
                 break;
         }
         throw new ConversionFailedException("This video is too long for a GIF that small. Try a shorter video.");
+    }
+
+    /// <summary>Follows https://core.telegram.org/stickers: VP9, one side 512 pixels, 30 FPS and 3 seconds at most.</summary>
+    private static void MakeSticker(Job job)
+    {
+        var scale = (double)StickerSide / Math.Max(job.Video.Width, job.Video.Height);
+        var (width, height) = Even(((uint)Math.Round(job.Video.Width * scale), (uint)Math.Round(job.Video.Height * scale)));
+        var seconds = Math.Min(StickerSeconds, job.Seconds);
+        var filter = $"{Upright(job.Video)}fps={Math.Min(30, job.Video.FramesPerSecond).ToString("0.###", CultureInfo.InvariantCulture)},"
+            + $"scale={width}:{height}:flags=lanczos,setsar=1,format=yuv420p";
+        var rate = job.MaxBytes * 8 / seconds * 0.85;
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            job.Run(
+            [
+                "-t", seconds.ToString("0.###", CultureInfo.InvariantCulture), "-map", "0:V:0", "-an", "-vf", filter,
+                "-c:v", "libvpx-vp9", "-b:v", Whole(rate), "-crf", "24", "-row-mt", "1", "-cpu-used", "2",
+                "-map_metadata", "-1", "-map_chapters", "-1", "-f", "webm", job.Output,
+            ]);
+            var bytes = new FileInfo(job.Output).Length;
+            if (bytes <= job.MaxBytes)
+                return;
+            rate *= 0.9 * job.MaxBytes / bytes;
+        }
+        throw new ConversionFailedException("This video has too much going on for a sticker. Try a calmer or shorter one.");
     }
 
     private static string GifFilter(VideoInfo video, (uint Width, uint Height) size, double framesPerSecond) =>

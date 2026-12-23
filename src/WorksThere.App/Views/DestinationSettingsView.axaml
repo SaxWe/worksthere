@@ -13,6 +13,17 @@
                 AutomationProperties.Name="{Binding ChoiceTitle}" />
     </StackPanel>
 
+    <StackPanel IsVisible="{Binding AsksShape}" Spacing="6">
+      <TextBlock Text="Tallest Photo Shape" />
+      <ComboBox ItemsSource="{Binding ShapeNames}" SelectedItem="{Binding Shape}" HorizontalAlignment="Stretch"
+                AutomationProperties.Name="Tallest Photo Shape" />
+      <TextBlock Classes="quiet" TextWrapping="Wrap"
+                 Text="Taller photos get a choice in the list: crop, add borders or leave as is." />
+      <TextBlock Text="Border Color" />
+      <ComboBox ItemsSource="{Binding BorderNames}" SelectedItem="{Binding Border}" HorizontalAlignment="Stretch"
+                AutomationProperties.Name="Border Color" />
+    </StackPanel>
+
     <StackPanel IsVisible="{Binding AsksFormat}" Spacing="6">
       <TextBlock Text="Save Photos As" />
       <ComboBox ItemsSource="{Binding FormatNames}" SelectedItem="{Binding Format}" HorizontalAlignment="Stretch"

@@ -1,24 +1,29 @@
 # WorksThere
 
-Convert photos by choosing where they're going, not which format they need.
+Convert photos and videos by choosing where they're going, not which format they need.
 
 WorksThere runs entirely on your PC. It never uploads anything, never changes your originals, and
 has no accounts, ads or tracking.
 
-**This is an early test version for Windows 10 and 11. It converts photos; video and audio come next.**
+**This is an early test version for Windows 10 and 11. It converts photos and videos; audio files come next.**
 
 | Going to | What you get |
 | --- | --- |
-| Open on Any PC | A high quality JPG |
-| Send on Social Media | A photo that fits the site you pick, such as Discord, Instagram or X |
+| Open on Any PC | A JPG, or an MP4 for videos |
+| Send on Social Media | A file that fits the site you pick, such as Discord, Instagram or X |
 | Attach to an Email | Under 14 MB altogether |
-| Format/Resize | JPG, PNG or WebP, with a size limit, width or height if you want |
+| Format/Resize | JPG, PNG, WebP, MP4 or GIF, with a size limit, width or height if you want |
 
 The cog on each one changes its settings, such as a size limit or the photo quality. Each social media site has
 its own, such as your Discord plan. Reddit doesn't publish a limit for photos, so none is applied there. The limits and where
 they come from are in [`SocialSite.cs`](src/WorksThere.Core/SocialSite.cs).
 
-It opens HEIC, AVIF, JPG, PNG, WebP, TIFF and BMP. Photos that already work at the destination are
+Discord can turn videos into GIFs, and Telegram can make stickers. When X or Instagram would cut off a photo,
+the list offers to crop it or add borders. Nothing is cropped unless you ask.
+
+The list shows each file's size and about how large it will be. The estimate comes from small parts of the file.
+
+It opens HEIC, AVIF, JPG, PNG, WebP, TIFF, BMP, MP4, MOV, MKV, WebM, AVI, WMV, MPEG, 3GP and FLV. Files that already work at the destination are
 left alone. New files keep details such as the date and place unless you tick
 "Remove Metadata". Its advanced options choose which details go.
 
@@ -28,7 +33,7 @@ make these shorter or turn them off.
 
 New files go next to the originals, or to a WorksThere folder in Pictures if you choose that in Settings.
 
-Settings can also add "Open in WorksThere" to File Explorer's right-click menu for photos. It's off
+Settings can also add "Open in WorksThere" to File Explorer's right-click menu for photos and videos. It's off
 until you turn it on. Before deleting the app's folder, turn it off again to remove the entry.
 
 ## Trying a test version safely
@@ -43,7 +48,7 @@ until you turn it on. Before deleting the app's folder, turn it off again to rem
 You need the .NET SDK version in [`global.json`](global.json).
 
 ```
-dotnet test                      # all tests
+dotnet test                      # all tests (needs FFmpeg on the PATH, or its path in WORKSTHERE_FFMPEG)
 dotnet run --project src/WorksThere.App
 pwsh packaging/pack.ps1          # the Windows test package, in artifacts/
 ```
