@@ -19,6 +19,9 @@ public sealed partial class MainWindow : Window
 
     private MainViewModel? Model => DataContext as MainViewModel;
 
+    private void OnCardSettingsOpened(object? sender, EventArgs e) =>
+        ((sender as Flyout)?.Target?.DataContext as DestinationCard)?.ShowSavedSize();
+
     private void ShowDropping(bool dropping) => DropArea.Classes.Set("dropping", dropping);
 
     private void OnDragOver(object? sender, DragEventArgs e)

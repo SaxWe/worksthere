@@ -1,0 +1,41 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:WorksThere.App.ViewModels"
+             x:Class="WorksThere.App.Views.DestinationSettingsView"
+             x:DataType="vm:DestinationCard"
+             Width="260">
+  <StackPanel Spacing="12" Margin="4">
+    <TextBlock Text="{Binding SettingsName}" FontWeight="SemiBold" />
+
+    <StackPanel IsVisible="{Binding AsksPlan}" Spacing="6">
+      <TextBlock Text="Discord Plan" />
+      <ComboBox ItemsSource="{Binding PlanNames}" SelectedItem="{Binding Plan}" HorizontalAlignment="Stretch"
+                AutomationProperties.Name="Discord Plan" />
+    </StackPanel>
+
+    <StackPanel IsVisible="{Binding AsksFormat}" Spacing="6">
+      <TextBlock Text="Save As" />
+      <ComboBox ItemsSource="{Binding FormatNames}" SelectedItem="{Binding Format}" HorizontalAlignment="Stretch"
+                AutomationProperties.Name="Save As" />
+    </StackPanel>
+
+    <StackPanel IsVisible="{Binding AsksQuality}" Spacing="6">
+      <TextBlock Text="Photo Quality" />
+      <ComboBox ItemsSource="{Binding QualityNames}" SelectedItem="{Binding Quality}" HorizontalAlignment="Stretch"
+                AutomationProperties.Name="Photo Quality" />
+    </StackPanel>
+
+    <StackPanel IsVisible="{Binding AsksSize}" Spacing="6">
+      <TextBlock Text="Size Limit" />
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <TextBox Text="{Binding SizeText}" AutomationProperties.Name="Size Limit" />
+        <ComboBox Grid.Column="1" ItemsSource="{Binding SizeUnits}" SelectedItem="{Binding SizeUnit}"
+                  AutomationProperties.Name="Size Unit" />
+      </Grid>
+      <TextBlock Classes="quiet problem" IsVisible="{Binding SizeProblem}" TextWrapping="Wrap"
+                 Text="Type a size such as 2 or 1.5." />
+    </StackPanel>
+
+    <TextBlock Classes="quiet" Text="{Binding Hint}" TextWrapping="Wrap" />
+  </StackPanel>
+</UserControl>

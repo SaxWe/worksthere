@@ -422,7 +422,7 @@ public sealed class PhotoConverterTests : IDisposable
         var bad = Path.Combine(_folder, "bad.heic");
         File.WriteAllText(bad, "nope");
 
-        var results = RunBatch([bad, NoisePhoto("a.png", 900)], new(Get(DestinationKind.Form), FormLimitBytes: 100_000));
+        var results = RunBatch([bad, NoisePhoto("a.png", 900)], new(Get(DestinationKind.Form), LimitBytes: 100_000));
 
         Assert.Equal(Outcome.Failed, results[0].Outcome);
         Assert.Equal(Outcome.Converted, results[1].Outcome);
@@ -442,7 +442,7 @@ public sealed class PhotoConverterTests : IDisposable
     [InlineData("example_discord_nometa", DestinationKind.Discord, MetadataKinds.All, "example_discord_nometa.jpg")]
     public void Names_say_what_was_done(string name, DestinationKind kind, MetadataKinds remove, string expected)
     {
-        var results = RunBatch([PhonePhoto(name + ".heic")], new(Get(kind), FormLimitBytes: 1_000_000, Remove: remove));
+        var results = RunBatch([PhonePhoto(name + ".heic")], new(Get(kind), LimitBytes: 1_000_000, Remove: remove));
         Assert.Equal(expected, Path.GetFileName(results[0].OutputPath));
     }
 
@@ -453,12 +453,23 @@ public sealed class PhotoConverterTests : IDisposable
     [InlineData(NameStyle.Original, DestinationKind.Discord, MetadataKinds.All, "example.jpg")]
     public void Names_follow_the_chosen_style(NameStyle style, DestinationKind kind, MetadataKinds remove, string expected)
     {
-        var options = new BatchOptions(Get(kind), FormLimitBytes: 1_000_000, Remove: remove, NameStyle: style);
+        var options = new BatchOptions(Get(kind), LimitBytes: 1_000_000, Remove: remove, NameStyle: style);
         var input = PhonePhoto("example.heic");
         Assert.Equal(expected, Path.GetFileName(RunBatch([input], options)[0].OutputPath));
 
         // The same name again gets a number.
         Assert.Equal(expected.Replace(".jpg", " (2).jpg"), Path.GetFileName(RunBatch([input], options)[0].OutputPath));
+    }
+
+    [Fact]
+    public void Quality_choice_changes_the_size()
+    {
+        var input = NoisePhoto("noise.png", 400);
+        long Size(PhotoQuality quality) =>
+            Convert(input, To(PhotoFormat.Jpeg) with { Quality = quality }).OutputBytes;
+
+        Assert.True(Size(PhotoQuality.Smaller) < Size(PhotoQuality.High));
+        Assert.True(Size(PhotoQuality.High) < Size(PhotoQuality.Highest));
     }
 
     [Fact]

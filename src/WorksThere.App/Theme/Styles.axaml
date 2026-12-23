@@ -1,6 +1,10 @@
 <!-- Shapes, spacing and text sizes shared by every screen. Colors are in Colors.axaml. -->
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <StreamGeometry x:Key="CogIcon">F0 M 9.81,4.10 L 10.14,1.16 L 13.86,1.16 L 14.19,4.10 L 16.04,4.87 L 18.35,3.02 L 20.98,5.65 L 19.13,7.96 L 19.90,9.81 L 22.84,10.14 L 22.84,13.86 L 19.90,14.19 L 19.13,16.04 L 20.98,18.35 L 18.35,20.98 L 16.04,19.13 L 14.19,19.90 L 13.86,22.84 L 10.14,22.84 L 9.81,19.90 L 7.96,19.13 L 5.65,20.98 L 3.02,18.35 L 4.87,16.04 L 4.10,14.19 L 1.16,13.86 L 1.16,10.14 L 4.10,9.81 L 4.87,7.96 L 3.02,5.65 L 5.65,3.02 L 7.96,4.87 Z M 8.4,12 A 3.6,3.6 0 1 0 15.6,12 A 3.6,3.6 0 1 0 8.4,12 Z</StreamGeometry>
+  </Styles.Resources>
+
   <Style Selector="Window">
     <Setter Property="Background" Value="{DynamicResource WindowBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
@@ -84,6 +88,12 @@
   </Style>
   <Style Selector="Button.tab.selected">
     <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <Style Selector="FlyoutPresenter">
+    <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    <Setter Property="CornerRadius" Value="10" />
   </Style>
 
   <Style Selector="ListBox.destinations">

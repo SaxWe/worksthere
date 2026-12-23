@@ -18,30 +18,13 @@ public sealed partial class MainViewModel : ObservableObject
     private CancellationTokenSource? _stop;
 
     public ObservableCollection<FileItem> Files { get; } = [];
-    public IReadOnlyList<Destination> Destinations => Destination.All;
-    public IReadOnlyList<string> SizeUnits { get; } = ["MB", "KB"];
-    public IReadOnlyList<string> Formats { get; } = ["JPG", "PNG", "WebP"];
+    public IReadOnlyList<DestinationCard> Destinations { get; }
 
     public string Version { get; } =
         "Version " + Assembly.GetExecutingAssembly().GetName().Version!.ToString(3);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(AsksForSize), nameof(AsksForFormat), nameof(SizeProblem))]
-    [NotifyCanExecuteChangedFor(nameof(ConvertCommand))]
-    public partial Destination SelectedDestination { get; set; } = Destination.All[0];
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SizeProblem))]
-    [NotifyCanExecuteChangedFor(nameof(ConvertCommand))]
-    public partial string SizeText { get; set; } = "2";
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SizeProblem))]
-    [NotifyCanExecuteChangedFor(nameof(ConvertCommand))]
-    public partial string SizeUnit { get; set; } = "MB";
-
-    [ObservableProperty]
-    public partial string Format { get; set; } = "JPG";
+    public partial DestinationCard SelectedDestination { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(MetadataSummary))]
@@ -88,9 +71,6 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool IsIdle => !IsWorking;
     public bool HasFiles => Files.Count > 0;
-    public bool AsksForSize => SelectedDestination.Kind == DestinationKind.Form;
-    public bool AsksForFormat => SelectedDestination.Kind == DestinationKind.SpecificFormat;
-    public bool SizeProblem => AsksForSize && Sizes.Parse(SizeText, SizeUnit) is null;
     public string ConvertLabel => NextBatch().Count switch
     {
         0 => "Convert",
@@ -105,6 +85,8 @@ public sealed partial class MainViewModel : ObservableObject
     {
         _picturesFolder = picturesFolder ?? PhotoConverter.PicturesFolder;
         _settings = settings;
+        Destinations = [.. Destination.All.Select(d => new DestinationCard(d, settings, DestinationSettingsChanged))];
+        SelectedDestination = Destinations[0];
         _setExplorerMenu = setExplorerMenu;
         Files.CollectionChanged += (_, _) =>
         {
@@ -210,14 +192,18 @@ public sealed partial class MainViewModel : ObservableObject
     private List<FileItem> NextBatch()
     {
         var unfinished = Files.Where(f => f.State != FileState.Done).ToList();
-        return unfinished.Count > 0 && SelectedDestination.LimitCoversAllFiles ? [.. Files] : unfinished;
+        return unfinished.Count > 0 && SelectedDestination.Destination.LimitCoversAllFiles ? [.. Files] : unfinished;
     }
 
     // A new choice means finished files need converting again.
-    partial void OnSelectedDestinationChanged(Destination value) => ResetFiles();
-    partial void OnSizeTextChanged(string value) => ResetFiles();
-    partial void OnSizeUnitChanged(string value) => ResetFiles();
-    partial void OnFormatChanged(string value) => ResetFiles();
+    partial void OnSelectedDestinationChanged(DestinationCard value) => ResetFiles();
+
+    private void DestinationSettingsChanged(DestinationCard card)
+    {
+        if (card == SelectedDestination)
+            ResetFiles();
+    }
+
     partial void OnRemoveLocationChanged(bool value) => MetadataChoiceChanged();
     partial void OnRemoveDateChanged(bool value) => MetadataChoiceChanged();
     partial void OnRemoveCameraChanged(bool value) => MetadataChoiceChanged();
@@ -333,19 +319,20 @@ public sealed partial class MainViewModel : ObservableObject
         return (photos, skipped);
     }
 
-    private bool CanConvert() => !IsWorking && !SizeProblem && NextBatch().Count > 0;
+    private bool CanConvert() => !IsWorking && NextBatch().Count > 0;
 
     [RelayCommand(CanExecute = nameof(CanConvert))]
     private async Task ConvertAsync()
     {
         var batch = NextBatch();
         var options = new BatchOptions(
-            SelectedDestination,
-            Sizes.Parse(SizeText, SizeUnit),
-            Format switch { "PNG" => PhotoFormat.Png, "WebP" => PhotoFormat.WebP, _ => PhotoFormat.Jpeg },
+            SelectedDestination.Destination,
+            SelectedDestination.LimitBytes,
+            SelectedDestination.PickedFormat,
             RemoveMetadata ? ChosenMetadata : MetadataKinds.None,
             _settings.NameStyle,
-            _settings.SaveToPictures ? _picturesFolder : null);
+            _settings.SaveToPictures ? _picturesFolder : null,
+            SelectedDestination.PickedQuality);
 
         foreach (var file in batch)
             file.Reset();

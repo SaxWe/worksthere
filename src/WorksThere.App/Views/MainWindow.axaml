@@ -1,7 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:WorksThere.App.ViewModels"
-        xmlns:core="using:WorksThere.Core"
         xmlns:views="using:WorksThere.App.Views"
         x:Class="WorksThere.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
@@ -79,32 +78,26 @@
                      SelectedItem="{Binding SelectedDestination}" SelectionMode="AlwaysSelected"
                      AutomationProperties.Name="Where Are They Going?">
               <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="core:Destination">
-                  <StackPanel Spacing="1">
-                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
-                    <TextBlock Classes="quiet" Text="{Binding Description}" />
-                  </StackPanel>
+                <DataTemplate x:DataType="vm:DestinationCard">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="1">
+                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                      <TextBlock Classes="quiet" Text="{Binding Description}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="plain" Padding="6" Margin="0,-4,-8,0" VerticalAlignment="Top"
+                            ToolTip.Tip="{Binding SettingsName}" AutomationProperties.Name="{Binding SettingsName}">
+                      <PathIcon Data="{StaticResource CogIcon}" Width="16" Height="16"
+                                Foreground="{DynamicResource QuietInkBrush}" />
+                      <Button.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedRight" Opened="OnCardSettingsOpened">
+                          <views:DestinationSettingsView />
+                        </Flyout>
+                      </Button.Flyout>
+                    </Button>
+                  </Grid>
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
-
-            <StackPanel IsVisible="{Binding AsksForSize}" Spacing="6">
-              <TextBlock Text="Largest Size the Form Allows" />
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <TextBox Text="{Binding SizeText}" Width="100"
-                         AutomationProperties.Name="Largest Size the Form Allows" />
-                <ComboBox ItemsSource="{Binding SizeUnits}" SelectedItem="{Binding SizeUnit}"
-                          AutomationProperties.Name="Size Unit" />
-              </StackPanel>
-              <TextBlock Classes="quiet problem" IsVisible="{Binding SizeProblem}"
-                         Text="Type a size such as 2 or 1.5." />
-            </StackPanel>
-
-            <StackPanel IsVisible="{Binding AsksForFormat}" Spacing="6">
-              <TextBlock Text="Save As" />
-              <ComboBox ItemsSource="{Binding Formats}" SelectedItem="{Binding Format}" MinWidth="120"
-                        AutomationProperties.Name="Save As" />
-            </StackPanel>
 
             <StackPanel Spacing="4">
               <Grid ColumnDefinitions="*,Auto">

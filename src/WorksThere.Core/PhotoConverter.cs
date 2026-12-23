@@ -13,6 +13,7 @@ public sealed record PhotoRecipe(
     bool NeedsUpright = false,
     NameEndings? Endings = null,
     string? SaveFolder = null,
+    PhotoQuality Quality = PhotoQuality.High,
     string? FallbackFolder = null);
 
 public enum Outcome
@@ -32,7 +33,6 @@ public sealed record ConversionResult(Outcome Outcome, string? OutputPath, long 
 /// <summary>Converts one photo at a time. Never changes the original and never uses the network.</summary>
 public static class PhotoConverter
 {
-    private const uint BestQuality = 92;
     private const uint LowestQuality = 60;
     private const uint ShrunkQuality = 80;
     private const uint SmallestSide = 200;
@@ -226,14 +226,14 @@ public static class PhotoConverter
     /// </summary>
     private static (byte[]? Data, bool Shrunk) Encode(MagickImage image, PhotoRecipe recipe, CancellationToken cancel)
     {
-        var data = EncodeAt(image, recipe.Format, BestQuality);
+        var data = EncodeAt(image, recipe.Format, recipe.Quality.Number());
         if (recipe.MaxBytes is not { } max || data.Length <= max)
             return (data, false);
 
         if (recipe.Format != PhotoFormat.Png) // PNG has no quality to lower.
         {
             byte[]? best = null;
-            uint low = LowestQuality, high = BestQuality - 1;
+            uint low = LowestQuality, high = recipe.Quality.Number() - 1;
             while (low <= high)
             {
                 cancel.ThrowIfCancellationRequested();

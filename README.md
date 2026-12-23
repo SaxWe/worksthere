@@ -12,8 +12,10 @@ has no accounts, ads or tracking.
 | Open on Any PC | A high quality JPG |
 | Send on Discord | Under 19 MB each |
 | Attach to an Email | Under 14 MB altogether |
-| Upload to a Form | A JPG under the size you type |
+| Upload to a Form | A JPG under the size you set |
 | Just Pick a Format | JPG, PNG or WebP |
+
+The cog on each one changes its settings, such as your Discord plan, a size limit or the photo quality.
 
 It opens HEIC, AVIF, JPG, PNG, WebP, TIFF and BMP. Photos that already work at the destination are
 left alone. New files keep details such as the date and place unless you tick

@@ -4,6 +4,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using WorksThere.App.Tests;
 using WorksThere.App.ViewModels;
@@ -55,7 +56,7 @@ public sealed class MainWindowTests : IDisposable
     }
 
     private static DestinationKind[] Kinds => Enum.GetValues<DestinationKind>();
-    private static Destination Get(DestinationKind kind) => Destination.All.Single(d => d.Kind == kind);
+    private static DestinationCard Get(MainViewModel model, DestinationKind kind) => model.Destinations.Single(d => d.Kind == kind);
 
     [AvaloniaFact]
     public async Task Photos_convert_from_the_window()
@@ -96,19 +97,79 @@ public sealed class MainWindowTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task Form_asks_for_a_valid_size()
+    public async Task Form_size_is_used_and_a_bad_one_is_ignored()
     {
         var (window, model) = Open();
         await model.AddPathsAsync([Sample("id.heic")]);
+        var form = Get(model, DestinationKind.Form);
+        window.GetVisualDescendants().OfType<ListBox>().Single().SelectedItem = form;
+        Assert.Equal("JPG under 2 MB each", form.Description);
+        await model.ConvertCommand.ExecuteAsync(null);
+        Assert.Equal(FileState.Done, model.Files[0].State);
 
-        window.GetVisualDescendants().OfType<ListBox>().Single().SelectedItem = Get(DestinationKind.Form);
-        Assert.True(model.AsksForSize);
-        Assert.True(model.ConvertCommand.CanExecute(null));
+        form.SizeUnit = "KB";
+        form.SizeText = "300";
+        Assert.Equal(300_000, form.LimitBytes);
+        Assert.Equal("JPG under 300 KB each", form.Description);
+        Assert.Equal(FileState.Waiting, model.Files[0].State); // The new limit needs a new file.
 
-        model.SizeText = "lots";
-        Capture(window, "4-form");
-        Assert.True(model.SizeProblem);
-        Assert.False(model.ConvertCommand.CanExecute(null));
+        form.SizeText = "lots";
+        Assert.True(form.SizeProblem);
+        Assert.Equal(300_000, form.LimitBytes);
+        form.ShowSavedSize();
+        Assert.Equal(("300", "KB"), (form.SizeText, form.SizeUnit));
+    }
+
+    [AvaloniaFact]
+    public void Card_settings_change_the_card_and_are_remembered()
+    {
+        var path = Path.Combine(_folder, "settings.json");
+        var model = new MainViewModel(AppSettings.Load(path));
+        Assert.Equal("Under 19 MB each", Get(model, DestinationKind.Discord).Description);
+        Get(model, DestinationKind.Discord).Plan = "Nitro Basic (50 MB)";
+        Get(model, DestinationKind.AnyPc).Quality = "Highest";
+        Get(model, DestinationKind.Email).SizeText = "7.5";
+        Get(model, DestinationKind.SpecificFormat).Format = "WebP";
+        Get(model, DestinationKind.SpecificFormat).Quality = "Smaller File";
+
+        model = new MainViewModel(AppSettings.Load(path)); // As if the app was opened again.
+        Assert.Equal(49_000_000, Get(model, DestinationKind.Discord).LimitBytes);
+        Assert.Equal("Under 49 MB each", Get(model, DestinationKind.Discord).Description);
+        Assert.Equal("Highest quality JPG", Get(model, DestinationKind.AnyPc).Description);
+        Assert.Equal(7_500_000, Get(model, DestinationKind.Email).LimitBytes);
+        var format = Get(model, DestinationKind.SpecificFormat);
+        Assert.Equal("WebP, smaller quality", format.Description);
+        format.Format = "PNG";
+        Assert.False(format.AsksQuality);
+        Assert.Equal("PNG", format.Description);
+        Assert.Equal(990_000_000, Set(Get(model, DestinationKind.Discord), "Nitro (1 GB)").LimitBytes);
+
+        static DestinationCard Set(DestinationCard card, string plan)
+        {
+            card.Plan = plan;
+            return card;
+        }
+    }
+
+    [AvaloniaFact]
+    public void Every_card_has_a_cog_that_opens_its_settings()
+    {
+        var (window, model) = Open();
+        var cogs = window.GetVisualDescendants().OfType<Button>().Where(b => b.Flyout is not null).ToList();
+        Assert.Equal(model.Destinations.Count, cogs.Count);
+        foreach (var cog in cogs)
+        {
+            cog.Flyout!.ShowAt(cog);
+            Dispatcher.UIThread.RunJobs();
+            var card = Assert.IsType<DestinationCard>(cog.DataContext);
+            Capture(window, "card-" + card.Kind);
+            var panel = (DestinationSettingsView)((Flyout)cog.Flyout).Content!;
+            Assert.Same(card, panel.DataContext);
+            cog.Flyout.Hide();
+        }
+        // Opening the panels must not change anything.
+        Assert.Equal("Under 19 MB each", Get(model, DestinationKind.Discord).Description);
+        Assert.Equal("JPG, high quality", Get(model, DestinationKind.SpecificFormat).Description);
     }
 
     [AvaloniaFact]
@@ -128,7 +189,7 @@ public sealed class MainWindowTests : IDisposable
 
         (_, model) = Open(AppSettings.Load(path)); // As if the app was opened again.
         Assert.True(model.UsesShortNames);
-        model.SelectedDestination = Get(DestinationKind.Discord);
+        model.SelectedDestination = Get(model, DestinationKind.Discord);
         model.RemoveMetadata = true;
         await model.AddPathsAsync([Sample("example.heic")]);
         await model.ConvertCommand.ExecuteAsync(null);
@@ -256,6 +317,8 @@ public sealed class MainWindowTests : IDisposable
     [InlineData("not json")]
     [InlineData("null")]
     [InlineData("""{"NameStyle":99}""")]
+    [InlineData("""{"FormLimitBytes":-5}""")]
+    [InlineData("""{"Format":"Heic"}""")]
     public void Damaged_settings_fall_back_to_the_defaults(string content)
     {
         var path = Path.Combine(_folder, "settings.json");
@@ -310,9 +373,9 @@ public sealed class MainWindowTests : IDisposable
         Assert.Equal(FileState.Done, model.Files[0].State);
         Assert.False(model.ConvertCommand.CanExecute(null)); // No accidental second copies.
 
-        model.SelectedDestination = Get(DestinationKind.SpecificFormat);
+        model.SelectedDestination = Get(model, DestinationKind.SpecificFormat);
         Assert.Equal(FileState.Waiting, model.Files[0].State);
-        model.Format = "PNG";
+        model.SelectedDestination.Format = "PNG";
         await model.ConvertCommand.ExecuteAsync(null);
         Assert.True(File.Exists(Path.Combine(_folder, "a.png")));
     }
@@ -323,7 +386,7 @@ public sealed class MainWindowTests : IDisposable
         var (window, model) = Open();
         foreach (var kind in Kinds)
         {
-            model.SelectedDestination = Get(kind);
+            model.SelectedDestination = Get(model, kind);
             Assert.NotNull(window.CaptureRenderedFrame());
         }
 

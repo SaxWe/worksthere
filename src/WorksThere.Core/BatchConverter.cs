@@ -1,16 +1,17 @@
 namespace WorksThere.Core;
 
 /// <summary>Choices the person made for one run.</summary>
-/// <param name="FormLimitBytes">The size typed for "Upload to a Form".</param>
+/// <param name="LimitBytes">Replaces the destination's own size limit, or null to keep it.</param>
 /// <param name="SaveFolder">Where new files go, or null for each original's folder.</param>
 /// <param name="Format">The format picked for "Just Pick a Format".</param>
 public sealed record BatchOptions(
     Destination Destination,
-    long? FormLimitBytes = null,
+    long? LimitBytes = null,
     PhotoFormat Format = PhotoFormat.Jpeg,
     MetadataKinds Remove = MetadataKinds.None,
     NameStyle NameStyle = NameStyle.Full,
-    string? SaveFolder = null);
+    string? SaveFolder = null,
+    PhotoQuality Quality = PhotoQuality.High);
 
 public static class BatchConverter
 {
@@ -25,7 +26,7 @@ public static class BatchConverter
         CancellationToken cancel = default)
     {
         var destination = options.Destination;
-        var limit = destination.Kind == DestinationKind.Form ? options.FormLimitBytes : destination.LimitBytes;
+        var limit = options.LimitBytes ?? destination.LimitBytes;
         var left = limit;
 
         for (var i = 0; i < paths.Count; i++)
@@ -43,7 +44,8 @@ public static class BatchConverter
                 options.Remove,
                 destination.NeedsUpright,
                 NameEndings.For(destination.Kind, options.Remove, options.NameStyle),
-                options.SaveFolder);
+                options.SaveFolder,
+                options.Quality);
 
             var result = PhotoConverter.Convert(paths[i], recipe, cancel);
             if (destination.LimitCoversAllFiles)
