@@ -35,7 +35,7 @@ public sealed partial class DestinationCard : ObservableObject
     private readonly Action<DestinationCard, bool> _changed;
     private bool _showing;
 
-    /// <param name="changed">Called after a choice, with true when it was another site.</param>
+    /// <param name="changed">Called after a choice, with true when it means the files are going here.</param>
     public DestinationCard(Destination destination, AppSettings settings, Action<DestinationCard, bool> changed)
     {
         _destination = destination;
@@ -52,6 +52,7 @@ public sealed partial class DestinationCard : ObservableObject
 
     public bool AsksSite => Kind == DestinationKind.Social;
     public bool AsksChoice => AsksSite && PickedSite.ChoiceTitle is not null;
+    public bool AsksZip => Kind == DestinationKind.Email;
     public bool AsksShape => AsksSite && PickedSite.Shapes is not null;
     public bool AsksSize => Kind == DestinationKind.Email || AsksFormat;
     public bool AsksPixels => AsksFormat;
@@ -165,7 +166,7 @@ public sealed partial class DestinationCard : ObservableObject
     public string Site
     {
         get => PickedSite.Name;
-        set => Choose(value, Site, () => _settings.Site = SocialSite.All.Single(s => s.Name == value).Kind, isSite: true);
+        set => Choose(value, Site, () => _settings.Site = SocialSite.All.Single(s => s.Name == value).Kind, selects: true);
     }
 
     /// <summary>The picked option of the setting only this site has, such as the Discord plan.</summary>
@@ -210,6 +211,18 @@ public sealed partial class DestinationCard : ObservableObject
             else
                 _settings.FormatQuality = quality;
         });
+    }
+
+    public bool Zip
+    {
+        get => AsksZip && _settings.ZipEmails;
+        set
+        {
+            if (!AsksZip || value == _settings.ZipEmails)
+                return;
+            _settings.ZipEmails = value;
+            SaveChoice(selects: true);
+        }
     }
 
     public string VideoKind
@@ -306,18 +319,18 @@ public sealed partial class DestinationCard : ObservableObject
     }
 
     // A list briefly reports null while it's being built or closed.
-    private void Choose(string? value, string current, Action set, bool isSite = false)
+    private void Choose(string? value, string current, Action set, bool selects = false)
     {
         if (value is null || value == current)
             return;
         set();
-        SaveChoice(isSite);
+        SaveChoice(selects);
     }
 
-    private void SaveChoice(bool isSite = false)
+    private void SaveChoice(bool selects = false)
     {
         _settings.Save();
         OnPropertyChanged(""); // Nearly everything on the card depends on the choices.
-        _changed(this, isSite);
+        _changed(this, selects);
     }
 }

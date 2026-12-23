@@ -190,7 +190,8 @@ public sealed partial class MainViewModel : ObservableObject
         SelectedDestination.PickedQuality,
         SelectedDestination.MaxPicture,
         SelectedDestination.PickedVideoFormat,
-        SelectedDestination.PickedBorder);
+        SelectedDestination.PickedBorder,
+        SelectedDestination.Zip);
 
     /// <summary>Looks at new files one at a time in the background, so the window stays quick.</summary>
     private async Task SampleFilesAsync()
@@ -250,12 +251,12 @@ public sealed partial class MainViewModel : ObservableObject
     // A new choice means finished files need converting again.
     partial void OnSelectedDestinationChanged(DestinationCard value) => ResetFiles();
 
-    private void DestinationSettingsChanged(DestinationCard card, bool siteChanged)
+    private void DestinationSettingsChanged(DestinationCard card, bool selects)
     {
         if (card == SelectedDestination)
             ResetFiles();
-        else if (siteChanged)
-            SelectedDestination = card; // Picking a site means that's where the files are going.
+        else if (selects)
+            SelectedDestination = card;
     }
 
     partial void OnRemoveLocationChanged(bool value) => MetadataChoiceChanged();
@@ -395,7 +396,7 @@ public sealed partial class MainViewModel : ObservableObject
             var work = batch.Select(f => f.Length is > 0 and { } length ? (double)length : 1).ToList();
             var all = work.Sum();
             double done = 0;
-            await Task.Run(() => BatchConverter.Run(
+            var zip = await Task.Run(() => BatchConverter.Run(
                 paths,
                 options,
                 i => Dispatcher.UIThread.Post(batch[i].Start),
@@ -415,15 +416,22 @@ public sealed partial class MainViewModel : ObservableObject
                     Progress = 100 * (done + work[i] * share) / all;
                 }),
                 fixes));
-            await Dispatcher.UIThread.InvokeAsync(() => Notice = Summarize(batch), DispatcherPriority.Background);
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                Notice = Summarize(batch, zip);
+                foreach (var file in batch.Where(f => zip is not null && !f.IsFailed))
+                    file.PutIn(zip!);
+            }, DispatcherPriority.Background);
         }
         catch (OperationCanceledException)
         {
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
-                foreach (var file in batch.Where(f => f.State == FileState.Working))
+                foreach (var file in batch.Where(f => f.IsWorking || options.Zip))
                     file.Reset();
-                Notice = "Cancelled. Files that were already finished are kept.";
+                Notice = options.Zip
+                    ? "Cancelled. No zip was made."
+                    : "Cancelled. Files that were already finished are kept.";
             }, DispatcherPriority.Background);
         }
         finally
@@ -441,11 +449,16 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    private static string Summarize(IReadOnlyList<FileItem> batch)
+    private static string Summarize(IReadOnlyList<FileItem> batch, ConversionResult? zip)
     {
+        if (zip is { Outcome: Outcome.Failed })
+            return zip.Message!;
         var failed = batch.Count(f => f.IsFailed);
         var done = batch.Count - failed;
         var ready = CountOf(done) + (done == 1 ? " is ready" : " are ready");
+        if (zip is not null)
+            ready += $" in {Path.GetFileName(zip.OutputPath)}, {Sizes.Describe(zip.OutputBytes)}"
+                + (zip.Message is { } note ? ". " + note.TrimEnd('.') : "");
         return failed == 0 ? $"{ready}."
             : done == 0 ? (failed == 1 ? "The file couldn't be converted." : "None of the files could be converted.")
             : $"{ready}. {failed} couldn't be converted.";

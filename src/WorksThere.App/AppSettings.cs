@@ -40,6 +40,8 @@ public sealed class AppSettings
     public Dictionary<SocialSiteKind, PhotoQuality> SiteQualities { get; set; } = [];
     public long EmailLimitBytes { get; set; } = 14 * Destination.Megabyte;
 
+    public bool ZipEmails { get; set; }
+
     /// <summary>The optional limits of "Format/Resize". Null means no limit.</summary>
     public long? ResizeLimitBytes { get; set; }
     public uint? ResizeWidth { get; set; }

@@ -11,7 +11,7 @@ has no accounts, ads or tracking.
 | --- | --- |
 | Open on Any PC | A JPG, or an MP4 for videos |
 | Send on Social Media | A file that fits the site you pick, such as Discord, Instagram or X |
-| Attach to an Email | Under 14 MB altogether |
+| Attach to an Email | Under 14 MB altogether, in one zip if you want |
 | Format/Resize | JPG, PNG, WebP, MP4 or GIF, with a size limit, width or height if you want |
 
 The cog on each one changes its settings, such as a size limit or the photo quality. Each social media site has

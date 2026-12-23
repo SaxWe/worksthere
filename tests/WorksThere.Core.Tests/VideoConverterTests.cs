@@ -114,7 +114,7 @@ public sealed class VideoConverterTests : IDisposable
         var input = Make("hdr.mov", extra:
         [
             "-c:v", "libx265", "-pix_fmt", "yuv420p10le", "-x265-params", "log-level=error",
-            "-color_trc", "arib-std-b67", "-color_primaries", "bt2020", "-colorspace", "bt2020nc",
+            "-vf", "setparams=color_trc=arib-std-b67:color_primaries=bt2020:colorspace=bt2020nc",
         ]);
         Assert.True(Read(input).IsHdr);
         var video = Read(Convert(input, new()).OutputPath!);
@@ -189,6 +189,17 @@ public sealed class VideoConverterTests : IDisposable
         BatchConverter.Run([video, photo], options, _ => { }, (_, r) => results.Add(r), TestContext.Current.CancellationToken);
         Assert.All(results, r => Assert.Equal(Outcome.Converted, r.Outcome));
         Assert.InRange(results.Sum(r => r.OutputBytes), 500_000, 900_000);
+    }
+
+    [Fact]
+    public void A_zip_stays_under_the_email_limit()
+    {
+        string[] videos = [Make("a.mkv", "1280x720", 4, extra: ["-vf", "noise=alls=40:allf=t"]), Make("b.mkv", "1280x720", 3)];
+        var options = new BatchOptions(Destination.All.Single(d => d.Kind == DestinationKind.Email), LimitBytes: 700_000, Zip: true);
+        var zip = BatchConverter.Run(videos, options, _ => { }, (_, _) => { }, TestContext.Current.CancellationToken)!;
+        Assert.Equal("a_email and 1 more.zip", Path.GetFileName(zip.OutputPath));
+        Assert.InRange(new FileInfo(zip.OutputPath!).Length, 400_000, 700_000);
+        Assert.Equal(3, Directory.GetFiles(_folder).Length);
     }
 
     [Fact]

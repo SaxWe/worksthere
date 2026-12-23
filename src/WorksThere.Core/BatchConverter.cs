@@ -5,6 +5,7 @@ namespace WorksThere.Core;
 /// <param name="SaveFolder">Where new files go, or null for each original's folder.</param>
 /// <param name="Format">The format picked for "Format/Resize".</param>
 /// <param name="Border">The color used when a photo gets borders.</param>
+/// <param name="Zip">Whether the new files go into one zip instead of the folder.</param>
 /// <param name="MaxPicture">Replaces the destination's own picture limit, or null to keep it.</param>
 public sealed record BatchOptions(
     Destination Destination,
@@ -16,7 +17,8 @@ public sealed record BatchOptions(
     PhotoQuality Quality = PhotoQuality.High,
     PictureLimit? MaxPicture = null,
     VideoFormat VideoFormat = VideoFormat.Mp4,
-    BorderColor Border = BorderColor.White)
+    BorderColor Border = BorderColor.White,
+    bool Zip = false)
 {
     /// <summary>True for "Format/Resize", where the person picks the format.</summary>
     internal bool IsPicked => Destination.Kind == DestinationKind.FormatResize;
@@ -41,7 +43,8 @@ public static class BatchConverter
     /// <summary>
     /// Converts photos and videos in order. <paramref name="fixes"/> has one for each path. One failure doesn't stop the rest.
     /// </summary>
-    public static void Run(
+    /// <returns>The zip if one was asked for and there was something to put in it.</returns>
+    public static ConversionResult? Run(
         IReadOnlyList<string> paths,
         BatchOptions options,
         Action<int> started,
@@ -53,7 +56,9 @@ public static class BatchConverter
         var destination = options.Destination;
         var limit = options.PhotoLimit;
         var maxPicture = options.PhotoPicture;
-        var left = limit;
+        using var zipper = options.Zip ? new Zipper() : null;
+        var saveFolder = zipper?.Folder ?? options.SaveFolder;
+        var left = zipper is null ? limit : limit - Zipper.Overhead(paths);
 
         // A plain format change shows in the name already.
         var picked = options.IsPicked;
@@ -79,8 +84,14 @@ public static class BatchConverter
                 : ConvertPhoto(i, maxBytes);
             if (destination.LimitCoversAllFiles)
                 left -= result.OutputBytes;
+            if (zipper is not null && result.OutputPath is { } output)
+            {
+                zipper.Add(output);
+                result = result with { OutputPath = null }; // It has no place of its own.
+            }
             finished(i, result);
         }
+        return paths.Count == 0 ? null : zipper?.Save(paths[0], endings, options.SaveFolder, cancel);
 
         ConversionResult ConvertPhoto(int i, long? maxBytes) => PhotoConverter.Convert(
             paths[i],
@@ -91,7 +102,7 @@ public static class BatchConverter
                 options.Remove,
                 picked && resizes, // Upload forms often ignore the tag that turns a photo upright.
                 endings,
-                options.SaveFolder,
+                saveFolder,
                 options.Quality,
                 MaxPicture: maxPicture,
                 Shape: destination.Shape,
@@ -110,7 +121,7 @@ public static class BatchConverter
                 destination.Video?.MaxLength,
                 options.Quality,
                 endings,
-                options.SaveFolder),
+                saveFolder),
             share => progress?.Invoke(i, share),
             cancel);
     }

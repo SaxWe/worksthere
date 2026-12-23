@@ -56,6 +56,11 @@ jobs:
           & "$env:PACKAGE\sandbox\photo-viewer.ps1" -Package $env:PACKAGE -Target "$env:RUNNER_TEMP\PhotoViewer"
           & packaging\check-app.ps1 -App "$env:RUNNER_TEMP\PhotoViewer\PhotoViewer.exe" -Open $photo -Title 'my test photo.heic - Photo Viewer'
 
+          foreach ($extension in '.mp4', '.webm', '.gif') {
+              $type = [Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey($extension).GetValue('')
+              $command = [Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey("$type\shell\open\command").GetValue('')
+              if ($command -notlike '*msedge.exe" "%1"') { throw "$extension opens with: $command" }
+          }
           foreach ($extension in '.heic', '.jpg', '.png', '.webp') {
               $type = [Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey($extension).GetValue('')
               $command = [Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey("$type\shell\open\command").GetValue('')

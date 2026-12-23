@@ -526,6 +526,43 @@ public sealed class MainWindowTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Email_files_can_go_in_one_zip()
+    {
+        var path = Path.Combine(_folder, "settings.json");
+        var (window, model) = Open(AppSettings.Load(path));
+        var email = Get(model, DestinationKind.Email);
+        Assert.False(email.Zip);
+        email.Zip = true;
+        Assert.Same(email, model.SelectedDestination); // Ticking the box picks the card too.
+        Assert.True(Get(new MainViewModel(AppSettings.Load(path)), DestinationKind.Email).Zip);
+
+        // Two files with the same name, one that already works and one that fails.
+        var ready = Path.Combine(_folder, "ready.png");
+        using (var image = new ImageMagick.MagickImage(ImageMagick.MagickColors.Teal, 60, 60))
+            image.Write(ready);
+        var broken = Path.Combine(_folder, "broken.heic");
+        File.WriteAllText(broken, "not a photo");
+        await model.AddPathsAsync([Sample("example.heic"), Sample("other/example.heic"), ready, broken]);
+        await model.ConvertCommand.ExecuteAsync(null);
+        Capture(window, "4-zip");
+
+        var zip = Path.Combine(_folder, "example_email and 2 more.zip");
+        using (var archive = System.IO.Compression.ZipFile.OpenRead(zip))
+            Assert.Equal(["example_email (2).jpg", "example_email.jpg", "ready.png"], archive.Entries.Select(e => e.Name).Order(StringComparer.Ordinal));
+        Assert.Equal([zip], Directory.GetFiles(_folder, "*_email*"));
+        Assert.Equal(zip, model.Files[0].OutputPath);
+        Assert.True(model.Files[3].IsFailed);
+        Assert.StartsWith("3 files are ready in example_email and 2 more.zip, ", model.Notice);
+        Assert.EndsWith("1 couldn't be converted.", model.Notice);
+
+        model.ClearCommand.Execute(null);
+        await model.AddPathsAsync([Sample("one.heic")]);
+        await model.ConvertCommand.ExecuteAsync(null);
+        Assert.True(File.Exists(Path.Combine(_folder, "one_email.zip")));
+        Assert.StartsWith("1 file is ready in one_email.zip", model.Notice);
+    }
+
+    [AvaloniaFact]
     public async Task Closing_during_a_conversion_leaves_nothing_half_made()
     {
         var clip = Path.Combine(_folder, "clip.mkv");

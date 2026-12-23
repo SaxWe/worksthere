@@ -92,6 +92,7 @@
                     <StackPanel Spacing="1">
                       <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
                       <TextBlock Classes="quiet" Text="{Binding Description}" TextWrapping="Wrap" />
+                      <CheckBox IsVisible="{Binding AsksZip}" IsChecked="{Binding Zip}" Content="Zip Files" />
                       <ComboBox IsVisible="{Binding AsksSite}" ItemsSource="{Binding SiteNames}"
                                 SelectedItem="{Binding Site}" DropDownOpened="OnSiteListOpened"
                                 HorizontalAlignment="Stretch" Margin="0,6,0,2"

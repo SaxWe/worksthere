@@ -1,4 +1,4 @@
-# Sets up the test photo viewer. Windows Sandbox has no app for opening photos, so without
+# Sets up the test photo viewer, and Edge for videos. Windows Sandbox has no app for opening photos, so without
 # this a double-click tries to print them. Only for the sandbox: it changes how the
 # current user's Windows opens photos.
 param([Parameter(Mandatory)][string]$Package, [Parameter(Mandatory)][string]$Target)
@@ -16,13 +16,16 @@ foreach ($hive in 'HKLM:', 'HKCU:') {
 }
 
 $classes = 'HKCU:\Software\Classes'
-$command = "`"$(Join-Path $Target 'PhotoViewer.exe')`" `"%1`""
-foreach ($extension in '.heic', '.heif', '.avif', '.jpg', '.jpeg', '.png', '.webp', '.tif', '.tiff', '.bmp') {
+$viewer = "`"$(Join-Path $Target 'PhotoViewer.exe')`" `"%1`""
+$edge = "`"${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe`" `"%1`""
+$photos = '.heic', '.heif', '.avif', '.jpg', '.jpeg', '.png', '.webp', '.tif', '.tiff', '.bmp'
+foreach ($extension in $photos + '.mp4', '.webm', '.gif') {
+    $command = if ($extension -in $photos) { $viewer } else { $edge }
     # Adding "open" to the file type Windows already uses is more dependable than a new type.
     $key = [Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey($extension)
     $type = if ($key) { $key.GetValue('') }
     if (-not $type) {
-        $type = 'WorksThereTest.Photo'
+        $type = "WorksThereTest$extension"
         New-Item "$classes\$extension" -Value $type -Force | Out-Null
     }
     New-Item "$classes\$type\shell" -Value 'open' -Force | Out-Null

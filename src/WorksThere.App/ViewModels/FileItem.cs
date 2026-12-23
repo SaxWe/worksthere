@@ -104,9 +104,19 @@ public sealed partial class FileItem(string path, Action? fixChanged = null) : O
         var status = result.Outcome == Outcome.AlreadyWorks
             ? result.Message!
             : (Length is { } before ? $"{Sizes.Describe(before)} → " : "")
-              + $"{Sizes.Describe(result.OutputBytes)}, saved as {System.IO.Path.GetFileName(result.OutputPath)}"
+              + Sizes.Describe(result.OutputBytes)
+              + (result.OutputPath is { } saved ? $", saved as {System.IO.Path.GetFileName(saved)}" : "")
               + (result.Message is null ? "" : $". {result.Message}");
         Set(FileState.Done, status, result.OutputPath);
+    }
+
+    /// <summary>Says which zip this finished file is in, or why there is none.</summary>
+    public void PutIn(ConversionResult zip)
+    {
+        if (zip.OutputPath is { } path)
+            Set(FileState.Done, Status, path);
+        else
+            Set(FileState.Failed, zip.Message!, null);
     }
 
     private void Set(FileState state, string status, string? output)
