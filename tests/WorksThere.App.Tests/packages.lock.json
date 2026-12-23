@@ -24,6 +24,12 @@
           "SkiaSharp.NativeAssets.WebAssembly": "3.119.4"
         }
       },
+      "bblanchon.PDFium.Linux": {
+        "type": "Direct",
+        "requested": "[162.0.8230, )",
+        "resolved": "162.0.8230",
+        "contentHash": "juNqGxsG67dhJNvervNiw4o/R2kC18GvHa2laIaxzUSf/UyenzRR/NsxpLbid+0Pdbn4xDCQv76DnXXpf6g20w=="
+      },
       "Microsoft.NET.Test.Sdk": {
         "type": "Direct",
         "requested": "[18.13.0, )",
@@ -168,6 +174,11 @@
           "Avalonia.FreeDesktop.AtSpi": "12.2.2",
           "Avalonia.Skia": "12.2.2"
         }
+      },
+      "bblanchon.PDFium.Win32": {
+        "type": "Transitive",
+        "resolved": "162.0.8230",
+        "contentHash": "9WmZ0fM6iNUJop5nbPN4fO8dPT2LLq4j/RAq5CppzKOzgBWBDFsRjUyqXp7XXSS7dk8wrXLjeFtuej/g6ig5uA=="
       },
       "CommunityToolkit.Mvvm": {
         "type": "Transitive",
@@ -391,7 +402,7 @@
           "Avalonia": "[12.2.2, )",
           "Avalonia.Desktop": "[12.2.2, )",
           "Avalonia.Themes.Fluent": "[12.2.2, )",
-          "WorksThere.Core": "[0.1.1, )"
+          "WorksThere.Core": "[0.2.2, )"
         }
       },
       "WorksThere": {
@@ -401,17 +412,24 @@
           "Avalonia.Desktop": "[12.2.2, )",
           "Avalonia.Themes.Fluent": "[12.2.2, )",
           "CommunityToolkit.Mvvm": "[8.4.2, )",
-          "WorksThere.Core": "[0.1.1, )"
+          "WorksThere.Core": "[0.2.2, )"
         }
       },
       "worksthere.core": {
         "type": "Project",
         "dependencies": {
-          "Magick.NET-Q8-x64": "[15.1.2, )"
+          "Magick.NET-Q8-x64": "[15.1.2, )",
+          "bblanchon.PDFium.Win32": "[162.0.8230, )"
         }
       }
     },
     "net10.0/win-x64": {
+      "bblanchon.PDFium.Linux": {
+        "type": "Direct",
+        "requested": "[162.0.8230, )",
+        "resolved": "162.0.8230",
+        "contentHash": "juNqGxsG67dhJNvervNiw4o/R2kC18GvHa2laIaxzUSf/UyenzRR/NsxpLbid+0Pdbn4xDCQv76DnXXpf6g20w=="
+      },
       "Avalonia.Angle.Windows.Natives": {
         "type": "Transitive",
         "resolved": "2.1.27548.20260419",
@@ -424,6 +442,11 @@
         "dependencies": {
           "Avalonia": "12.2.2"
         }
+      },
+      "bblanchon.PDFium.Win32": {
+        "type": "Transitive",
+        "resolved": "162.0.8230",
+        "contentHash": "9WmZ0fM6iNUJop5nbPN4fO8dPT2LLq4j/RAq5CppzKOzgBWBDFsRjUyqXp7XXSS7dk8wrXLjeFtuej/g6ig5uA=="
       },
       "HarfBuzzSharp.NativeAssets.Linux": {
         "type": "Transitive",

@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
   <ItemGroup>
+    <PackageReference Include="bblanchon.PDFium.Win32" Version="162.0.8230" />
     <PackageReference Include="Magick.NET-Q8-x64" Version="15.1.2" />
   </ItemGroup>
 

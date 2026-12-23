@@ -361,6 +361,50 @@ public sealed class MainWindowTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Files_can_be_ordered_and_combined_into_one_pdf()
+    {
+        var (window, model) = Open();
+        var card = Get(model, DestinationKind.FormatResize);
+        model.SelectedDestination = card;
+        var clip = Path.Combine(_folder, "clip.gif");
+        using (var frame = new ImageMagick.MagickImage(ImageMagick.MagickColors.Teal, 64, 64))
+            frame.Write(clip);
+        await model.AddPathsAsync([Sample("one.heic"), Sample("two.heic"), clip]);
+        Assert.All(model.Files, f => Assert.False(f.CanMove));
+        window.UpdateLayout();
+        window.GetVisualDescendants().OfType<CheckBox>().Single(b => b.IsEffectivelyVisible && b.Content is "Combine into One PDF").IsChecked = true;
+        Assert.Equal(("PDF", "One PDF, high quality"), (card.Format, card.Description));
+        Assert.Equal([true, true, false], model.Files.Select(f => f.CanMove));
+        model.MoveUpCommand.Execute(model.Files[1]);
+        Assert.Equal(["two.heic", "one.heic", "clip.gif"], model.Files.Select(f => f.Name));
+        Capture(window, "4-pdf-order");
+        await model.ConvertCommand.ExecuteAsync(null);
+        var pdf = Path.Combine(_folder, "two_combined.pdf");
+        Assert.True(File.Exists(pdf));
+        Assert.Equal([pdf, pdf], model.Files.Take(2).Select(f => f.OutputPath));
+        Assert.StartsWith("2 files are ready in two_combined.pdf", model.Notice);
+        Capture(window, "4-pdf-combined");
+
+        var cog = window.GetVisualDescendants().OfType<Button>().Single(b => b.Flyout is not null && b.DataContext == card);
+        cog.Flyout!.ShowAt(cog);
+        Dispatcher.UIThread.RunJobs();
+        Capture(window, "card-pdf");
+        cog.Flyout.Hide();
+        card.Format = "PNG"; // Pictures can't be combined.
+        Assert.False(card.Combine);
+
+        // The PDF opens again, and its pages become pictures.
+        await model.AddPathsAsync([pdf]);
+        model.OpenPreviewCommand.Execute(model.Files[^1]);
+        await model.PreviewPanel!.Loading;
+        Assert.Null(model.PreviewPanel.Problem);
+        model.ClosePanelCommand.Execute(null);
+        await model.ConvertCommand.ExecuteAsync(null);
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(_folder, "two_combined pages")).Length);
+        Capture(window, "4-pdf-pages");
+    }
+
+    [AvaloniaFact]
     public void System_is_the_last_settings_category_before_about()
     {
         var (window, model) = Open();

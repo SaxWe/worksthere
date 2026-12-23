@@ -80,7 +80,7 @@ public sealed partial class MainWindow : Window
             AllowMultiple = true,
             FileTypeFilter =
             [
-                new("Photos and Videos") { Patterns = PhotoFormats.Extensions.Concat(VideoFormats.Extensions).Select(x => "*" + x).ToList() },
+                new("Photos, Videos and PDFs") { Patterns = FileKinds.Extensions.Select(x => "*" + x).ToList() },
                 FilePickerFileTypes.All,
             ],
         }));

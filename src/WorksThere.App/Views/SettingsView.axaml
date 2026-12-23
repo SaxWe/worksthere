@@ -75,7 +75,7 @@
           <TextBlock Classes="heading" Text="File Explorer" />
           <CheckBox IsChecked="{Binding UsesExplorerMenu}">
             <StackPanel Spacing="1">
-              <TextBlock Text="Show “Open in WorksThere” When You Right-Click a Photo or Video" TextWrapping="Wrap" />
+              <TextBlock Text="Show “Open in WorksThere” When You Right-Click a File It Opens" TextWrapping="Wrap" />
               <TextBlock Classes="quiet" Text="On Windows 11, it's under “Show more options”." TextWrapping="Wrap" />
             </StackPanel>
           </CheckBox>

@@ -4,6 +4,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="bblanchon.PDFium.Linux" Version="162.0.8230" />
     <PackageReference Include="Avalonia.Headless.XUnit" Version="12.2.2" />
     <PackageReference Include="Avalonia.Skia" Version="12.2.2" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />

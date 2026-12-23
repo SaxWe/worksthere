@@ -51,6 +51,10 @@ public sealed partial class DestinationCard : ObservableObject
         .ToDictionary(f => f, f => VideoEncodings.For(f).Select(e => Encodings.Single(n => n.Encoding == e).Name).ToArray());
 
     private const string Automatic = "Automatic";
+    private const string Pdf = "PDF";
+
+    private static readonly (PaperSize Paper, string Name)[] Papers =
+        [(PaperSize.FitPhoto, "Fit Photo"), (PaperSize.Letter, "Letter"), (PaperSize.A4, "A4")];
 
     private const string Recommended = "Recommended";
     private const string Original = "Original";
@@ -74,7 +78,7 @@ public sealed partial class DestinationCard : ObservableObject
 
     private static readonly string[] AllResolutionNames = [Original, .. Resolutions.Select(r => r.Name), Custom];
     private static readonly string[] BestResolutionNames = [Recommended, .. AllResolutionNames];
-    private static readonly string[] AllFormatNames = [.. Formats.Select(f => f.Name)];
+    private static readonly string[] AllFormatNames = [.. Formats.Select(f => f.Name), Pdf];
 
     // Only formats that show in the chat.
     private static readonly string[] DiscordFormatNames = [Automatic, "JPG", "PNG", "WebP"];
@@ -122,6 +126,11 @@ public sealed partial class DestinationCard : ObservableObject
     public bool AsksSite => Kind == DestinationKind.Social;
     public bool AsksChoice => AsksSite && PickedSite.ChoiceTitle is not null;
     public bool AsksZip => Kind == DestinationKind.Email;
+    public bool AsksCombine => AsksFormat;
+    public bool AsksPaper => PickedPdf is not null;
+
+    /// <summary>How photos become PDFs, or null when they become pictures.</summary>
+    public PdfOptions? PickedPdf => AsksFormat && (_settings.PhotosAsPdf || _settings.CombinePdf) ? new(_settings.Paper, _settings.CombinePdf) : null;
 
     /// <summary>Whether the aspect ratio and resolution can be picked. An email's limit decides them, and stickers have their own.</summary>
     public bool AsksPicture => Kind != DestinationKind.Email && !(AsksSite && PickedChoice.IsSticker);
@@ -158,7 +167,7 @@ public sealed partial class DestinationCard : ObservableObject
 
     private IEnumerable<string> FormatParts()
     {
-        yield return Format;
+        yield return Combine ? "One PDF" : Format;
         if (!PickedFormat.IsLossless())
             yield return Quality.ToLowerInvariant() + " quality";
         if (LimitBytes is { } limit)
@@ -183,7 +192,10 @@ public sealed partial class DestinationCard : ObservableObject
         DestinationKind.Everywhere => "Photos become JPG and videos become MP4.",
         DestinationKind.Social => PickedSite.Hint,
         DestinationKind.Email => "For all files together. Many mail services stop at 20 to 25 MB, and sending adds about a third.",
-        _ => "The size limit is for each file."
+        _ => (Combine ? "Photos and PDFs go into one PDF, in the order of the list. Videos are saved apart. "
+                : PickedPdf is not null ? "Each photo becomes a PDF. To put them in one, tick Combine into One PDF. "
+                : $"PDFs become {Format} pictures, one for each page. ")
+            + (Combine ? "" : "The size limit is for each file.")
             + (!PickedFormat.IsLossless() ? "" : $" {Format} keeps every detail, so quality doesn't change it and files are large.")
             + (PickedFormat == PhotoFormat.Avif ? " AVIF files are small, but take longer and don't open everywhere." : ""),
     };
@@ -258,7 +270,7 @@ public sealed partial class DestinationCard : ObservableObject
         : (Picture.Width ?? Picture.Height) is null ? null
         : new(Picture.Width, Picture.Height);
 
-    public PhotoFormat PickedFormat => AsksFormat ? _settings.Format : IsDiscord ? _settings.DiscordPhotos ?? PhotoFormat.Jpeg : PhotoFormat.Jpeg;
+    public PhotoFormat PickedFormat => PickedPdf is not null ? PhotoFormat.Jpeg : AsksFormat ? _settings.Format : IsDiscord ? _settings.DiscordPhotos ?? PhotoFormat.Jpeg : PhotoFormat.Jpeg;
 
     public PhotoQuality PickedQuality => Kind switch
     {
@@ -396,6 +408,31 @@ public sealed partial class DestinationCard : ObservableObject
         }
     }
 
+    /// <summary>Whether all photos and PDFs go into one PDF.</summary>
+    public bool Combine
+    {
+        get => AsksCombine && _settings.CombinePdf;
+        set
+        {
+            if (!AsksCombine || value == _settings.CombinePdf)
+                return;
+            _settings.CombinePdf = value;
+            SaveChoice();
+        }
+    }
+
+    public IReadOnlyList<string> PaperNames { get; } = [.. Papers.Select(p => p.Name)];
+
+    public string Paper
+    {
+        get => Papers.Single(p => p.Paper == _settings.Paper).Name;
+        set => Choose(value, Paper, () => _settings.Paper = Papers.Single(p => p.Name == value).Paper);
+    }
+
+    public string PaperHint => _settings.Paper == PaperSize.FitPhoto
+        ? "Each page is exactly the photo. Pages that already are in a PDF keep their size."
+        : "Photos go in the middle of a page with half an inch around them, ready to print. Pages that already are in a PDF keep their size.";
+
     public string VideoKind
     {
         get => VideoKinds.Single(v => v.Format == PickedVideoFormat).Name;
@@ -411,7 +448,7 @@ public sealed partial class DestinationCard : ObservableObject
 
     public string Format
     {
-        get => PicksFormat ? Automatic : Formats.Single(f => f.Format == PickedFormat).Name;
+        get => PicksFormat ? Automatic : PickedPdf is not null ? Pdf : Formats.Single(f => f.Format == PickedFormat).Name;
         set
         {
             if (!FormatNames.Contains(value))
@@ -420,8 +457,14 @@ public sealed partial class DestinationCard : ObservableObject
             {
                 if (IsDiscord)
                     _settings.DiscordPhotos = value == Automatic ? null : Formats.Single(f => f.Name == value).Format;
+                else if (value == Pdf)
+                    _settings.PhotosAsPdf = true;
                 else
+                {
+                    // One PDF can't hold other formats, so picking one ends that too.
+                    (_settings.PhotosAsPdf, _settings.CombinePdf) = (false, false);
                     _settings.Format = Formats.Single(f => f.Name == value).Format;
+                }
             });
         }
     }

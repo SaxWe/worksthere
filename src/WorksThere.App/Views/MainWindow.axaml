@@ -26,8 +26,8 @@
           <Panel>
             <StackPanel IsVisible="{Binding !HasFiles}" Spacing="14" Margin="24"
                         VerticalAlignment="Center" HorizontalAlignment="Center">
-              <TextBlock Classes="heading" Text="Drop Photos, Videos or Folders Here" HorizontalAlignment="Center" />
-              <TextBlock Classes="quiet" Text="HEIC, JPG, PNG, WebP, MP4, MOV, MKV, WebM, AVI and more"
+              <TextBlock Classes="heading" Text="Drop Files or Folders Here" HorizontalAlignment="Center" />
+              <TextBlock Classes="quiet" Text="Photos, videos and PDFs, such as HEIC, JPG, PNG, MP4 and MOV"
                          TextAlignment="Center" TextWrapping="Wrap" />
               <Button Content="Choose Files" Click="OnAddFiles" HorizontalAlignment="Center" />
             </StackPanel>
@@ -73,11 +73,21 @@
                                 Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenPreviewCommand}"
                                 CommandParameter="{Binding}" />
                       </StackPanel>
-                      <Button Grid.Column="2" Classes="plain" Content="✕"
+                      <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                      <Button Classes="plain" Content="↑" IsVisible="{Binding CanMove}" ToolTip.Tip="Move Up"
+                              AutomationProperties.Name="Move Up"
+                              Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).MoveUpCommand}"
+                              CommandParameter="{Binding}" />
+                      <Button Classes="plain" Content="↓" IsVisible="{Binding CanMove}" ToolTip.Tip="Move Down"
+                              AutomationProperties.Name="Move Down"
+                              Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).MoveDownCommand}"
+                              CommandParameter="{Binding}" />
+                      <Button Classes="plain" Content="✕"
                               ToolTip.Tip="Remove from List"
                               AutomationProperties.Name="Remove from List"
                               Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).RemoveCommand}"
                               CommandParameter="{Binding}" />
+                      </StackPanel>
                     </Grid>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
@@ -110,6 +120,7 @@
                       <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
                       <TextBlock Classes="quiet" Text="{Binding Description}" TextWrapping="Wrap" />
                       <CheckBox IsVisible="{Binding AsksZip}" IsChecked="{Binding Zip}" Content="Zip Files" />
+                      <CheckBox IsVisible="{Binding AsksCombine}" IsChecked="{Binding Combine}" Content="Combine into One PDF" />
                       <ComboBox IsVisible="{Binding AsksSite}" ItemsSource="{Binding SiteNames}"
                                 SelectedItem="{Binding Site}" DropDownOpened="OnSiteListOpened"
                                 HorizontalAlignment="Stretch" Margin="0,6,0,2"

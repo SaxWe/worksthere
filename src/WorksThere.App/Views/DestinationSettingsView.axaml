@@ -24,6 +24,15 @@
       </Grid>
     </StackPanel>
 
+    <StackPanel IsVisible="{Binding AsksPaper}" Spacing="6">
+      <Grid ColumnDefinitions="120,*">
+        <TextBlock Text="Page Size" VerticalAlignment="Center" />
+        <ComboBox Grid.Column="1" ItemsSource="{Binding PaperNames}" SelectedItem="{Binding Paper}" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="Page Size" />
+      </Grid>
+      <TextBlock Classes="quiet" Text="{Binding PaperHint}" TextWrapping="Wrap" />
+    </StackPanel>
+
     <StackPanel IsVisible="{Binding AsksVideoKind}" Spacing="6">
       <Grid ColumnDefinitions="120,*">
         <TextBlock Text="Save Videos As" VerticalAlignment="Center" />

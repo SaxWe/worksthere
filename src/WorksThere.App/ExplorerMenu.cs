@@ -6,7 +6,7 @@ namespace WorksThere.App;
 
 /// <summary>
 /// The "Open in WorksThere" entry in File Explorer's right-click menu. It's added for
-/// the current user only, on the photo and video types the app opens.
+/// the current user only, on the file types the app opens.
 /// </summary>
 [SupportedOSPlatform("windows")]
 public static class ExplorerMenu
@@ -21,7 +21,7 @@ public static class ExplorerMenu
     {
         try
         {
-            foreach (var extension in PhotoFormats.Extensions.Concat(VideoFormats.Extensions))
+            foreach (var extension in FileKinds.Extensions)
             {
                 var path = $@"{root}\{extension}\shell\{Entry}";
                 if (!on)

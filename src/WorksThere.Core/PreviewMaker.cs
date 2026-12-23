@@ -20,12 +20,19 @@ public static class PreviewMaker
         var folder = Directory.CreateTempSubdirectory("worksthere-preview-").FullName;
         try
         {
-            var alone = options with { SaveFolder = folder, Zip = false };
+            var alone = options with { SaveFolder = folder, Zip = false, Pdf = options.Pdf is { } pdf ? pdf with { Combine = false } : null };
             if (options.Destination.LimitCoversAllFiles)
                 alone = alone with { LimitBytes = options.PhotoLimit / files };
-            return VideoFormats.HasVideoExtension(path)
-                ? OfVideo(path, alone, fix, trim, crop, cancel)
-                : OfPhoto(path, alone, fix, crop, cancel);
+            return FileKinds.Of(path) switch
+            {
+                FileKind.Video => OfVideo(path, alone, fix, trim, crop, cancel),
+                FileKind.Pdf => OfPdf(path, folder, alone, fix, crop, cancel),
+                _ => OfPhoto(path, alone, fix, crop, cancel),
+            };
+        }
+        catch (PdfException e)
+        {
+            return (null, e.Message);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or MagickException)
         {
@@ -44,6 +51,23 @@ public static class PreviewMaker
             return (null, result.Message);
         cancel.ThrowIfCancellationRequested();
         return (new(ToPng(path), ToPng(output), result.OutputBytes), null);
+    }
+
+    /// <summary>Compares the first page.</summary>
+    private static (Comparison?, string?) OfPdf(
+        string path, string folder, BatchOptions options, ShapeFix fix, CropPlace? crop, CancellationToken cancel)
+    {
+        var before = ToPng(path);
+        if (options.KeepsPdfs)
+            return (new(before, before, new FileInfo(path).Length), null);
+        using var pdf = PdfFile.Open(path);
+        var page = Path.Combine(folder, "page.bmp");
+        using (var image = pdf.Render(0, PdfConverter.DotsPerInch(options.Quality)))
+            image.Write(page, MagickFormat.Bmp3);
+        var result = Convert(page, options with { Destination = options.Destination with { AcceptedAsIs = new HashSet<PhotoFormat>() } }, fix, null, crop, cancel);
+        return result.OutputPath is { } output
+            ? (new(before, ToPng(output), result.OutputBytes * pdf.Pages), null)
+            : (null, result.Message);
     }
 
     private static (Comparison?, string?) OfVideo(string path, BatchOptions options, ShapeFix fix, Trim? trim, CropPlace? crop, CancellationToken cancel)
@@ -110,15 +134,23 @@ public static class PreviewMaker
             var width = new PictureLimit(LongSide: longSide).Fit(video.Width, video.Height).Width;
             return FrameReader.Read(path, part.Start + part.Length / 2, width, cancel: cancel);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or MagickException)
+        catch (Exception e) when (e is PdfException or IOException or UnauthorizedAccessException or MagickException)
         {
             return null;
         }
     }
 
+    private static MagickImage Open(string path)
+    {
+        if (FileKinds.Of(path) != FileKind.Pdf)
+            return PhotoConverter.Open(path)!.Value.Image;
+        using var pdf = PdfFile.Open(path);
+        return pdf.Render(0, PdfConverter.DotsPerInch(PhotoQuality.High));
+    }
+
     private static byte[] ToPng(string path, PictureLimit? max = null)
     {
-        using var image = PhotoConverter.Open(path)!.Value.Image;
+        using var image = Open(path);
         image.AutoOrient();
         if (image.GetColorProfile() is not null || image.ColorSpace == ColorSpace.CMYK)
             image.TransformColorSpace(ColorProfiles.SRGB);

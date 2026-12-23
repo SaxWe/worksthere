@@ -57,6 +57,11 @@ public sealed class AppSettings
     public PhotoQuality FormatQuality { get; set; } = PhotoQuality.High;
     public PhotoFormat Format { get; set; } = PhotoFormat.Jpeg;
 
+    /// <summary>Whether "Format/Resize" makes PDFs of photos, how large the pages are, and whether it's all one PDF.</summary>
+    public bool PhotosAsPdf { get; set; }
+    public PaperSize Paper { get; set; }
+    public bool CombinePdf { get; set; }
+
     public DestinationKind Destination { get; set; }
 
     /// <summary>Which hidden details go when "Remove Metadata" is ticked.</summary>
@@ -115,6 +120,7 @@ public sealed class AppSettings
         && Enum.IsDefined(EverywhereQuality)
         && Enum.IsDefined(FormatQuality)
         && Enum.IsDefined(Format) && Format != PhotoFormat.Heic
+        && Enum.IsDefined(Paper)
         && EmailLimitBytes is >= Sizes.Smallest and <= Sizes.Largest
         && (ResizeLimitBytes is null or (>= Sizes.Smallest and <= Sizes.Largest));
 

@@ -21,7 +21,16 @@ public static class FileSaver
     /// file never looks finished. If it returns false, nothing is kept. The path is null if nothing could be saved, and the note says why.
     /// </summary>
     internal static (string? Path, string? Note) Save(
-        string inputPath, SaveOptions options, Func<string, bool> write, CancellationToken cancel)
+        string inputPath, SaveOptions options, Func<string, bool> write, CancellationToken cancel) =>
+        Save(inputPath, options, isFolder: false, write, cancel);
+
+    /// <summary>The same for a new folder that <paramref name="fill"/> puts files in.</summary>
+    internal static (string? Path, string? Note) SaveFolder(
+        string inputPath, SaveOptions options, Func<string, bool> fill, CancellationToken cancel) =>
+        Save(inputPath, options, isFolder: true, fill, cancel);
+
+    private static (string? Path, string? Note) Save(
+        string inputPath, SaveOptions options, bool isFolder, Func<string, bool> write, CancellationToken cancel)
     {
         var name = options.Endings.AddTo(Path.GetFileNameWithoutExtension(inputPath));
         if (name.Length + options.Extension.Length > LongestName)
@@ -32,13 +41,13 @@ public static class FileSaver
         string temporary;
         try
         {
-            temporary = CreateTemporary(options.Folder ?? Path.GetDirectoryName(Path.GetFullPath(inputPath))!);
+            temporary = CreateTemporary(options.Folder ?? Path.GetDirectoryName(Path.GetFullPath(inputPath))!, isFolder);
         }
         catch (Exception e) when (IsReadOnlyFolder(e))
         {
             try
             {
-                temporary = CreateTemporary(options.Fallback ?? PicturesFolder);
+                temporary = CreateTemporary(options.Fallback ?? PicturesFolder, isFolder);
                 note = "It's in Pictures > WorksThere because the original folder is locked.";
             }
             catch (Exception again) when (IsReadOnlyFolder(again))
@@ -58,15 +67,21 @@ public static class FileSaver
         }
         finally
         {
-            File.Delete(temporary);
+            if (!isFolder)
+                File.Delete(temporary);
+            else if (Directory.Exists(temporary))
+                Directory.Delete(temporary, recursive: true);
         }
     }
 
-    private static string CreateTemporary(string folder)
+    private static string CreateTemporary(string folder, bool isFolder)
     {
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, $".worksthere-{Guid.NewGuid():N}.tmp");
-        File.Create(path).Dispose();
+        if (isFolder)
+            Directory.CreateDirectory(path);
+        else
+            File.Create(path).Dispose();
         return path;
     }
 
@@ -81,10 +96,13 @@ public static class FileSaver
                 continue;
             try
             {
-                File.Move(temporary, candidate, overwrite: false);
+                if (Directory.Exists(temporary))
+                    Directory.Move(temporary, candidate);
+                else
+                    File.Move(temporary, candidate, overwrite: false);
                 return candidate;
             }
-            catch (IOException) when (File.Exists(candidate))
+            catch (IOException) when (File.Exists(candidate) || Directory.Exists(candidate))
             {
                 // Another program just took this name. Try the next one.
             }

@@ -17,7 +17,7 @@
 
       <TextBlock Classes="heading" Text="Built With" Margin="0,8,0,0" />
       <TextBlock TextWrapping="Wrap" Text="The converting is done by open source tools. Thank you to the people who make them." />
-      <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="16">
+      <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="16">
         <TextBlock Text="libheif, libde265" FontWeight="SemiBold" />
         <TextBlock Grid.Column="1" TextWrapping="Wrap" Text="Open HEIC photos. By Dirk Farin and struktur AG. LGPL 3." />
         <TextBlock Grid.Row="1" Text="ImageMagick" FontWeight="SemiBold" />
@@ -26,12 +26,14 @@
         <TextBlock Grid.Row="2" Grid.Column="1" TextWrapping="Wrap" Text="Connects ImageMagick to this app. By Dirk Lemstra. Apache 2.0." />
         <TextBlock Grid.Row="3" Text="FFmpeg" FontWeight="SemiBold" />
         <TextBlock Grid.Row="3" Grid.Column="1" TextWrapping="Wrap" Text="Converts videos and sound, with x264, x265, libaom, libvpx, Opus and LAME. By the FFmpeg developers, VideoLAN, MulticoreWare, the Alliance for Open Media, the WebM project, Xiph.Org and the LAME project. GPL 3." />
-        <TextBlock Grid.Row="4" Text="Avalonia" FontWeight="SemiBold" />
-        <TextBlock Grid.Row="4" Grid.Column="1" TextWrapping="Wrap" Text="Draws the window. By AvaloniaUI OÜ. MIT." />
-        <TextBlock Grid.Row="5" Text=".NET" FontWeight="SemiBold" />
-        <TextBlock Grid.Row="5" Grid.Column="1" TextWrapping="Wrap" Text="Runs the app. By the .NET Foundation and contributors. MIT." />
-        <TextBlock Grid.Row="6" Text="And More" FontWeight="SemiBold" />
-        <TextBlock Grid.Row="6" Grid.Column="1" TextWrapping="Wrap" Text="Every other library, with its full license, is in the “licenses” folder next to the app." />
+        <TextBlock Grid.Row="4" Text="PDFium" FontWeight="SemiBold" />
+        <TextBlock Grid.Row="4" Grid.Column="1" TextWrapping="Wrap" Text="Opens and makes PDFs. By the PDFium authors, built by Benoît Blanchon. Apache 2.0 and BSD 3-Clause." />
+        <TextBlock Grid.Row="5" Text="Avalonia" FontWeight="SemiBold" />
+        <TextBlock Grid.Row="5" Grid.Column="1" TextWrapping="Wrap" Text="Draws the window. By AvaloniaUI OÜ. MIT." />
+        <TextBlock Grid.Row="6" Text=".NET" FontWeight="SemiBold" />
+        <TextBlock Grid.Row="6" Grid.Column="1" TextWrapping="Wrap" Text="Runs the app. By the .NET Foundation and contributors. MIT." />
+        <TextBlock Grid.Row="7" Text="And More" FontWeight="SemiBold" />
+        <TextBlock Grid.Row="7" Grid.Column="1" TextWrapping="Wrap" Text="Every other library, with its full license, is in the “licenses” folder next to the app." />
       </Grid>
     </StackPanel>
   </ScrollViewer>

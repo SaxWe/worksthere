@@ -32,6 +32,8 @@ public sealed record SiteChoice(string Name, long? LimitBytes = null, PictureLim
 /// <param name="BestVideo">The same for videos.</param>
 /// <param name="BestPhotoShape">The shape that fills the most of a phone's screen there. Only used when the person asks to crop.</param>
 /// <param name="BestVideoShape">The same for videos.</param>
+/// <param name="TakesDocuments">True when PDFs can be sent there. Elsewhere their pages become pictures.</param>
+/// <param name="LargestDocument">Largest document, or null for the same limit as photos.</param>
 /// <param name="LargestPng">PNGs above this look better as JPGs there.</param>
 /// <param name="Hint">Shown in the site's settings.</param>
 public sealed record SocialSite(
@@ -49,7 +51,9 @@ public sealed record SocialSite(
     PictureLimit? BestVideo = null,
     long? LargestPng = null,
     PictureShape? BestPhotoShape = null,
-    PictureShape? BestVideoShape = null)
+    PictureShape? BestVideoShape = null,
+    bool TakesDocuments = false,
+    long? LargestDocument = null)
 {
     private const long Megabyte = Core.Destination.Megabyte;
 
@@ -76,7 +80,7 @@ public sealed record SocialSite(
                 new("Nitro Basic (50 MB)", 49 * Megabyte, Video: Videos(49 * Megabyte)),
                 new("Nitro (1 GB)", 990 * Megabyte, Video: Videos(990 * Megabyte)),
             ],
-            "Discord Plan"),
+            "Discord Plan", TakesDocuments: true),
 
         // https://core.telegram.org/bots/api#sendphoto and https://telegram.org/faq
         // Telegram's own apps send HD photos at 2560: PhotoSideLimit in
@@ -89,7 +93,7 @@ public sealed record SocialSite(
                 // https://core.telegram.org/stickers
                 new("Sticker", 512_000, Video: new(256_000), IsSticker: true),
             ],
-            "Send As", BestPhoto: new(LongSide: 2560)),
+            "Send As", BestPhoto: new(LongSide: 2560), TakesDocuments: true, LargestDocument: 2000 * Megabyte),
 
         // https://developers.facebook.com/docs/graph-api/reference/page/photos/ (10 MB, and PNGs under 1 MB)
         // https://developers.facebook.com/documentation/video-api/guides/reels-publishing (1080 × 1920, 60 FPS)
@@ -129,7 +133,7 @@ public sealed record SocialSite(
         // From guides: 4096 for photos, and 64 MB and 720p for videos.
         new(SocialSiteKind.WhatsApp, "WhatsApp", Formats(PhotoFormat.Jpeg, PhotoFormat.Png),
             "_whatsapp", "_wa", "Pick HD when you send it in WhatsApp, or it gets smaller. Photos stay under 5 MB and videos under 64 MB.",
-            [new("Photo", 5 * Megabyte, new(LongSide: 4096), Videos(64 * Megabyte))], BestVideo: Hd),
+            [new("Photo", 5 * Megabyte, new(LongSide: 4096), Videos(64 * Megabyte))], BestVideo: Hd, TakesDocuments: true, LargestDocument: 100 * Megabyte),
 
         // From guides: 20 MB for photos, 15 minutes and 1080p for videos, and the shape. The 1 GB is for videos in comments:
         // https://support.reddithelp.com/hc/en-us/articles/48109333836692-How-do-I-add-video-in-comments
@@ -168,7 +172,8 @@ public sealed record SocialSite(
         new(SocialSiteKind.LinkedIn, "LinkedIn", Formats(PhotoFormat.Jpeg, PhotoFormat.Png),
             "_linkedin", "_li", "LinkedIn takes photos up to 5 MB, and videos up to 5 GB and 15 minutes.",
             [new("Photo", 5 * Megabyte, new(Pixels: 36_152_319), Videos(4990 * Megabyte, new(LongSide: 4096), 15))],
-            Shape: new(4 / 5.0, 3, PhotosOnly: true), ShapeHint: "Photos from 4:5 to 3:1 show in full there.", BestVideo: FullHd),
+            Shape: new(4 / 5.0, 3, PhotosOnly: true), ShapeHint: "Photos from 4:5 to 3:1 show in full there.", BestVideo: FullHd,
+            TakesDocuments: true, LargestDocument: 100 * Megabyte), // https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/documents-api
     ];
 
     public static SocialSite Get(SocialSiteKind kind) => All.Single(s => s.Kind == kind);
@@ -182,6 +187,7 @@ public sealed record SocialSite(
         Video: prefersBest && choice.Video is { } video ? video with { MaxPicture = PictureLimit.Both(video.MaxPicture, BestVideo) } : choice.Video,
         Shape: choice.IsSticker ? null : Shape, MakesStickers: choice.IsSticker,
         KeepsGifs: Kind == SocialSiteKind.Discord, LargestPng: LargestPng, KeepsTransparency: Kind == SocialSiteKind.Discord,
+        TakesDocuments: TakesDocuments && !choice.IsSticker, LargestDocument: LargestDocument,
         BestPhotoShape: choice.IsSticker ? null : BestPhotoShape, BestVideoShape: choice.IsSticker ? null : BestVideoShape);
 
     // Telegram's files and stickers aren't sent as photos.

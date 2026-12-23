@@ -56,7 +56,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIdle))]
-    [NotifyCanExecuteChangedFor(nameof(ConvertCommand), nameof(CancelCommand), nameof(ClearCommand), nameof(RemoveCommand), nameof(OpenTrimCommand), nameof(OpenCropCommand), nameof(CropAnywayCommand), nameof(OpenPreviewCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConvertCommand), nameof(CancelCommand), nameof(ClearCommand), nameof(RemoveCommand), nameof(MoveUpCommand), nameof(MoveDownCommand), nameof(OpenTrimCommand), nameof(OpenCropCommand), nameof(CropAnywayCommand), nameof(OpenPreviewCommand))]
     public partial bool IsWorking { get; private set; }
 
     [ObservableProperty]
@@ -208,7 +208,8 @@ public sealed partial class MainViewModel : ObservableObject
         SelectedDestination.PickedResolution,
         SelectedDestination.PickedEncoding,
         SelectedDestination.PickedFrameRate,
-        SelectedDestination.PickedVideoRate);
+        SelectedDestination.PickedVideoRate,
+        SelectedDestination.PickedPdf);
 
     /// <summary>
     /// Looks at files one at a time in the background, so the window stays quick. Measuring
@@ -268,8 +269,10 @@ public sealed partial class MainViewModel : ObservableObject
         if (IsWorking)
             return;
         var options = Options;
+        var combined = Files.Count(f => options.Combines(f.Path));
         foreach (var file in Files)
         {
+            file.CanMove = combined > 1 && options.Combines(file.Path);
             var isCutOff = file.Sample is { } sample && !sample.Matches(options);
             var shape = file.Sample?.ShapeToOffer(options);
             file.AskForFix(isCutOff, shape, SelectedDestination.PickedFix, SelectedDestination.FixNote(isCutOff, shape));
@@ -294,7 +297,7 @@ public sealed partial class MainViewModel : ObservableObject
     private List<FileItem> NextBatch()
     {
         var unfinished = Files.Where(f => f.State != FileState.Done).ToList();
-        return unfinished.Count > 0 && SelectedDestination.Destination.LimitCoversAllFiles ? [.. Files] : unfinished;
+        return unfinished.Count > 0 && (SelectedDestination.Destination.LimitCoversAllFiles || SelectedDestination.Combine) ? [.. Files] : unfinished;
     }
 
     // A new choice means finished files need converting again.
@@ -429,8 +432,8 @@ public sealed partial class MainViewModel : ObservableObject
         Notice = skipped switch
         {
             0 => null,
-            1 => "Skipped 1 file. It isn't a photo or video.",
-            _ => $"Skipped {skipped} files that aren't photos or videos.",
+            1 => "Skipped 1 file. WorksThere can't open that kind.",
+            _ => $"Skipped {skipped} files that WorksThere can't open.",
         };
     }
 
@@ -446,7 +449,7 @@ public sealed partial class MainViewModel : ObservableObject
                 : (IEnumerable<string>)[path];
             foreach (var file in files)
             {
-                if (PhotoFormats.HasPhotoExtension(file) || VideoFormats.HasVideoExtension(file))
+                if (FileKinds.Of(file) is not null)
                     found.Add(Path.GetFullPath(file));
                 else
                     skipped++;
@@ -505,7 +508,7 @@ public sealed partial class MainViewModel : ObservableObject
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 Notice = Summarize(batch, zip);
-                foreach (var file in batch.Where(f => zip is not null && !f.IsFailed))
+                foreach (var file in batch.Where(f => zip is not null && f is { IsFailed: false, OutputPath: null }))
                     file.PutIn(zip!);
             }, DispatcherPriority.Background);
         }
@@ -513,10 +516,10 @@ public sealed partial class MainViewModel : ObservableObject
         {
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
-                foreach (var file in batch.Where(f => f.IsWorking || options.Zip))
+                foreach (var file in batch.Where(f => f.IsWorking || (f.OutputPath is null && (options.Zip || options.Combines(f.Path)))))
                     file.Reset();
-                Notice = options.Zip
-                    ? "Cancelled. No zip was made."
+                Notice = options.Zip ? "Cancelled. No zip was made."
+                    : options.Pdf is { Combine: true } ? "Cancelled. No PDF was made."
                     : "Cancelled. Files that were already finished are kept.";
             }, DispatcherPriority.Background);
         }
@@ -542,9 +545,12 @@ public sealed partial class MainViewModel : ObservableObject
         var failed = batch.Count(f => f.IsFailed);
         var done = batch.Count - failed;
         var ready = CountOf(done) + (done == 1 ? " is ready" : " are ready");
+        // Videos don't go in a combined PDF.
+        var apart = zip is null ? 0 : batch.Count(f => !f.IsFailed && f.OutputPath is not null);
         if (zip is not null)
-            ready += $" in {Path.GetFileName(zip.OutputPath)}, {Sizes.Describe(zip.OutputBytes)}"
-                + (zip.Message is { } note ? ". " + note.TrimEnd('.') : "");
+            ready = CountOf(done - apart) + (done - apart == 1 ? " is ready" : " are ready") + $" in {Path.GetFileName(zip.OutputPath)}, {Sizes.Describe(zip.OutputBytes)}"
+                + (zip.Message is { } note ? ". " + note.TrimEnd('.') : "")
+                + (apart == 0 ? "" : $". {CountOf(apart)} saved apart");
         return failed == 0 ? $"{ready}."
             : done == 0 ? (failed == 1 ? "The file couldn't be converted." : "None of the files could be converted.")
             : $"{ready}. {failed} couldn't be converted.";
@@ -580,6 +586,21 @@ public sealed partial class MainViewModel : ObservableObject
     {
         Files.Remove(file);
         Notice = null;
+    }
+
+    [RelayCommand(CanExecute = nameof(IsIdle))]
+    private void MoveUp(FileItem file) => Move(file, -1);
+
+    [RelayCommand(CanExecute = nameof(IsIdle))]
+    private void MoveDown(FileItem file) => Move(file, 1);
+
+    private void Move(FileItem file, int steps)
+    {
+        var from = Files.IndexOf(file);
+        if (from + steps < 0 || from + steps >= Files.Count)
+            return;
+        Files.Move(from, from + steps);
+        ResetFiles();
     }
 
     [ObservableProperty]

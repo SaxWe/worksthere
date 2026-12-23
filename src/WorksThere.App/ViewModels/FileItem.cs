@@ -129,6 +129,12 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
         OnPropertyChanged(nameof(CanPlaceCrop));
     }
 
+    public bool IsPdf { get; } = FileKinds.Of(path) == FileKind.Pdf;
+
+    /// <summary>True when the order matters, because this file becomes part of one PDF.</summary>
+    [ObservableProperty]
+    public partial bool CanMove { get; set; }
+
     /// <summary>Finished videos show their folder button in the same place.</summary>
     public bool CanTrim => IsVideo && !CanShow && Sample?.Duration is not null;
 
@@ -230,7 +236,7 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
         Set(FileState.Done, status, result.OutputPath);
     }
 
-    /// <summary>Says which zip this finished file is in, or why there is none.</summary>
+    /// <summary>Says which zip or PDF this finished file is in, or why there is none.</summary>
     public void PutIn(ConversionResult zip)
     {
         if (zip.OutputPath is { } path)

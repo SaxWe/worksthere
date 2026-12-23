@@ -38,6 +38,12 @@ foreach ($library in $libraries | Sort-Object) {
         $texts = @(Get-Item (Join-Path $packages "magick.net-q8-x64/$number/Notice.txt"))
     }
     $texts | Copy-Item -Destination $target
+    # For packages that leave out their license texts.
+    $added = Join-Path $PSScriptRoot "licenses/$id.zip"
+    if (Test-Path $added) {
+        Expand-Archive $added $target
+        $texts = @(Get-ChildItem $target)
+    }
 
     $license = $about.SelectSingleNode("*[local-name()='license']")
     $expression = if ($license.type -eq 'expression') { $license.InnerText } else { 'see its folder' }

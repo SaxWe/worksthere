@@ -22,6 +22,7 @@ public sealed class FileSample
     private readonly uint _height;
     private readonly string _path;
     private PhotoFormat? _photo;
+    private int? _pages; // Only for PDFs.
     private readonly Dictionary<(PhotoFormat, PhotoQuality), double> _bytesPerPixel = [];
     private VideoInfo? _video;
     private bool _isTransparent;
@@ -45,12 +46,25 @@ public sealed class FileSample
     {
         try
         {
-            return VideoFormats.HasVideoExtension(path) ? TakeVideo(path, cancel) : TakePhoto(path);
+            return FileKinds.Of(path) switch
+            {
+                FileKind.Video => TakeVideo(path, cancel),
+                FileKind.Pdf => TakePdf(path),
+                _ => TakePhoto(path),
+            };
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or MagickException or Win32Exception or OutOfMemoryException)
+        catch (Exception e) when (e is PdfException or DllNotFoundException or IOException or UnauthorizedAccessException or MagickException or Win32Exception or OutOfMemoryException)
         {
             return null;
         }
+    }
+
+    /// <summary>Looks at the first page, and takes the others to be like it.</summary>
+    private static FileSample TakePdf(string path)
+    {
+        using var pdf = PdfFile.Open(path);
+        using var image = pdf.Render(0, PdfConverter.DotsPerInch(PhotoQuality.High));
+        return TakePicture(new FileSample(path, image.Width, image.Height) { _pages = pdf.Pages }, image);
     }
 
     private static FileSample? TakePhoto(string path)
@@ -59,8 +73,11 @@ public sealed class FileSample
             return null;
         using var image = opened.Image;
         image.AutoOrient();
-        var sample = new FileSample(path, image.Width, image.Height) { _photo = opened.Format };
+        return TakePicture(new FileSample(path, image.Width, image.Height) { _photo = opened.Format }, image);
+    }
 
+    private static FileSample TakePicture(FileSample sample, MagickImage image)
+    {
         using var part = Mosaic(image);
         part.Strip();
         sample._isTransparent = PhotoConverter.HasTransparency(image);
@@ -103,9 +120,18 @@ public sealed class FileSample
         return new FileSample(path, video.Width, video.Height) { _video = video };
     }
 
+    private MagickImage? OpenPicture()
+    {
+        if (_pages is null)
+            return PhotoConverter.Open(_path)?.Image;
+        using var pdf = PdfFile.Open(_path);
+        return pdf.Render(0, PdfConverter.DotsPerInch(PhotoQuality.High));
+    }
+
     private PhotoFormat FormatFor(BatchOptions options) =>
         options.Destination.KeepsTransparency && _isTransparent && !options.PhotoFormatInUse.IsLossless()
             ? PhotoFormat.Png
+            : options.Pdf is not null && _pages is null ? PhotoFormat.Jpeg // The only kind a PDF keeps as it is.
             : options.PhotoFormatInUse;
 
     /// <summary>True when an estimate for these choices needs <see cref="Measure(BatchOptions, CancellationToken)"/> first.</summary>
@@ -128,7 +154,7 @@ public sealed class FileSample
         {
             if (_video is null)
             {
-                using var image = PhotoConverter.Open(_path)?.Image;
+                using var image = OpenPicture();
                 if (image is null)
                     return;
                 image.AutoOrient();
@@ -145,7 +171,7 @@ public sealed class FileSample
                 _videoRates[encoding] = VideoConverter.SampleVideoRate(_path, _video, encoding, ClipSeconds, cancel);
             }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Win32Exception or MagickException)
+        catch (Exception e) when (e is PdfException or IOException or UnauthorizedAccessException or Win32Exception or MagickException)
         {
             // Converting the file says what's wrong.
         }
@@ -174,6 +200,8 @@ public sealed class FileSample
         var max = _video is null ? options.PhotoLimit : options.MovieLimit;
         if (options.Destination.LimitCoversAllFiles)
             max /= files;
+        if (_pages is not null && options.KeepsPdfs)
+            return new(_length, options.Remove == MetadataKinds.None && !options.Combines(_path));
         var picture = (_video is null ? options.PhotoPicture : options.MoviePicture) ?? new();
         if (options.Destination.MakesStickers)
             return new(max ?? 0); // Only the limit is known, and stickers are small anyway.
@@ -238,12 +266,12 @@ public sealed class FileSample
         }
         else
         {
-            if (shape is null && options.AcceptedAsIs.Contains(_photo!.Value) && options.Remove == MetadataKinds.None && _length <= (max ?? long.MaxValue)
+            if (shape is null && options.Pdf is null && _photo is { } photo && options.AcceptedAsIs.Contains(photo) && options.Remove == MetadataKinds.None && _length <= (max ?? long.MaxValue)
                 && (_photo != PhotoFormat.Png || _length <= (options.Destination.LargestPng ?? long.MaxValue))
-                && PhotoFormats.ExtensionMatches(_path, _photo!.Value) && (width, height) == (_width, _height))
+                && PhotoFormats.ExtensionMatches(_path, photo) && (width, height) == (_width, _height))
             {
                 works = new(_length, true);
-                if (!options.Compresses || _photo != options.PhotoFormatInUse || _photo.Value.IsLossless())
+                if (!options.Compresses || _photo != options.PhotoFormatInUse || photo.IsLossless())
                     return works;
             }
             var format = FormatFor(options);
@@ -251,6 +279,12 @@ public sealed class FileSample
             if (!_bytesPerPixel.TryGetValue((format, quality), out var perPixel))
                 return null;
             bytes = perPixel * _width * _height * (format == PhotoFormat.Bmp ? pixels / ((double)_width * _height) : shrunk);
+            if (_pages is { } pages)
+            {
+                // Quality decides how sharp pages are drawn, unless a resolution makes them smaller anyway.
+                var sharpness = PdfConverter.DotsPerInch(options.Quality) / PdfConverter.DotsPerInch(PhotoQuality.High);
+                return new((long)Math.Min(bytes * (picture.Fit(fixedWidth, fixedHeight) == (fixedWidth, fixedHeight) ? sharpness * sharpness : 1), max ?? double.MaxValue) * pages);
+            }
         }
         return works is not null && bytes >= _length ? works : new((long)Math.Min(bytes, max ?? double.MaxValue));
 

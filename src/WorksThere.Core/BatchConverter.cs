@@ -8,6 +8,7 @@ namespace WorksThere.Core;
 /// <param name="Zip">Whether the new files go into one zip instead of the folder.</param>
 /// <param name="Encoding">How videos are stored, or null for the usual way.</param>
 /// <param name="VideoRate">Bits per second for the picture of a video, or null to follow the quality.</param>
+/// <param name="Pdf">Turns photos into PDFs instead of <paramref name="Format"/>, or null.</param>
 /// <param name="Resolution">A picture limit that comes on top of the destination's own.</param>
 /// <param name="MaxPicture">Replaces the destination's own picture limit, or null to keep it.</param>
 public sealed record BatchOptions(
@@ -25,7 +26,8 @@ public sealed record BatchOptions(
     PictureLimit? Resolution = null,
     VideoEncoding? Encoding = null,
     double? MaxFrameRate = null,
-    long? VideoRate = null)
+    long? VideoRate = null,
+    PdfOptions? Pdf = null)
 {
     /// <summary>True for "Format/Resize", where the person picks the format.</summary>
     internal bool IsPicked => Destination.Kind == DestinationKind.FormatResize;
@@ -39,6 +41,14 @@ public sealed record BatchOptions(
         : VideoFormat == VideoFormat.Mp4 && Destination.KeepsGifs && Path.GetExtension(path).Equals(".gif", StringComparison.OrdinalIgnoreCase)
             ? VideoFormat.Gif
         : VideoFormat;
+
+    /// <summary>True when this file becomes part of one PDF.</summary>
+    public bool Combines(string path) => Pdf is { Combine: true } && FileKinds.Of(path) is FileKind.Photo or FileKind.Pdf;
+
+    /// <summary>True when a PDF stays one instead of becoming pictures.</summary>
+    internal bool KeepsPdfs => IsPicked ? Pdf is not null : Destination.TakesDocuments;
+
+    internal long? DocumentLimit => Destination.LargestDocument ?? PhotoLimit;
 
     /// <summary>What converting a video with these choices means, apart from its name and place.</summary>
     internal VideoRecipe RecipeFor(string path, long? maxBytes, ShapeFix fix, Trim? trim, CropPlace? crop) => new(
@@ -83,7 +93,7 @@ public static class BatchConverter
     /// Converts photos and videos in order. <paramref name="fixes"/>,
     /// <paramref name="trims"/> and <paramref name="crops"/> have one for each path. One failure doesn't stop the rest.
     /// </summary>
-    /// <returns>The zip if one was asked for and there was something to put in it.</returns>
+    /// <returns>The zip or combined PDF if one was asked for and there was something to put in it.</returns>
     public static ConversionResult? Run(
         IReadOnlyList<string> paths,
         BatchOptions options,
@@ -99,6 +109,8 @@ public static class BatchConverter
         var limit = options.PhotoLimit;
         var maxPicture = options.PhotoPicture;
         using var zipper = options.Zip ? new Zipper() : null;
+        using var maker = options.Pdf is { Combine: true } pdf && paths.Any(options.Combines) ? new PdfMaker(pdf, limit) : null;
+        maker?.Reserve(paths.Where(p => FileKinds.Of(p) == FileKind.Pdf && File.Exists(p)).Sum(p => new FileInfo(p).Length));
         var saveFolder = zipper?.Folder ?? options.SaveFolder;
         var left = zipper is null ? limit : limit - Zipper.Overhead(paths);
 
@@ -134,9 +146,15 @@ public static class BatchConverter
 
             // With a shared limit, small files leave more room for the ones after them.
             var maxBytes = destination.LimitCoversAllFiles ? (long?)(left * (shares[i] / shares[i..].Sum())) : limit;
-            var result = VideoFormats.HasVideoExtension(paths[i])
-                ? ConvertVideo(i, maxBytes)
-                : ConvertPhoto(i, maxBytes);
+            var result = FileKinds.Of(paths[i]) switch
+            {
+                _ when options.Combines(paths[i]) =>
+                    maker!.Add(paths[i], RecipeFor(i, null), 1.0 / paths.Skip(i).Count(p => FileKinds.Of(p) == FileKind.Photo), cancel),
+                FileKind.Video => ConvertVideo(i, maxBytes),
+                FileKind.Pdf => ConvertPdf(i, maxBytes),
+                _ when options.Pdf is { } alone => PdfConverter.FromPhoto(paths[i], RecipeFor(i, maxBytes), alone.Paper, cancel),
+                _ => PhotoConverter.Convert(paths[i], RecipeFor(i, maxBytes), cancel),
+            };
             if (destination.LimitCoversAllFiles)
                 left -= result.OutputBytes;
             if (zipper is not null && result.OutputPath is { } output)
@@ -146,11 +164,26 @@ public static class BatchConverter
             }
             finished(i, result);
         }
+        if (maker is not null)
+        {
+            var together = options.NameStyle == NameStyle.Original ? NameEndings.None
+                : new(options.NameStyle == NameStyle.Short ? "_cb" : "_combined", "");
+            return maker.Save(RecipeFor(0, limit) with { Endings = together }, cancel);
+        }
         return paths.Count == 0 ? null : zipper?.Save(paths[0], endings, options.SaveFolder, cancel);
 
-        ConversionResult ConvertPhoto(int i, long? maxBytes) => PhotoConverter.Convert(
-            paths[i],
-            new(
+        ConversionResult ConvertPdf(int i, long? maxBytes)
+        {
+            if (destination.MakesStickers)
+                return ConversionResult.Fail("A PDF can't become a sticker.");
+            if (!options.KeepsPdfs)
+                return PdfConverter.ToPictures(paths[i], RecipeFor(i, maxBytes), share => progress?.Invoke(i, share), cancel);
+            var endings = EndingsFor(paths[i], PdfFormat.Extension);
+            return PdfConverter.Keep(
+                paths[i], RecipeFor(i, destination.LimitCoversAllFiles ? maxBytes : options.DocumentLimit) with { Endings = endings }, cancel);
+        }
+
+        PhotoRecipe RecipeFor(int i, long? maxBytes) => new(
                 options.PhotoFormatInUse,
                 options.AcceptedAsIs,
                 maxBytes,
@@ -167,8 +200,7 @@ public static class BatchConverter
                 LargestPng: destination.LargestPng,
                 KeepsTransparency: destination.KeepsTransparency,
                 Compresses: options.Compresses,
-                Crop: crops?[i]),
-            cancel);
+                Crop: crops?[i]);
 
         ConversionResult ConvertVideo(int i, long? maxBytes) => VideoConverter.Convert(
             paths[i],
