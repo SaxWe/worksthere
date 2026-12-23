@@ -17,9 +17,9 @@ env:
   DOTNET_NOLOGO: 1
 
 jobs:
-  windows:
+  tests:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -32,6 +32,15 @@ jobs:
       # Word and PowerPoint files need it. The tests for them are skipped without it.
       - run: choco install libreoffice-fresh --no-progress --limit-output -y
       - run: dotnet test --no-restore
+
+  # Has no LibreOffice, like most PCs, so the app has to explain what Word files need.
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - run: dotnet restore --locked-mode
 
       - name: Build the test package
         shell: pwsh
@@ -173,7 +182,7 @@ jobs:
   # Every change that reaches main becomes a test version on the Releases page.
   test-version:
     if: github.event_name == 'push'
-    needs: windows
+    needs: [tests, package]
     runs-on: ubuntu-latest
     permissions:
       contents: write

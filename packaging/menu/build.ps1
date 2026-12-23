@@ -22,7 +22,7 @@ if ($LASTEXITCODE -ne 0) { throw 'The right-click menu library could not be buil
 Copy-Item (Join-Path $library 'WorksThere.Menu.dll') $Target
 
 $isTest = -not $SignCommand
-if ($isTest) { $Publisher = 'CN=WorksThere test, not for real use' }
+if ($isTest) { $Publisher = 'CN=WorksThere Sandbox Test' }
 $parts = Join-Path $root 'artifacts/menu-package'
 New-Item $parts -ItemType Directory -Force | Out-Null
 Copy-Item (Join-Path $PSScriptRoot '*.png') $parts
