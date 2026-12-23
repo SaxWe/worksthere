@@ -178,7 +178,7 @@ public sealed class VideoConverterTests : IDisposable
         Assert.InRange(estimate.Bytes / (double)result!.OutputBytes, 0.5, 2);
         Assert.False(estimate.Unchanged);
         if (format == VideoFormat.Mp4)
-            Assert.True(FileSample.Take(result.OutputPath!, TestContext.Current.CancellationToken)!.EstimateFor(options)!.Unchanged);
+            Assert.True(FileSample.Take(result.OutputPath!, TestContext.Current.CancellationToken)!.EstimateFor(options with { Quality = PhotoQuality.High })!.Unchanged);
         Assert.Equal(100_000, sample.EstimateFor(options with { LimitBytes = 100_000 })!.Bytes);
     }
 
@@ -201,6 +201,55 @@ public sealed class VideoConverterTests : IDisposable
         Assert.Equal((160u, 60u, false), Look(0, 160, true));
         Assert.Null(FrameReader.Read(clip, TimeSpan.FromSeconds(60), 160, cancel: TestContext.Current.CancellationToken));
         Assert.Null(FrameReader.Read(At("missing.mp4"), default, 160, cancel: TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData(ShapeFix.Crop, 270u)]
+    [InlineData(ShapeFix.AddBorders, 480u)]
+    public void A_video_can_get_another_shape(ShapeFix fix, uint width)
+    {
+        // Red on the left and right, green in the middle.
+        var clip = At("clip.mp4");
+        Ffmpeg("-f", "lavfi", "-i", "color=red:s=640x480:d=1", "-vf", "drawbox=x=160:w=320:h=480:color=lime:t=fill", "-pix_fmt", "yuv420p", clip);
+        var tall = new VideoRecipe(Shape: PictureShape.Exactly(9, 16), Fix: fix, Border: BorderColor.Black, MaxPicture: new(ShortSide: 480));
+        var result = Convert(clip, tall);
+        var video = Read(result.OutputPath!);
+        Assert.Equal((width, fix == ShapeFix.Crop ? 480u : 852u), (video.Width, video.Height));
+        using var image = new MagickImage(FrameReader.Read(result.OutputPath!, default, null, exactColors: true, cancel: TestContext.Current.CancellationToken)!);
+        using var pixels = image.GetPixels();
+        var (top, left) = (pixels.GetPixel((int)width / 2, 10).ToColor()!, pixels.GetPixel(4, (int)video.Height / 2).ToColor()!);
+        if (fix == ShapeFix.Crop)
+            Assert.True(top.G > 200 && left.G > 200); // The red sides are gone.
+        else
+            Assert.True(top.G < 20 && left.R > 200); // All of it is there, with black above.
+
+        var gif = Convert(clip, tall with { Format = VideoFormat.Gif, Shape = PictureShape.Exactly(1, 1) });
+        Assert.Equal((480u, 480u), (Read(gif.OutputPath!).Width, Read(gif.OutputPath!).Height));
+        Assert.Equal(Outcome.AlreadyWorks, Convert(clip, tall with { Shape = new(3 / 4.0, 2) }).Outcome); // It fits.
+        Assert.Equal(Outcome.AlreadyWorks, Convert(clip, tall with { Shape = new(0.5, 1, PhotosOnly: true) }).Outcome);
+    }
+
+    [Fact]
+    public void A_smaller_copy_is_only_kept_if_it_is_smaller()
+    {
+        var clip = At("clip.mp4");
+        Ffmpeg("-f", "lavfi", "-i", "testsrc2=s=320x240:d=1", "-pix_fmt", "yuv420p", "-crf", "40", clip);
+        var kept = Convert(clip, new(Quality: PhotoQuality.Medium, Compresses: true));
+        Assert.Equal((Outcome.AlreadyWorks, clip), (kept.Outcome, kept.OutputPath));
+        Assert.Single(Directory.GetFiles(Path.GetDirectoryName(clip)!));
+
+        // Still needs a copy without its details, so that one keeps the video as it is.
+        var cleaned = Convert(clip, new(Quality: PhotoQuality.Medium, Compresses: true, Remove: MetadataKinds.All));
+        Assert.Equal(Outcome.Converted, cleaned.Outcome);
+        Assert.InRange(cleaned.OutputBytes, 1, new FileInfo(clip).Length + 1000);
+    }
+
+    [Fact]
+    public void A_size_limit_that_lowers_the_chosen_resolution_is_mentioned()
+    {
+        var clip = Make("clip.mkv", "1920x1080", 4, extra: ["-vf", "noise=alls=40:allf=t"]);
+        var result = Convert(clip, new(MaxBytes: 400_000, MaxPicture: new(ShortSide: 720)));
+        Assert.Matches(@"^Made smaller to fit the size limit \(\d+ × \d+ now, 1920 × 1080 before\)\.$", result.Message);
     }
 
     [Theory]

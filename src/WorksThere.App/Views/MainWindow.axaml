@@ -48,9 +48,9 @@
                         <TextBlock Classes="quiet" IsVisible="{Binding IsTrimmed}" Text="{Binding TrimText}" />
                         <StackPanel IsVisible="{Binding NeedsFix}" Orientation="Horizontal" Spacing="8" Margin="0,4,0,2"
                                     IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsIdle}">
-                          <TextBlock Classes="quiet" Text="The site would cut this off." VerticalAlignment="Center" />
+                          <TextBlock Classes="quiet" Text="{Binding FixNote}" VerticalAlignment="Center" />
                           <ComboBox ItemsSource="{Binding FixNames}" SelectedItem="{Binding FixName}"
-                                    AutomationProperties.Name="Photo Shape" />
+                                    AutomationProperties.Name="Change This File's Shape" />
                         </StackPanel>
                       </StackPanel>
                       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">

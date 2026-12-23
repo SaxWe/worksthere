@@ -133,8 +133,9 @@ public sealed class MainWindowTests : IDisposable
 
         card.SizeUnit = "KB";
         card.SizeText = "300";
+        card.Resolution = "Custom";
         card.WidthText = "240";
-        Assert.Equal((300_000, new PictureLimit(Width: 240)), (card.LimitBytes!.Value, card.MaxPicture));
+        Assert.Equal((300_000, new PictureLimit(Width: 240)), (card.LimitBytes!.Value, card.PickedResolution));
         Assert.Equal("JPG, high quality, under 300 KB each, up to 240 pixels wide", card.Description);
         Assert.Equal(FileState.Waiting, model.Files[0].State); // The new limits need a new file.
         await model.ConvertCommand.ExecuteAsync(null);
@@ -143,7 +144,7 @@ public sealed class MainWindowTests : IDisposable
         card.SizeText = "lots";
         card.HeightText = "-5";
         Assert.True(card.SizeProblem && card.PixelProblem);
-        Assert.Equal((300_000, new PictureLimit(Width: 240)), (card.LimitBytes!.Value, card.MaxPicture));
+        Assert.Equal((300_000, new PictureLimit(Width: 240)), (card.LimitBytes!.Value, card.PickedResolution));
         card.ShowSavedSize();
         Assert.Equal(("300", "KB", "240", ""), (card.SizeText, card.SizeUnit, card.WidthText, card.HeightText));
 
@@ -151,7 +152,7 @@ public sealed class MainWindowTests : IDisposable
         Assert.Equal(("300", "240"), (card.SizeText, card.WidthText));
         card.SizeText = card.WidthText = "";
         Assert.Null(card.LimitBytes);
-        Assert.Null(card.MaxPicture);
+        Assert.Null(card.PickedResolution);
     }
 
     [AvaloniaFact]
@@ -172,8 +173,11 @@ public sealed class MainWindowTests : IDisposable
         var format = Get(model, DestinationKind.FormatResize);
         Assert.Equal("WebP, low quality", format.Description);
         format.Format = "PNG";
-        Assert.False(format.AsksQuality);
+        Assert.True(format.AsksQuality); // For videos.
+        Assert.Contains("PNG keeps every detail", format.Hint);
         Assert.Equal("PNG", format.Description);
+        format.VideoKind = "GIF Without Sound";
+        Assert.False(format.AsksQuality);
     }
 
     [AvaloniaFact]
@@ -207,7 +211,7 @@ public sealed class MainWindowTests : IDisposable
         Assert.Equal("Up to 1440 Pixels", choices.SelectedItem);
         Assert.Equal(["Up to 1440 Pixels", "Up to 1080 Pixels"], choices.Items);
         choices.SelectedItem = "Up to 1080 Pixels";
-        Assert.Equal(new PictureLimit(Width: 1080), social.MaxPicture);
+        Assert.Equal(new PictureLimit(Width: 1080), social.Destination.MaxPicture);
         social.Quality = "Highest";
         Capture(window, "card-Instagram");
         cog.Flyout.Hide();
@@ -249,6 +253,16 @@ public sealed class MainWindowTests : IDisposable
             Capture(window, "card-" + card.Kind);
             var panel = (DestinationSettingsView)((Flyout)cog.Flyout).Content!;
             Assert.Same(card, panel.DataContext);
+            if (card.AsksPicture)
+            {
+                // With everything showing, the panel scrolls instead of growing out of the screen.
+                (card.Shape, card.Resolution) = ("Custom", "Custom");
+                (card.RatioWidthText, card.RatioHeightText) = ("3", "2");
+                Dispatcher.UIThread.RunJobs();
+                Capture(window, $"card-{card.Kind}-custom");
+                Assert.InRange(panel.Bounds.Height, 200, 560);
+                (card.Shape, card.Resolution) = ("Original", "Original");
+            }
             cog.Flyout.Hide();
         }
         // Opening the panels must not change anything.
@@ -408,6 +422,10 @@ public sealed class MainWindowTests : IDisposable
     [InlineData("""{"EverywhereQuality":"Tiny"}""")]
     [InlineData("""{"FormatVideos":"Sticker"}""")]
     [InlineData("""{"MetadataKinds":0}""")]
+    [InlineData("""{"Pictures":null}""")]
+    [InlineData("""{"Pictures":{"X":null}}""")]
+    [InlineData("""{"Pictures":{"X":{"RatioWidth":0}}}""")]
+    [InlineData("""{"Pictures":{"X":{"Width":0}}}""")]
     public void Damaged_settings_fall_back_to_the_defaults(string content)
     {
         var path = Path.Combine(_folder, "settings.json");
@@ -490,10 +508,125 @@ public sealed class MainWindowTests : IDisposable
 
         social.Shape = "4:5";
         Assert.All(model.Files, f => Assert.True(f.NeedsFix));
+        Assert.Equal(["Crop", "Crop"], model.Files.Select(f => f.FixName));
         Assert.Equal("4:5", Get(new MainViewModel(AppSettings.Load(path)), DestinationKind.Social).Shape);
         social.Site = "Discord";
         Assert.All(model.Files, f => Assert.False(f.NeedsFix));
-        Assert.False(social.AsksShape);
+        Assert.Equal("Original", social.Shape);
+    }
+
+    [AvaloniaFact]
+    public async Task Aspect_ratio_and_resolution_can_be_chosen_for_photos_and_videos()
+    {
+        var clip = Path.Combine(_folder, "clip.mp4");
+        VideoTool.Run(["-f", "lavfi", "-i", "testsrc2=s=640x360:d=2", "-pix_fmt", "yuv420p", clip], TestContext.Current.CancellationToken);
+        var wide = Path.Combine(_folder, "wide.png");
+        using (var image = new ImageMagick.MagickImage(ImageMagick.MagickColors.Teal, 1600, 800))
+            image.Write(wide);
+        var path = Path.Combine(_folder, "settings.json");
+        var (window, model) = Open(AppSettings.Load(path));
+        await model.AddPathsAsync([clip, wide]);
+        for (var i = 0; i < 200 && model.Files.Any(f => f.Sample is null); i++)
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        var card = Get(model, DestinationKind.Everywhere);
+        Assert.Equal(("Original", "Original"), (card.Shape, card.Resolution));
+        Assert.All(model.Files, f => Assert.EndsWith("already works there", f.Status));
+
+        card.Shape = "1:1";
+        card.Resolution = "480p";
+        Assert.Equal("JPG or MP4, for almost any device, 1:1, 480p", card.Description);
+        Assert.All(model.Files, f => Assert.Equal((true, "Crop", "This has another aspect ratio."), (f.NeedsFix, f.FixName, f.FixNote)));
+        model.Files[0].FixName = "Add Borders"; // One file's own choice.
+        card.Border = "Black";
+        Capture(window, "4-ratio");
+        await model.ConvertCommand.ExecuteAsync(null);
+        using (var photo = new ImageMagick.MagickImage(Path.Combine(_folder, "wide_resized.jpg")))
+            Assert.Equal((480u, 480u), (photo.Width, photo.Height));
+        var video = FileSample.Take(Path.Combine(_folder, "clip_resized.mp4"), TestContext.Current.CancellationToken)!;
+        var square = new BatchOptions(card.Destination);
+        Assert.True(video.Matches(square));
+
+        // Every place keeps its own choices, and only this one was changed.
+        Assert.Equal("Original", Get(model, DestinationKind.FormatResize).Shape);
+        Assert.False(Get(model, DestinationKind.Email).AsksPicture);
+        var social = Get(model, DestinationKind.Social);
+        social.Site = "Instagram";
+        Assert.Equal("Recommended", social.Shape);
+        Assert.False(model.Files[0].NeedsFix); // The recommendation is for photos.
+        Assert.Equal((true, "Leave As Is"), (model.Files[1].NeedsFix, model.Files[1].FixName));
+        social.Shape = "Custom";
+        Assert.Null(social.PickedShape); // Nothing is typed yet.
+        social.RatioWidthText = "2.35";
+        social.RatioHeightText = "x";
+        Assert.True(social.RatioProblem);
+        social.RatioHeightText = "1";
+        Assert.Equal(PictureShape.Exactly(2.35, 1), social.PickedShape);
+        social.Resolution = "Custom";
+        social.HeightText = "700";
+        social.Site = "X (formerly Twitter)";
+        Assert.Equal(("Recommended", "", ""), (social.Shape, social.RatioWidthText, social.HeightText));
+
+        model = new MainViewModel(AppSettings.Load(path)); // As if opened again.
+        social = Get(model, DestinationKind.Social);
+        social.Site = "Instagram";
+        Assert.Equal(("2.35", "1", "700"), (social.RatioWidthText, social.RatioHeightText, social.HeightText));
+        Assert.Equal(("1:1", "480p", "Crop"), (
+            Get(model, DestinationKind.Everywhere).Shape, Get(model, DestinationKind.Everywhere).Resolution, Get(model, DestinationKind.Everywhere).Fix));
+        social.Site = "Telegram";
+        social.Choice = "Sticker";
+        Assert.False(social.AsksPicture);
+    }
+
+    [AvaloniaFact]
+    public async Task Sizes_follow_every_setting_that_changes_them()
+    {
+        // Both files already work, which used to make the quality do nothing.
+        var clip = Path.Combine(_folder, "clip.mp4");
+        VideoTool.Run(["-f", "lavfi", "-i", "testsrc2=s=1280x720:d=4", "-vf", "noise=alls=20:allf=t", "-pix_fmt", "yuv420p", "-crf", "12", clip],
+            TestContext.Current.CancellationToken);
+        var photo = Path.Combine(_folder, "photo.jpg");
+        using (var image = new ImageMagick.MagickImage("plasma:", new ImageMagick.MagickReadSettings { Width = 1200, Height = 900 }) { Quality = 95 })
+            image.Write(photo);
+        var (_, model) = Open();
+        var card = Get(model, DestinationKind.FormatResize);
+        await model.AddPathsAsync([clip, photo]);
+        async Task<string[]> Sizes()
+        {
+            for (var i = 0; i < 1200 && model.Files.Any(f => f.Sample is null || f.Status.EndsWith("calculating…")); i++)
+                await Task.Delay(25, TestContext.Current.CancellationToken);
+            return [.. model.Files.Select(f => f.Status)];
+        }
+        await Sizes();
+
+        async Task Change(string what, Action change, bool video = true, bool photo = true)
+        {
+            var before = await Sizes();
+            change();
+            var after = await Sizes();
+            Assert.True(video == (before[0] != after[0]), $"{what}, video: {before[0]}, then {after[0]}");
+            Assert.True(photo == (before[1] != after[1]), $"{what}, photo: {before[1]}, then {after[1]}");
+        }
+        await Change("Low", () => card.Quality = "Low");
+        Assert.Same(card, model.SelectedDestination); // Changing a card's settings picks it.
+        await Change("Medium", () => card.Quality = "Medium");
+        await Change("Resolution", () => card.Resolution = "480p");
+        await Change("Shape", () => card.Shape = "1:1");
+        await Change("Borders", () => card.Fix = "Add Borders");
+        await Change("One file's borders", () => model.Files[1].FixName = "Leave As Is", video: false);
+        await Change("Trim", () => model.Files[0].TrimEnd = "0:01", photo: false);
+        await Change("Size limit", () => (card.SizeUnit, card.SizeText) = ("KB", "20"));
+        await Change("No size limit", () => card.SizeText = "");
+        await Change("Photo format", () => card.Format = "WebP", video: false);
+        await Change("Video format", () => card.VideoKind = "GIF Without Sound", photo: false);
+        await Change("Other card", () => Get(model, DestinationKind.Everywhere).Quality = "Low");
+
+        model.Files[0].TrimEnd = "";
+        await model.ConvertCommand.ExecuteAsync(null);
+        Assert.All(model.Files, f => Assert.Equal(FileState.Done, f.State));
+        Assert.True(new FileInfo(Path.Combine(_folder, "clip_compressed.mp4")).Length < new FileInfo(clip).Length / 2);
+        Assert.True(new FileInfo(Path.Combine(_folder, "photo_compressed.jpg")).Length < new FileInfo(photo).Length / 2);
+        Get(model, DestinationKind.Everywhere).Quality = "Medium";
+        Assert.All(model.Files, f => Assert.Equal(FileState.Waiting, f.State)); // Finished files can be converted again.
     }
 
     [AvaloniaFact]
@@ -509,6 +642,7 @@ public sealed class MainWindowTests : IDisposable
             await Task.Delay(50, TestContext.Current.CancellationToken);
         // The wrapper alone would be copied in an instant, so ask for a new size.
         model.SelectedDestination = Get(model, DestinationKind.FormatResize);
+        model.SelectedDestination.Resolution = "Custom";
         model.SelectedDestination.WidthText = "1600";
 
         var converting = model.ConvertCommand.ExecuteAsync(null);

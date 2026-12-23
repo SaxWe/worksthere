@@ -18,9 +18,6 @@ public enum SocialSiteKind
 /// <summary>One option in a site's own setting, with the limits that come with it.</summary>
 public sealed record SiteChoice(string Name, long? LimitBytes = null, PictureLimit? MaxPicture = null, VideoLimit? Video = null, bool IsSticker = false);
 
-/// <summary>An option for the tallest photo a site should get.</summary>
-public sealed record ShapeChoice(string Name, PhotoShape Shape);
-
 /// <summary>
 /// A site under "Send on Social Media". To add one or change a limit, edit <see cref="All"/>.
 /// Limits come from each site's own pages, checked in December 2026. Several only publish them
@@ -28,7 +25,7 @@ public sealed record ShapeChoice(string Name, PhotoShape Shape);
 /// </summary>
 /// <param name="ChoiceTitle">Name of the setting only this site has, or null.</param>
 /// <param name="Choices">Options for that setting, the usual one first. Always has at least one.</param>
-/// <param name="Shapes">Options for the tallest shape, or null when the site shows any shape in full.</param>
+/// <param name="Shape">The shapes of photos the site shows in full, or null when it shows any.</param>
 /// <param name="Hint">Shown in the site's settings.</param>
 public sealed record SocialSite(
     SocialSiteKind Kind,
@@ -39,14 +36,11 @@ public sealed record SocialSite(
     string Hint,
     IReadOnlyList<SiteChoice> Choices,
     string? ChoiceTitle = null,
-    IReadOnlyList<ShapeChoice>? Shapes = null)
+    PictureShape? Shape = null)
 {
     private const long Megabyte = Core.Destination.Megabyte;
 
     private static readonly VideoLimit Reel = new(300 * Megabyte, new(Width: 1920), Minutes(15));
-
-    private static ShapeChoice[] UpTo(double widest) =>
-        [new("3:4 (Tallest)", new(3 / 4.0, widest)), new("4:5", new(4 / 5.0, widest)), new("1:1 (Square)", new(1, widest))];
 
     private static TimeSpan Minutes(int minutes) => TimeSpan.FromMinutes(minutes);
 
@@ -87,14 +81,14 @@ public sealed record SocialSite(
                 new("Up to 1440 Pixels", 8 * Megabyte, new(Width: 1440), Reel),
                 new("Up to 1080 Pixels", 8 * Megabyte, new(Width: 1080), Reel),
             ],
-            "Photo Width", UpTo(1.91)),
+            "Photo Width", new(3 / 4.0, 1.91, PhotosOnly: true)),
 
         // https://docs.x.com/x-api/media/quickstart/best-practices
         new(SocialSiteKind.X, "X (formerly Twitter)", Formats(PhotoFormat.Jpeg, PhotoFormat.Png, PhotoFormat.WebP),
             "_x", "_x", "X takes photos up to 5 MB, and videos up to 512 MB and 20 minutes.",
             [new("Photo", 5 * Megabyte, Video: new(512 * Megabyte, new(ShortSide: 720, LongSide: 1280), Minutes(20)))],
             // "Between 2:1 and 3:4": https://help.x.com/en/using-x/posting-gifs-and-pictures
-            Shapes: UpTo(2)),
+            Shape: new(3 / 4.0, 2, PhotosOnly: true)),
 
         // https://developers.facebook.com/documentation/business-messaging/whatsapp/business-phone-numbers/media
         new(SocialSiteKind.WhatsApp, "WhatsApp", Formats(PhotoFormat.Jpeg, PhotoFormat.Png),
@@ -132,10 +126,10 @@ public sealed record SocialSite(
     public static SocialSite Get(SocialSiteKind kind) => All.Single(s => s.Kind == kind);
 
     /// <summary>What works on this site with one of its choices.</summary>
-    public Destination For(SiteChoice choice, PhotoShape? shape = null) => new(
+    public Destination For(SiteChoice choice) => new(
         DestinationKind.Social, Name, AcceptedAsIs, choice.LimitBytes,
         MaxPicture: choice.MaxPicture, Ending: choice.IsSticker ? "_sticker" : Ending, ShortEnding: choice.IsSticker ? "_st" : ShortEnding,
-        Video: choice.Video, Shape: shape ?? Shapes?[0].Shape, MakesStickers: choice.IsSticker);
+        Video: choice.Video, Shape: Shape, MakesStickers: choice.IsSticker);
 
     private static HashSet<PhotoFormat> Formats(params PhotoFormat[] formats) => [.. formats];
 }

@@ -6,6 +6,7 @@ namespace WorksThere.Core;
 /// <param name="Format">The format picked for "Format/Resize".</param>
 /// <param name="Border">The color used when a photo gets borders.</param>
 /// <param name="Zip">Whether the new files go into one zip instead of the folder.</param>
+/// <param name="Resolution">A picture limit that comes on top of the destination's own.</param>
 /// <param name="MaxPicture">Replaces the destination's own picture limit, or null to keep it.</param>
 public sealed record BatchOptions(
     Destination Destination,
@@ -18,7 +19,8 @@ public sealed record BatchOptions(
     PictureLimit? MaxPicture = null,
     VideoFormat VideoFormat = VideoFormat.Mp4,
     BorderColor Border = BorderColor.White,
-    bool Zip = false)
+    bool Zip = false,
+    PictureLimit? Resolution = null)
 {
     /// <summary>True for "Format/Resize", where the person picks the format.</summary>
     internal bool IsPicked => Destination.Kind == DestinationKind.FormatResize;
@@ -32,10 +34,17 @@ public sealed record BatchOptions(
         : Destination.MakesStickers ? new HashSet<PhotoFormat>()
         : Destination.AcceptedAsIs;
 
+    /// <summary>
+    /// True when even files that already work should get smaller. The higher qualities can't
+    /// improve a file that is finished, so with those it stays as it is.
+    /// </summary>
+    internal bool Compresses => Quality is PhotoQuality.Low or PhotoQuality.Medium;
+
     internal long? PhotoLimit => LimitBytes ?? Destination.LimitBytes;
-    internal PictureLimit? PhotoPicture => MaxPicture ?? Destination.MaxPicture;
+    internal PictureLimit? PhotoPicture => PictureLimit.Both(MaxPicture ?? Destination.MaxPicture, Resolution);
     internal long? MovieLimit => Destination.Video is { } video ? video.Bytes : PhotoLimit;
-    internal PictureLimit? MoviePicture => Destination.Video is { } video ? video.MaxPicture : PhotoPicture;
+    internal PictureLimit? MoviePicture =>
+        Destination.Video is { } video ? PictureLimit.Both(video.MaxPicture, Resolution) : PhotoPicture;
 }
 
 public static class BatchConverter
@@ -62,13 +71,26 @@ public static class BatchConverter
         var saveFolder = zipper?.Folder ?? options.SaveFolder;
         var left = zipper is null ? limit : limit - Zipper.Overhead(paths);
 
-        // A plain format change shows in the name already.
         var picked = options.IsPicked;
-        var resizes = limit is not null || maxPicture is not null;
+        var reshapes = maxPicture is not null || destination.Shape is not null;
+        var resizes = reshapes || limit is not null;
+        // These two are only named for a new size or shape. A plain format change shows in the name already.
+        var (ending, shortEnding) = destination.Kind switch
+        {
+            DestinationKind.Everywhere => reshapes ? ("_resized", "_rs") : ("", ""),
+            DestinationKind.FormatResize when !resizes => ("", ""),
+            _ => (destination.Ending, destination.ShortEnding),
+        };
         var endings = NameEndings.For(
-            picked && !resizes ? destination with { Ending = "", ShortEnding = "" } : destination,
+            destination with { Ending = ending, ShortEnding = shortEnding },
             options.Remove,
             options.NameStyle);
+        // A smaller copy needs a name of its own when nothing else sets it apart.
+        var compressed = options.Compresses && ending.Length == 0
+            ? NameEndings.For(destination with { Ending = "_compressed", ShortEnding = "_cm" }, options.Remove, options.NameStyle)
+            : endings;
+        NameEndings EndingsFor(string path, string extension) =>
+            Path.GetExtension(path).Equals(extension, StringComparison.OrdinalIgnoreCase) ? compressed : endings;
 
         // Videos need far more room than photos, so a shared limit is divided by size when there are any.
         var hasVideos = paths.Any(VideoFormats.HasVideoExtension);
@@ -103,14 +125,15 @@ public static class BatchConverter
                 maxBytes,
                 options.Remove,
                 picked && resizes, // Upload forms often ignore the tag that turns a photo upright.
-                endings,
+                EndingsFor(paths[i], PhotoFormats.ExtensionFor(options.PhotoFormatInUse)),
                 saveFolder,
                 options.Quality,
                 MaxPicture: maxPicture,
                 Shape: destination.Shape,
                 Fix: fixes?[i] ?? ShapeFix.LeaveAsIs,
                 Border: options.Border,
-                IsSticker: destination.MakesStickers),
+                IsSticker: destination.MakesStickers,
+                Compresses: options.Compresses),
             cancel);
 
         ConversionResult ConvertVideo(int i, long? maxBytes) => VideoConverter.Convert(
@@ -122,9 +145,13 @@ public static class BatchConverter
                 options.Remove,
                 destination.Video?.MaxLength,
                 options.Quality,
-                endings,
+                EndingsFor(paths[i], VideoFormats.ExtensionFor(options.VideoFormat)),
                 saveFolder,
-                Trim: trims?[i]),
+                Trim: trims?[i],
+                Shape: destination.Shape,
+                Fix: fixes?[i] ?? ShapeFix.LeaveAsIs,
+                Border: options.Border,
+                Compresses: options.Compresses),
             share => progress?.Invoke(i, share),
             cancel);
     }

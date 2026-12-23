@@ -18,10 +18,10 @@ public static class FileSaver
 
     /// <summary>
     /// Lets <paramref name="write"/> fill a temporary file, then gives it its real name. A half-saved
-    /// file never looks finished. The path is null if nothing could be saved, and the note says why.
+    /// file never looks finished. If it returns false, nothing is kept. The path is null if nothing could be saved, and the note says why.
     /// </summary>
     internal static (string? Path, string? Note) Save(
-        string inputPath, SaveOptions options, Action<string> write, CancellationToken cancel)
+        string inputPath, SaveOptions options, Func<string, bool> write, CancellationToken cancel)
     {
         var name = options.Endings.AddTo(Path.GetFileNameWithoutExtension(inputPath));
         if (name.Length + options.Extension.Length > LongestName)
@@ -49,7 +49,8 @@ public static class FileSaver
 
         try
         {
-            write(temporary);
+            if (!write(temporary))
+                return (null, null);
             if (options.KeepsDate)
                 File.SetLastWriteTimeUtc(temporary, File.GetLastWriteTimeUtc(inputPath));
             cancel.ThrowIfCancellationRequested();

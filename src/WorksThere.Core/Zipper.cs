@@ -40,6 +40,7 @@ internal sealed class Zipper : IDisposable
                         }
                     }
                     bytes = new FileInfo(temporary).Length;
+                    return true;
                 },
                 cancel);
             return saved.Path is null

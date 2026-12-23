@@ -197,10 +197,11 @@ public sealed partial class MainViewModel : ObservableObject
         _settings.NameStyle,
         _settings.SaveToPictures ? _picturesFolder : null,
         SelectedDestination.PickedQuality,
-        SelectedDestination.MaxPicture,
+        null,
         SelectedDestination.PickedVideoFormat,
         SelectedDestination.PickedBorder,
-        SelectedDestination.Zip);
+        SelectedDestination.Zip,
+        SelectedDestination.PickedResolution);
 
     /// <summary>
     /// Looks at files one at a time in the background, so the window stays quick. Measuring
@@ -264,7 +265,8 @@ public sealed partial class MainViewModel : ObservableObject
         var options = Options;
         foreach (var file in Files)
         {
-            file.NeedsFix = file.Sample is { } sample && !sample.ShowsIn(options.Destination.Shape);
+            file.AskForFix(
+                file.Sample is { } sample && !sample.Matches(options), SelectedDestination.PickedFix, SelectedDestination.FixNote);
             file.Expect(
                 file.TrimProblem ? null : file.Sample?.EstimateFor(options, Files.Count, file.Fix, file.Trim),
                 isComing: !file.WasSampled || (file.Sample is not null && NeedsMeasuring(file, options)));
@@ -320,11 +322,12 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    private void DestinationSettingsChanged(DestinationCard card, bool selects)
+    /// <summary>Whoever changes a card's settings wants to use it, so that picks the card too.</summary>
+    private void DestinationSettingsChanged(DestinationCard card)
     {
         if (card == SelectedDestination)
             ResetFiles();
-        else if (selects)
+        else
             SelectedDestination = card;
     }
 

@@ -21,7 +21,7 @@ public sealed record VideoLimit(long? Bytes = null, PictureLimit? MaxPicture = n
 /// <param name="LimitCoversAllFiles">True when the limit is for all files together, as in an email.</param>
 /// <param name="MaxPicture">Largest width and height that work there, or null for no limit.</param>
 /// <param name="Video">Limits for videos where they differ from the ones for photos.</param>
-/// <param name="Shape">Shapes of photos that show in full there, or null when any does.</param>
+/// <param name="Shape">Shapes that show in full there or that the person picked, or null for any.</param>
 /// <param name="MakesStickers">True when files become Telegram stickers.</param>
 /// <param name="Ending">What new file names get, such as "_email", and a shorter version of it.</param>
 public sealed record Destination(
@@ -34,7 +34,7 @@ public sealed record Destination(
     string Ending = "",
     string ShortEnding = "",
     VideoLimit? Video = null,
-    PhotoShape? Shape = null,
+    PictureShape? Shape = null,
     bool MakesStickers = false)
 {
     // Limits count 1 MB as 1,000,000 bytes, the stricter of the two common meanings.
@@ -54,7 +54,7 @@ public sealed record Destination(
             Set(PhotoFormat.Jpeg, PhotoFormat.Png), 14 * Megabyte, LimitCoversAllFiles: true,
             Ending: "_email", ShortEnding: "_em"),
 
-        // The ending is only used when a size is set, because a plain format change shows already.
+        // The ending is only used when the size or shape can change, because a new format shows already.
         new(DestinationKind.FormatResize, "Format/Resize",
             Set(), Ending: "_resized", ShortEnding: "_rs"),
     ];

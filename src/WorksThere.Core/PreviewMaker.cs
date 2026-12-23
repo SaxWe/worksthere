@@ -24,7 +24,7 @@ public static class PreviewMaker
             if (options.Destination.LimitCoversAllFiles)
                 alone = alone with { LimitBytes = options.PhotoLimit / files };
             return VideoFormats.HasVideoExtension(path)
-                ? OfVideo(path, alone, trim, cancel)
+                ? OfVideo(path, alone, fix, trim, cancel)
                 : OfPhoto(path, alone, fix, cancel);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or MagickException)
@@ -46,7 +46,7 @@ public static class PreviewMaker
         return (new(ToPng(path), ToPng(output), result.OutputBytes), null);
     }
 
-    private static (Comparison?, string?) OfVideo(string path, BatchOptions options, Trim? trim, CancellationToken cancel)
+    private static (Comparison?, string?) OfVideo(string path, BatchOptions options, ShapeFix fix, Trim? trim, CancellationToken cancel)
     {
         if (options.VideoFormat == VideoFormat.Mp3)
             return (null, "An MP3 has no picture to compare.");
@@ -55,7 +55,7 @@ public static class PreviewMaker
 
         var middle = part.Start + part.Length / 2;
         var size = new FileInfo(path).Length;
-        if (FileSample.Take(path, cancel)?.EstimateFor(options, trim: trim) is { } estimate && estimate.Bytes == size)
+        if (FileSample.Take(path, cancel)?.EstimateFor(options, 1, fix, trim) is { } estimate && estimate.Bytes == size)
         {
             // The picture is kept exactly as it is.
             var same = FrameReader.Read(path, middle, null, exactColors: true, cancel: cancel);
@@ -78,7 +78,7 @@ public static class PreviewMaker
         if (share.MaxPicture is null)
             share = share with { Destination = share.Destination with { MaxPicture = null } };
         var result = Convert(
-            path, share, ShapeFix.LeaveAsIs,
+            path, share, fix,
             new(TimeSpan.FromSeconds(start), TimeSpan.FromSeconds(start + piece)), cancel);
         if (result.OutputPath is not { } output)
             return (null, result.Message);

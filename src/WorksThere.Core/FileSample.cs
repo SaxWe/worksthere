@@ -111,8 +111,11 @@ public sealed class FileSample
         }
     }
 
-    /// <summary>False when the site would cut off part of this photo.</summary>
-    public bool ShowsIn(PhotoShape? shape) => _photo is null || shape is null || shape.Shows(_width, _height);
+    /// <summary>False when this file has another shape than the site shows or the person picked.</summary>
+    public bool Matches(BatchOptions options) =>
+        options.Destination.Shape is not { } shape
+        || (_video is not null && (shape.PhotosOnly || options.VideoFormat == VideoFormat.Mp3))
+        || shape.Shows(_width, _height);
 
     /// <summary>The expected result, or null when it needs measuring first. This is one of <paramref name="files"/> files with the same choices.</summary>
     public Estimate? EstimateFor(BatchOptions options, int files = 1, ShapeFix fix = ShapeFix.LeaveAsIs, Trim? trim = null)
@@ -123,7 +126,7 @@ public sealed class FileSample
         var picture = (_video is null ? options.PhotoPicture : options.MoviePicture) ?? new();
         if (options.Destination.MakesStickers)
             return new(max ?? 0); // Only the limit is known, and stickers are small anyway.
-        var fixing = _photo is not null && fix != ShapeFix.LeaveAsIs && !ShowsIn(options.Destination.Shape);
+        var fixing = fix != ShapeFix.LeaveAsIs && !Matches(options);
         var (fixedWidth, fixedHeight) = fixing ? options.Destination.Shape!.Apply(fix, _width, _height) : (_width, _height);
         var (width, height) = picture.Fit(fixedWidth, fixedHeight);
         var pixels = (double)width * height;
@@ -133,18 +136,23 @@ public sealed class FileSample
         var shrunk = Math.Pow(pixels / ((double)_width * _height), 0.8);
 
         double bytes;
+        Estimate? works = null; // Set when the file could stay as it is.
         if (_video is { } video)
         {
             var length = (trim ?? new()).In(video.Duration)?.Length ?? TimeSpan.Zero;
             if (options.VideoFormat == VideoFormat.Mp3)
                 return new((long)Math.Min(VideoConverter.Mp3Rate(options.Quality) / 8.0 * length.TotalSeconds, max ?? double.MaxValue));
             var isGif = options.VideoFormat == VideoFormat.Gif;
-            if (!isGif && length == video.Duration && VideoConverter.PlaysAnywhere(video, _length, max, picture))
-                return new(_length, options.Remove == MetadataKinds.None && VideoConverter.IsMp4(_path, video));
+            if (!isGif && !fixing && length == video.Duration && VideoConverter.PlaysAnywhere(video, _length, max, picture))
+            {
+                works = new(_length, options.Remove == MetadataKinds.None && VideoConverter.IsMp4(_path, video));
+                if (!options.Compresses)
+                    return works;
+            }
             if ((isGif ? _gifRate : _mp4Rate) is not { } rate)
                 return null;
             bytes = isGif
-                ? rate * length.TotalSeconds
+                ? rate * length.TotalSeconds * GifPixels(width, height) / GifPixels(_width, _height)
                 : (rate * shrunk * VideoConverter.SizeFactor(options.Quality) + (video.AudioCodec is null ? 0 : 20_000))
                     * length.TotalSeconds;
         }
@@ -152,11 +160,21 @@ public sealed class FileSample
         {
             if (!fixing && options.AcceptedAsIs.Contains(_photo!.Value) && options.Remove == MetadataKinds.None && _length <= (max ?? long.MaxValue)
                 && PhotoFormats.ExtensionMatches(_path, _photo!.Value) && (width, height) == (_width, _height))
-                return new(_length, true);
+            {
+                works = new(_length, true);
+                if (!options.Compresses || _photo != options.PhotoFormatInUse || _photo == PhotoFormat.Png)
+                    return works;
+            }
             var format = options.PhotoFormatInUse;
             var quality = format == PhotoFormat.Png ? PhotoQuality.High : options.Quality;
             bytes = _bytesPerPixel[(format, quality)] * _width * _height * shrunk;
         }
-        return new((long)Math.Min(bytes, max ?? double.MaxValue));
+        return works is not null && bytes >= _length ? works : new((long)Math.Min(bytes, max ?? double.MaxValue));
+
+        static double GifPixels(uint width, uint height)
+        {
+            var size = VideoConverter.GifSize.Fit(width, height);
+            return (double)size.Width * size.Height;
+        }
     }
 }

@@ -31,8 +31,8 @@ public sealed class AppSettings
     public bool DiscordGifs { get; set; }
     public VideoFormat FormatVideos { get; set; }
 
-    /// <summary>The name of the tallest photo shape picked for each site that has one.</summary>
-    public Dictionary<SocialSiteKind, string> SiteShapes { get; set; } = [];
+    /// <summary>The aspect ratio and resolution picked for each destination and site, by its name in the code.</summary>
+    public Dictionary<string, PictureChoices> Pictures { get; set; } = [];
 
     /// <summary>The color of borders added to photos.</summary>
     public BorderColor Border { get; set; }
@@ -42,10 +42,8 @@ public sealed class AppSettings
 
     public bool ZipEmails { get; set; }
 
-    /// <summary>The optional limits of "Format/Resize". Null means no limit.</summary>
+    /// <summary>The optional limit of "Format/Resize". Null means no limit.</summary>
     public long? ResizeLimitBytes { get; set; }
-    public uint? ResizeWidth { get; set; }
-    public uint? ResizeHeight { get; set; }
 
     public PhotoQuality EverywhereQuality { get; set; } = PhotoQuality.High;
     public PhotoQuality FormatQuality { get; set; } = PhotoQuality.High;
@@ -97,7 +95,8 @@ public sealed class AppSettings
         && FormatVideos is (VideoFormat.Mp4 or VideoFormat.Gif or VideoFormat.Mp3)
         && MetadataKinds is > MetadataKinds.None and <= MetadataKinds.All
         && SiteChoices is not null
-        && SiteShapes is not null
+        && Pictures is not null
+        && Pictures.Values.All(p => p is not null && p.IsValid())
         && Enum.IsDefined(Border)
         && SiteQualities is not null
         && SiteQualities.Values.All(Enum.IsDefined)
@@ -105,9 +104,7 @@ public sealed class AppSettings
         && Enum.IsDefined(FormatQuality)
         && Format is (PhotoFormat.Jpeg or PhotoFormat.Png or PhotoFormat.WebP)
         && EmailLimitBytes is >= Sizes.Smallest and <= Sizes.Largest
-        && (ResizeLimitBytes is null or (>= Sizes.Smallest and <= Sizes.Largest))
-        && (ResizeWidth is null or (>= 1 and <= Sizes.LongestSide))
-        && (ResizeHeight is null or (>= 1 and <= Sizes.LongestSide));
+        && (ResizeLimitBytes is null or (>= Sizes.Smallest and <= Sizes.Largest));
 
     /// <summary>Saves the choices. If that isn't possible they still apply until the app closes.</summary>
     public void Save()
@@ -123,4 +120,30 @@ public sealed class AppSettings
         {
         }
     }
+}
+
+/// <summary>An aspect ratio and resolution, by the names in their lists. Null means the usual choice.</summary>
+public sealed class PictureChoices
+{
+    public string? Ratio { get; set; }
+
+    /// <summary>The two numbers of a custom aspect ratio, such as 3 and 2.</summary>
+    public double? RatioWidth { get; set; }
+    public double? RatioHeight { get; set; }
+
+    /// <summary>What happens to files with another shape, unless one gets its own choice in the list.</summary>
+    public ShapeFix? Fix { get; set; }
+
+    public string? Resolution { get; set; }
+
+    /// <summary>The largest sides of a custom resolution. Null means no limit.</summary>
+    public uint? Width { get; set; }
+    public uint? Height { get; set; }
+
+    public bool IsValid() =>
+        (RatioWidth is null || Sizes.IsRatioPart(RatioWidth.Value))
+        && (RatioHeight is null || Sizes.IsRatioPart(RatioHeight.Value))
+        && (Fix is null || Enum.IsDefined(Fix.Value))
+        && Width is (null or (>= 1 and <= Sizes.LongestSide))
+        && Height is (null or (>= 1 and <= Sizes.LongestSide));
 }

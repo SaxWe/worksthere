@@ -18,7 +18,11 @@ internal sealed record VideoInfo(
     double FramesPerSecond,
     bool IsHdr,
     string? AudioCodec,
-    IReadOnlyDictionary<string, string> Tags);
+    IReadOnlyDictionary<string, string> Tags)
+{
+    /// <summary>FFmpeg filters that give the picture another shape first, or nothing.</summary>
+    public string Reshape { get; init; } = "";
+}
 
 /// <summary>Runs the FFmpeg program that comes with WorksThere.</summary>
 internal static partial class VideoTool

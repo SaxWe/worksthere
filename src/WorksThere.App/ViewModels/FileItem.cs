@@ -36,17 +36,46 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null) 
     [ObservableProperty]
     public partial double Progress { get; set; }
 
-    /// <summary>True when the picked site would cut off part of this photo.</summary>
+    /// <summary>True when this file has another shape than the picked one.</summary>
     [ObservableProperty]
-    public partial bool NeedsFix { get; set; }
+    public partial bool NeedsFix { get; private set; }
 
     [ObservableProperty]
-    public partial string FixName { get; set; } = Fixes[0].Name;
+    public partial string FixNote { get; private set; } = "";
 
-    public IReadOnlyList<string> FixNames { get; } = [.. Fixes.Select(f => f.Name)];
-    public ShapeFix Fix => NeedsFix ? Fixes.Single(f => f.Name == FixName).Fix : ShapeFix.LeaveAsIs;
+    private ShapeFix _usualFix;
+    private ShapeFix? _ownFix;
 
-    partial void OnFixNameChanged(string value) => choiceChanged?.Invoke();
+    /// <summary>What happens to this file's shape: its own choice if it has one, or else the destination's.</summary>
+    public string FixName
+    {
+        get => NameOf(_ownFix ?? _usualFix);
+        set
+        {
+            // A list briefly reports null while it's being built or closed.
+            if (value is null || value == FixName)
+                return;
+            _ownFix = FixNamed(value);
+            OnPropertyChanged();
+            choiceChanged?.Invoke();
+        }
+    }
+
+    internal static IReadOnlyList<string> AllFixNames { get; } = [.. Fixes.Select(f => f.Name)];
+    internal static string NameOf(ShapeFix fix) => Fixes.Single(f => f.Fix == fix).Name;
+    internal static ShapeFix FixNamed(string name) => Fixes.Single(f => f.Name == name).Fix;
+
+    public IReadOnlyList<string> FixNames => AllFixNames;
+    public ShapeFix Fix => NeedsFix ? _ownFix ?? _usualFix : ShapeFix.LeaveAsIs;
+
+    public void AskForFix(bool isNeeded, ShapeFix usual, string note)
+    {
+        (NeedsFix, FixNote) = (isNeeded, note);
+        if (usual == _usualFix)
+            return;
+        _usualFix = usual;
+        OnPropertyChanged(nameof(FixName));
+    }
 
     /// <summary>Finished videos show their folder button in the same place.</summary>
     public bool CanTrim => IsVideo && !CanShow && Sample?.Duration is not null;

@@ -1,6 +1,6 @@
 namespace WorksThere.Core;
 
-/// <summary>What to do with a photo that a site would cut off.</summary>
+/// <summary>What to do with a photo or video that has another shape.</summary>
 public enum ShapeFix
 {
     LeaveAsIs,
@@ -14,9 +14,12 @@ public enum BorderColor
     Black,
 }
 
-/// <summary>The shapes a site shows in full, as width divided by height.</summary>
-public sealed record PhotoShape(double Tallest, double Widest)
+/// <summary>The shapes that are wanted, as width divided by height.</summary>
+/// <param name="PhotosOnly">True when videos can have any shape.</param>
+public sealed record PictureShape(double Tallest, double Widest, bool PhotosOnly = false)
 {
+    public static PictureShape Exactly(double width, double height) => new(width / height, width / height);
+
     // Allows for a pixel or two, because sides are whole numbers.
     private const double Tolerance = 0.005;
 

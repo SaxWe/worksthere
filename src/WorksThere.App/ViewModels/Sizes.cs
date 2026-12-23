@@ -50,6 +50,13 @@ public static class Sizes
             : $"{time.Minutes}:{time.Seconds:00}") + part;
     }
 
+    public static bool IsRatioPart(double number) => number is >= 0.1 and <= 10_000;
+
+    /// <summary>Reads one side of an aspect ratio such as "3" or "2.35".</summary>
+    public static double? ParseRatioPart(string? text) =>
+        double.TryParse((text ?? "").Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number)
+            && IsRatioPart(number) ? number : null;
+
     /// <summary>Reads a typed width or height in pixels.</summary>
     public static uint? ParsePixels(string? text) =>
         uint.TryParse((text ?? "").Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var pixels)

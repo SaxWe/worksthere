@@ -13,6 +13,14 @@ public sealed record PictureLimit(
     uint? Sides = null,
     ulong? Pixels = null)
 {
+    /// <summary>Applies both limits.</summary>
+    public static PictureLimit? Both(PictureLimit? one, PictureLimit? other) => one is null || other is null ? one ?? other : new(
+        Least(one.Width, other.Width), Least(one.Height, other.Height), Least(one.ShortSide, other.ShortSide),
+        Least(one.LongSide, other.LongSide), Least(one.Sides, other.Sides), Least(one.Pixels, other.Pixels));
+
+    private static T? Least<T>(T? one, T? other) where T : struct, IComparable<T> =>
+        one is null || other is null ? one ?? other : one.Value.CompareTo(other.Value) < 0 ? one : other;
+
     public bool Allows(uint width, uint height) => Fit(width, height) == (width, height);
 
     /// <summary>The largest size with the same shape that is allowed. Never larger than the picture.</summary>

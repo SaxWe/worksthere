@@ -17,10 +17,15 @@ public sealed record PhotoRecipe(
     PhotoQuality Quality = PhotoQuality.High,
     string? FallbackFolder = null,
     PictureLimit? MaxPicture = null,
-    PhotoShape? Shape = null,
+    PictureShape? Shape = null,
     ShapeFix Fix = ShapeFix.LeaveAsIs,
     BorderColor Border = BorderColor.White,
-    bool IsSticker = false);
+    bool IsSticker = false,
+    bool Compresses = false)
+{
+    /// <summary>Whether a photo that already works gets a smaller copy. PNG has no quality to lower.</summary>
+    internal bool MakesSmaller(PhotoFormat source) => Compresses && !IsSticker && source == Format && source != PhotoFormat.Png;
+}
 
 public enum Outcome
 {
@@ -33,6 +38,8 @@ public enum Outcome
 /// <param name="Message">A note for the person, in plain words. Null when there is nothing to add.</param>
 public sealed record ConversionResult(Outcome Outcome, string? OutputPath, long OutputBytes, string? Message = null)
 {
+    internal const string AlreadySmall = "Already as small as this quality makes it, so no copy was needed.";
+
     public static ConversionResult Fail(string message) => new(Outcome.Failed, null, 0, message);
 }
 
@@ -92,7 +99,8 @@ public static class PhotoConverter
         if (PhotoFormats.Detect(data, inputPath) is not { } source)
             return ConversionResult.Fail("This isn't a photo WorksThere can open.");
 
-        if (AlreadyWorks(inputPath, data, source, recipe))
+        var works = AlreadyWorks(inputPath, data, source, recipe);
+        if (works && !recipe.MakesSmaller(source))
             return new(Outcome.AlreadyWorks, inputPath, data.Length, "Already works there, so no copy was needed.");
 
         cancel.ThrowIfCancellationRequested();
@@ -128,12 +136,19 @@ public static class PhotoConverter
         if (encoded is null)
             return ConversionResult.Fail("This photo can't be made that small. Try a larger size limit.");
 
+        if (works && encoded.Length >= data.Length)
+            return new(Outcome.AlreadyWorks, inputPath, data.Length, ConversionResult.AlreadySmall);
+
         var notes = new List<string>();
         var saved = FileSaver.Save(
             inputPath,
             new(recipe.Endings ?? NameEndings.None, PhotoFormats.ExtensionFor(recipe.Format), recipe.SaveFolder,
                 recipe.FallbackFolder, KeepsDate: !recipe.Remove.HasFlag(MetadataKinds.DateTaken)),
-            temporary => File.WriteAllBytes(temporary, encoded),
+            temporary =>
+            {
+                File.WriteAllBytes(temporary, encoded);
+                return true;
+            },
             cancel);
         if (saved.Path is not { } output)
             return ConversionResult.Fail(saved.Note!);
@@ -145,7 +160,9 @@ public static class PhotoConverter
         if (HasMorePages(data, source))
             notes.Add("Only the first picture in this file was converted.");
         if (shrunk || image.Width != width || image.Height != height)
-            notes.Add($"Made smaller to fit ({width} × {height} before).");
+            notes.Add(shrunk
+                ? $"Made smaller to fit the size limit ({image.Width} × {image.Height} now, {width} × {height} before)."
+                : $"Made smaller to fit ({width} × {height} before).");
         return new(Outcome.Converted, output, encoded.Length, notes.Count == 0 ? null : string.Join(" ", notes));
     }
 

@@ -3,43 +3,85 @@
              xmlns:vm="using:WorksThere.App.ViewModels"
              x:Class="WorksThere.App.Views.DestinationSettingsView"
              x:DataType="vm:DestinationCard"
-             Width="260">
-  <StackPanel Spacing="12" Margin="4">
+             Width="320" MaxHeight="560">
+  <ScrollViewer>
+  <StackPanel Spacing="12" Margin="4,4,12,4">
     <TextBlock Text="{Binding SettingsName}" FontWeight="SemiBold" />
 
     <StackPanel IsVisible="{Binding AsksChoice}" Spacing="6">
-      <TextBlock Text="{Binding ChoiceTitle}" />
-      <ComboBox ItemsSource="{Binding ChoiceNames}" SelectedItem="{Binding Choice}" HorizontalAlignment="Stretch"
-                AutomationProperties.Name="{Binding ChoiceTitle}" />
-    </StackPanel>
-
-    <StackPanel IsVisible="{Binding AsksShape}" Spacing="6">
-      <TextBlock Text="Tallest Photo Shape" />
-      <ComboBox ItemsSource="{Binding ShapeNames}" SelectedItem="{Binding Shape}" HorizontalAlignment="Stretch"
-                AutomationProperties.Name="Tallest Photo Shape" />
-      <TextBlock Classes="quiet" TextWrapping="Wrap"
-                 Text="Taller photos get a choice in the list: crop, add borders or leave as is." />
-      <TextBlock Text="Border Color" />
-      <ComboBox ItemsSource="{Binding BorderNames}" SelectedItem="{Binding Border}" HorizontalAlignment="Stretch"
-                AutomationProperties.Name="Border Color" />
+      <Grid ColumnDefinitions="120,*">
+        <TextBlock Text="{Binding ChoiceTitle}" VerticalAlignment="Center" />
+        <ComboBox Grid.Column="1" ItemsSource="{Binding ChoiceNames}" SelectedItem="{Binding Choice}" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="{Binding ChoiceTitle}" />
+      </Grid>
     </StackPanel>
 
     <StackPanel IsVisible="{Binding AsksFormat}" Spacing="6">
-      <TextBlock Text="Save Photos As" />
-      <ComboBox ItemsSource="{Binding FormatNames}" SelectedItem="{Binding Format}" HorizontalAlignment="Stretch"
-                AutomationProperties.Name="Save Photos As" />
+      <Grid ColumnDefinitions="120,*">
+        <TextBlock Text="Save Photos As" VerticalAlignment="Center" />
+        <ComboBox Grid.Column="1" ItemsSource="{Binding FormatNames}" SelectedItem="{Binding Format}" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="Save Photos As" />
+      </Grid>
     </StackPanel>
 
     <StackPanel IsVisible="{Binding AsksVideoKind}" Spacing="6">
-      <TextBlock Text="Save Videos As" />
-      <ComboBox ItemsSource="{Binding VideoKindNames}" SelectedItem="{Binding VideoKind}" HorizontalAlignment="Stretch"
-                AutomationProperties.Name="Save Videos As" />
+      <Grid ColumnDefinitions="120,*">
+        <TextBlock Text="Save Videos As" VerticalAlignment="Center" />
+        <ComboBox Grid.Column="1" ItemsSource="{Binding VideoKindNames}" SelectedItem="{Binding VideoKind}" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="Save Videos As" />
+      </Grid>
+    </StackPanel>
+
+    <StackPanel IsVisible="{Binding AsksPicture}" Spacing="6">
+      <Grid ColumnDefinitions="120,*">
+        <TextBlock Text="Aspect Ratio" VerticalAlignment="Center" />
+        <ComboBox Grid.Column="1" ItemsSource="{Binding ShapeNames}" SelectedItem="{Binding Shape}" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="Aspect Ratio" />
+      </Grid>
+      <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="8" IsVisible="{Binding AsksRatio}">
+        <TextBox Text="{Binding RatioWidthText}" PlaceholderText="3" AutomationProperties.Name="Aspect Ratio Width" />
+        <TextBlock Grid.Column="1" Text=":" VerticalAlignment="Center" />
+        <TextBox Grid.Column="2" Text="{Binding RatioHeightText}" PlaceholderText="2"
+                 AutomationProperties.Name="Aspect Ratio Height" />
+      </Grid>
+      <TextBlock Classes="quiet problem" IsVisible="{Binding RatioProblem}" TextWrapping="Wrap"
+                 Text="Type numbers such as 3 and 2." />
+    </StackPanel>
+
+    <StackPanel IsVisible="{Binding AsksFix}" Spacing="6">
+      <TextBlock Text="Files That Don't Match" />
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <ComboBox ItemsSource="{Binding FixNames}" SelectedItem="{Binding Fix}" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="Files That Don't Match" />
+        <ComboBox Grid.Column="1" ItemsSource="{Binding BorderNames}" SelectedItem="{Binding Border}"
+                  AutomationProperties.Name="Border Color" ToolTip.Tip="Border Color" />
+      </Grid>
+      <TextBlock Classes="quiet" Text="{Binding ShapeHint}" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <StackPanel IsVisible="{Binding AsksPicture}" Spacing="6">
+      <Grid ColumnDefinitions="120,*">
+        <TextBlock Text="Resolution" VerticalAlignment="Center" />
+        <ComboBox Grid.Column="1" ItemsSource="{Binding ResolutionNames}" SelectedItem="{Binding Resolution}" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="Resolution" />
+      </Grid>
+      <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="8" IsVisible="{Binding AsksPixels}">
+        <TextBox Text="{Binding WidthText}" PlaceholderText="Any" AutomationProperties.Name="Largest Width" />
+        <TextBlock Grid.Column="1" Text="×" VerticalAlignment="Center" />
+        <TextBox Grid.Column="2" Text="{Binding HeightText}" PlaceholderText="Any"
+                 AutomationProperties.Name="Largest Height" />
+      </Grid>
+      <TextBlock Classes="quiet problem" IsVisible="{Binding PixelProblem}" TextWrapping="Wrap"
+                 Text="Type whole numbers such as 1920, or leave them empty." />
+      <TextBlock Classes="quiet" Text="{Binding ResolutionHint}" TextWrapping="Wrap" />
     </StackPanel>
 
     <StackPanel IsVisible="{Binding AsksQuality}" Spacing="6">
-      <TextBlock Text="Quality" />
-      <ComboBox ItemsSource="{Binding QualityNames}" SelectedItem="{Binding Quality}" HorizontalAlignment="Stretch"
-                AutomationProperties.Name="Quality" />
+      <Grid ColumnDefinitions="120,*">
+        <TextBlock Text="Quality" VerticalAlignment="Center" />
+        <ComboBox Grid.Column="1" ItemsSource="{Binding QualityNames}" SelectedItem="{Binding Quality}" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="Quality" />
+      </Grid>
       <TextBlock Classes="quiet" Text="{Binding QualityHint}" TextWrapping="Wrap" />
     </StackPanel>
 
@@ -55,18 +97,7 @@
                  Text="Type a size such as 2 or 1.5." />
     </StackPanel>
 
-    <StackPanel IsVisible="{Binding AsksPixels}" Spacing="6">
-      <TextBlock Text="Largest Width and Height (Optional)" />
-      <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="8">
-        <TextBox Text="{Binding WidthText}" PlaceholderText="Any" AutomationProperties.Name="Largest Width" />
-        <TextBlock Grid.Column="1" Text="×" VerticalAlignment="Center" />
-        <TextBox Grid.Column="2" Text="{Binding HeightText}" PlaceholderText="Any"
-                 AutomationProperties.Name="Largest Height" />
-      </Grid>
-      <TextBlock Classes="quiet problem" IsVisible="{Binding PixelProblem}" TextWrapping="Wrap"
-                 Text="Type whole numbers such as 1920, or leave them empty." />
-    </StackPanel>
-
     <TextBlock Classes="quiet" Text="{Binding Hint}" TextWrapping="Wrap" />
   </StackPanel>
+  </ScrollViewer>
 </UserControl>
