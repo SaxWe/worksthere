@@ -17,25 +17,18 @@ public sealed record NameEndings(string Place, string Metadata)
 {
     public static NameEndings None { get; } = new("", "");
 
-    public static NameEndings For(DestinationKind destination, MetadataKinds removed, NameStyle style)
+    public static NameEndings For(Destination destination, MetadataKinds removed, NameStyle style)
     {
         if (style == NameStyle.Original)
             return None;
 
-        var (place, shortPlace) = destination switch
-        {
-            DestinationKind.Discord => ("_discord", "_di"),
-            DestinationKind.Email => ("_email", "_em"),
-            DestinationKind.Form => ("_form", "_fo"),
-            _ => ("", ""),
-        };
         var (metadata, shortMetadata) = removed switch
         {
             MetadataKinds.None => ("", ""),
             MetadataKinds.All => ("_nometa", "_nm"),
             _ => ("_lessmeta", "_lm"), // Some details are still there, so the name must not say otherwise.
         };
-        return style == NameStyle.Short ? new(shortPlace, shortMetadata) : new(place, metadata);
+        return style == NameStyle.Short ? new(destination.ShortEnding, shortMetadata) : new(destination.Ending, metadata);
     }
 
     /// <summary>Adds the endings, without repeating one the photo has from an earlier conversion.</summary>

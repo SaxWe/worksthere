@@ -22,6 +22,13 @@ public sealed partial class MainWindow : Window
     private void OnCardSettingsOpened(object? sender, EventArgs e) =>
         ((sender as Flyout)?.Target?.DataContext as DestinationCard)?.ShowSavedSize();
 
+    // A press on the list of sites doesn't reach the card behind it.
+    private void OnSiteListOpened(object? sender, EventArgs e)
+    {
+        if (Model is { } model && (sender as Control)?.DataContext is DestinationCard card)
+            model.SelectedDestination = card;
+    }
+
     private void ShowDropping(bool dropping) => DropArea.Classes.Set("dropping", dropping);
 
     private void OnDragOver(object? sender, DragEventArgs e)

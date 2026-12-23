@@ -7,10 +7,10 @@
   <StackPanel Spacing="12" Margin="4">
     <TextBlock Text="{Binding SettingsName}" FontWeight="SemiBold" />
 
-    <StackPanel IsVisible="{Binding AsksPlan}" Spacing="6">
-      <TextBlock Text="Discord Plan" />
-      <ComboBox ItemsSource="{Binding PlanNames}" SelectedItem="{Binding Plan}" HorizontalAlignment="Stretch"
-                AutomationProperties.Name="Discord Plan" />
+    <StackPanel IsVisible="{Binding AsksChoice}" Spacing="6">
+      <TextBlock Text="{Binding ChoiceTitle}" />
+      <ComboBox ItemsSource="{Binding ChoiceNames}" SelectedItem="{Binding Choice}" HorizontalAlignment="Stretch"
+                AutomationProperties.Name="{Binding ChoiceTitle}" />
     </StackPanel>
 
     <StackPanel IsVisible="{Binding AsksFormat}" Spacing="6">
@@ -26,14 +26,27 @@
     </StackPanel>
 
     <StackPanel IsVisible="{Binding AsksSize}" Spacing="6">
-      <TextBlock Text="Size Limit" />
+      <TextBlock Text="{Binding SizeTitle}" />
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-        <TextBox Text="{Binding SizeText}" AutomationProperties.Name="Size Limit" />
+        <TextBox Text="{Binding SizeText}" PlaceholderText="{Binding SizePlaceholder}"
+                 AutomationProperties.Name="{Binding SizeTitle}" />
         <ComboBox Grid.Column="1" ItemsSource="{Binding SizeUnits}" SelectedItem="{Binding SizeUnit}"
                   AutomationProperties.Name="Size Unit" />
       </Grid>
       <TextBlock Classes="quiet problem" IsVisible="{Binding SizeProblem}" TextWrapping="Wrap"
                  Text="Type a size such as 2 or 1.5." />
+    </StackPanel>
+
+    <StackPanel IsVisible="{Binding AsksPixels}" Spacing="6">
+      <TextBlock Text="Largest Width and Height (Optional)" />
+      <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="8">
+        <TextBox Text="{Binding WidthText}" PlaceholderText="Any" AutomationProperties.Name="Largest Width" />
+        <TextBlock Grid.Column="1" Text="×" VerticalAlignment="Center" />
+        <TextBox Grid.Column="2" Text="{Binding HeightText}" PlaceholderText="Any"
+                 AutomationProperties.Name="Largest Height" />
+      </Grid>
+      <TextBlock Classes="quiet problem" IsVisible="{Binding PixelProblem}" TextWrapping="Wrap"
+                 Text="Type whole numbers such as 1920, or leave them empty." />
     </StackPanel>
 
     <TextBlock Classes="quiet" Text="{Binding Hint}" TextWrapping="Wrap" />

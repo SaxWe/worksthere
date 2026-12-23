@@ -401,7 +401,11 @@ public sealed class PhotoConverterTests : IDisposable
         return results;
     }
 
-    private static Destination Get(DestinationKind kind) => Destination.All.Single(d => d.Kind == kind);
+    private static Destination Get(DestinationKind kind) =>
+        kind == DestinationKind.Social ? On(SocialSiteKind.Discord) : Destination.All.Single(d => d.Kind == kind);
+
+    private static Destination On(SocialSiteKind site, int choice = 0) =>
+        SocialSite.Get(site).For(SocialSite.Get(site).Choices[choice]);
 
     [Fact]
     public void Email_photos_fit_together()
@@ -422,7 +426,7 @@ public sealed class PhotoConverterTests : IDisposable
         var bad = Path.Combine(_folder, "bad.heic");
         File.WriteAllText(bad, "nope");
 
-        var results = RunBatch([bad, NoisePhoto("a.png", 900)], new(Get(DestinationKind.Form), LimitBytes: 100_000));
+        var results = RunBatch([bad, NoisePhoto("a.png", 900)], new(Get(DestinationKind.FormatResize), LimitBytes: 100_000));
 
         Assert.Equal(Outcome.Failed, results[0].Outcome);
         Assert.Equal(Outcome.Converted, results[1].Outcome);
@@ -432,14 +436,13 @@ public sealed class PhotoConverterTests : IDisposable
     [Theory]
     [InlineData("example", DestinationKind.AnyPc, MetadataKinds.None, "example.jpg")]
     [InlineData("example", DestinationKind.AnyPc, MetadataKinds.All, "example_nometa.jpg")]
-    [InlineData("example", DestinationKind.Discord, MetadataKinds.None, "example_discord.jpg")]
-    [InlineData("example", DestinationKind.Discord, MetadataKinds.All, "example_discord_nometa.jpg")]
-    [InlineData("example", DestinationKind.Discord, MetadataKinds.Location, "example_discord_lessmeta.jpg")]
+    [InlineData("example", DestinationKind.Social, MetadataKinds.None, "example_discord.jpg")]
+    [InlineData("example", DestinationKind.Social, MetadataKinds.All, "example_discord_nometa.jpg")]
+    [InlineData("example", DestinationKind.Social, MetadataKinds.Location, "example_discord_lessmeta.jpg")]
     [InlineData("example", DestinationKind.Email, MetadataKinds.None, "example_email.jpg")]
-    [InlineData("example", DestinationKind.Form, MetadataKinds.None, "example_form.jpg")]
-    [InlineData("example", DestinationKind.SpecificFormat, MetadataKinds.None, "example.jpg")]
-    [InlineData("example_discord", DestinationKind.Discord, MetadataKinds.All, "example_discord_nometa.jpg")]
-    [InlineData("example_discord_nometa", DestinationKind.Discord, MetadataKinds.All, "example_discord_nometa.jpg")]
+    [InlineData("example", DestinationKind.FormatResize, MetadataKinds.None, "example_resized.jpg")]
+    [InlineData("example_discord", DestinationKind.Social, MetadataKinds.All, "example_discord_nometa.jpg")]
+    [InlineData("example_discord_nometa", DestinationKind.Social, MetadataKinds.All, "example_discord_nometa.jpg")]
     public void Names_say_what_was_done(string name, DestinationKind kind, MetadataKinds remove, string expected)
     {
         var results = RunBatch([PhonePhoto(name + ".heic")], new(Get(kind), LimitBytes: 1_000_000, Remove: remove));
@@ -447,10 +450,10 @@ public sealed class PhotoConverterTests : IDisposable
     }
 
     [Theory]
-    [InlineData(NameStyle.Short, DestinationKind.Discord, MetadataKinds.All, "example_di_nm.jpg")]
+    [InlineData(NameStyle.Short, DestinationKind.Social, MetadataKinds.All, "example_di_nm.jpg")]
     [InlineData(NameStyle.Short, DestinationKind.Email, MetadataKinds.Camera, "example_em_lm.jpg")]
-    [InlineData(NameStyle.Short, DestinationKind.Form, MetadataKinds.None, "example_fo.jpg")]
-    [InlineData(NameStyle.Original, DestinationKind.Discord, MetadataKinds.All, "example.jpg")]
+    [InlineData(NameStyle.Short, DestinationKind.FormatResize, MetadataKinds.None, "example_rs.jpg")]
+    [InlineData(NameStyle.Original, DestinationKind.Social, MetadataKinds.All, "example.jpg")]
     public void Names_follow_the_chosen_style(NameStyle style, DestinationKind kind, MetadataKinds remove, string expected)
     {
         var options = new BatchOptions(Get(kind), LimitBytes: 1_000_000, Remove: remove, NameStyle: style);
@@ -459,6 +462,79 @@ public sealed class PhotoConverterTests : IDisposable
 
         // The same name again gets a number.
         Assert.Equal(expected.Replace(".jpg", " (2).jpg"), Path.GetFileName(RunBatch([input], options)[0].OutputPath));
+    }
+
+    [Theory]
+    [InlineData(null, null, null, "example.jpg", 480, 640)]
+    [InlineData(200_000L, null, null, "example_resized.jpg", 480, 640)]
+    [InlineData(null, 240u, null, "example_resized.jpg", 240, 320)]
+    [InlineData(null, null, 320u, "example_resized.jpg", 240, 320)]
+    [InlineData(null, 300u, 200u, "example_resized.jpg", 150, 200)]
+    [InlineData(null, 5000u, 5000u, "example_resized.jpg", 480, 640)]
+    public void Format_and_resize_can_be_used_alone_or_together(
+        long? bytes, uint? width, uint? height, string expected, int newWidth, int newHeight)
+    {
+        PictureLimit? limit = (width ?? height) is null ? null : new(width, height);
+        var options = new BatchOptions(Get(DestinationKind.FormatResize), bytes, MaxPicture: limit);
+        var result = RunBatch([PhonePhoto("example.heic")], options)[0];
+
+        Assert.Equal(expected, Path.GetFileName(result.OutputPath));
+        using var output = new MagickImage(result.OutputPath!);
+        Assert.Equal(((uint)newWidth, (uint)newHeight), (output.Width, output.Height));
+        Assert.Equal(newWidth == 480 ? null : "Made smaller to fit (480 × 640 before).", result.Message);
+    }
+
+    [Fact]
+    public void A_photo_stored_on_its_side_is_measured_the_way_it_looks()
+    {
+        using var image = new MagickImage(MagickColors.Teal, 640, 480) { Orientation = ImageMagick.Orientation.RightTop };
+        var exif = new ExifProfile();
+        exif.SetValue(ExifTag.Orientation, (ushort)6);
+        image.SetProfile(exif);
+        var path = Save(image, "side.jpg", MagickFormat.Jpeg);
+        var recipe = To(PhotoFormat.Jpeg);
+
+        Assert.Equal(Outcome.AlreadyWorks, Convert(path, recipe with { MaxPicture = new(Width: 480) }).Outcome);
+        Assert.Equal(Outcome.Converted, Convert(path, recipe with { MaxPicture = new(Height: 480) }).Outcome);
+    }
+
+    [Theory]
+    [InlineData(SocialSiteKind.Telegram, 8000, 6000, 5714, 4285)]
+    [InlineData(SocialSiteKind.Facebook, 8000, 6000, 8000, 6000)]
+    [InlineData(SocialSiteKind.Instagram, 3024, 4032, 1440, 1920)]
+    [InlineData(SocialSiteKind.Bluesky, 3024, 4032, 3000, 4000)]
+    [InlineData(SocialSiteKind.TikTok, 3024, 4032, 1080, 1440)]
+    [InlineData(SocialSiteKind.TikTok, 4032, 3024, 1440, 1080)]
+    [InlineData(SocialSiteKind.TikTok, 1000, 4000, 480, 1920)]
+    [InlineData(SocialSiteKind.Snapchat, 6048, 8064, 4320, 5760)]
+    [InlineData(SocialSiteKind.LinkedIn, 8064, 6048, 6942, 5207)]
+    [InlineData(SocialSiteKind.LinkedIn, 4032, 3024, 4032, 3024)]
+    public void Pictures_fit_each_site_and_keep_their_shape(
+        SocialSiteKind site, uint width, uint height, int newWidth, int newHeight)
+    {
+        var limit = On(site).MaxPicture ?? new();
+        var fit = limit.Fit(width, height);
+        Assert.Equal(((uint)newWidth, (uint)newHeight), fit);
+        Assert.True(limit.Allows(fit.Width, fit.Height));
+    }
+
+    [Fact]
+    public void Every_site_gives_a_file_that_fits_and_is_named_after_it()
+    {
+        Assert.Equal(Enum.GetValues<SocialSiteKind>(), SocialSite.All.Select(s => s.Kind));
+        Assert.Equal(SocialSite.All.Count, SocialSite.All.Select(s => s.ShortEnding).Distinct().Count());
+        var input = NoisePhoto("noise.png", 2400); // About 17 MB, so every limit but Discord's matters.
+        foreach (var site in SocialSite.All)
+        {
+            var folder = Path.Combine(_folder, site.Kind.ToString());
+            var place = On(site.Kind) with { AcceptedAsIs = new HashSet<PhotoFormat>() };
+            var result = RunBatch([input], new(place, SaveFolder: folder))[0];
+            Assert.Equal(Outcome.Converted, result.Outcome);
+            Assert.Equal($"noise_{site.Kind.ToString().ToLowerInvariant()}.jpg", Path.GetFileName(result.OutputPath));
+            Assert.True(result.OutputBytes <= (place.LimitBytes ?? long.MaxValue));
+            using var output = new MagickImage(result.OutputPath!);
+            Assert.True(place.MaxPicture?.Allows(output.Width, output.Height) ?? true);
+        }
     }
 
     [Fact]

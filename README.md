@@ -10,19 +10,20 @@ has no accounts, ads or tracking.
 | Going to | What you get |
 | --- | --- |
 | Open on Any PC | A high quality JPG |
-| Send on Discord | Under 19 MB each |
+| Send on Social Media | A photo that fits the site you pick, such as Discord, Instagram or X |
 | Attach to an Email | Under 14 MB altogether |
-| Upload to a Form | A JPG under the size you set |
-| Just Pick a Format | JPG, PNG or WebP |
+| Format/Resize | JPG, PNG or WebP, with a size limit, width or height if you want |
 
-The cog on each one changes its settings, such as your Discord plan, a size limit or the photo quality.
+The cog on each one changes its settings, such as a size limit or the photo quality. Each social media site has
+its own, such as your Discord plan. Reddit doesn't publish a limit for photos, so none is applied there. The limits and where
+they come from are in [`SocialSite.cs`](src/WorksThere.Core/SocialSite.cs).
 
 It opens HEIC, AVIF, JPG, PNG, WebP, TIFF and BMP. Photos that already work at the destination are
 left alone. New files keep details such as the date and place unless you tick
 "Remove Metadata". Its advanced options choose which details go.
 
 Names say what was done: `photo.heic` becomes `photo.jpg`, `photo_discord.jpg`, `photo_email.jpg` or
-`photo_form.jpg`. `_nometa` is added when all metadata is removed, and `_lessmeta` when only some is. Settings can
+`photo_resized.jpg`. Every social media site has its own ending. `_nometa` is added when all metadata is removed, and `_lessmeta` when only some is. Settings can
 make these shorter or turn them off.
 
 New files go next to the originals, or to a WorksThere folder in Pictures if you choose that in Settings.

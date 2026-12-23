@@ -3,6 +3,7 @@ using ImageMagick;
 namespace WorksThere.Core;
 
 /// <summary>What one conversion should produce.</summary>
+/// <param name="NeedsUpright">True when the rotation must be in the picture itself, not in a tag.</param>
 /// <param name="SaveFolder">Where to save, or null for the original's folder.</param>
 /// <param name="FallbackFolder">Where to save when that folder is read-only. Normally Pictures\WorksThere.</param>
 public sealed record PhotoRecipe(
@@ -14,7 +15,8 @@ public sealed record PhotoRecipe(
     NameEndings? Endings = null,
     string? SaveFolder = null,
     PhotoQuality Quality = PhotoQuality.High,
-    string? FallbackFolder = null);
+    string? FallbackFolder = null,
+    PictureLimit? MaxPicture = null);
 
 public enum Outcome
 {
@@ -104,6 +106,10 @@ public static class PhotoConverter
         Prepare(image, recipe);
         cancel.ThrowIfCancellationRequested();
 
+        var (width, height) = (image.Width, image.Height);
+        if (recipe.MaxPicture?.Fit(width, height) is { } fit && fit != (width, height))
+            image.Resize(new MagickGeometry(fit.Width, fit.Height) { IgnoreAspectRatio = true });
+
         var (encoded, shrunk) = Encode(image, recipe, cancel);
         if (encoded is null)
             return ConversionResult.Fail("This photo can't be made that small. Try a larger size limit.");
@@ -135,8 +141,8 @@ public static class PhotoConverter
             notes.Add("Part of this photo may be damaged, so check the result.");
         if (HasMorePages(data, source))
             notes.Add("Only the first picture in this file was converted.");
-        if (shrunk)
-            notes.Add($"Made smaller to fit ({image.Width} × {image.Height} before).");
+        if (shrunk || image.Width != width || image.Height != height)
+            notes.Add($"Made smaller to fit ({width} × {height} before).");
         return new(Outcome.Converted, output, encoded.Length, notes.Count == 0 ? null : string.Join(" ", notes));
     }
 
@@ -146,7 +152,7 @@ public static class PhotoConverter
             return false;
         if (data.Length > recipe.MaxBytes)
             return false;
-        if (!recipe.NeedsUpright && recipe.Remove == MetadataKinds.None)
+        if (!recipe.NeedsUpright && recipe.MaxPicture is null && recipe.Remove == MetadataKinds.None)
             return true;
 
         using var image = new MagickImage();
@@ -157,6 +163,8 @@ public static class PhotoConverter
             image.Ping(data, ReadSettings(source));
         if (recipe.NeedsUpright && image.Orientation is not (ImageMagick.Orientation.Undefined or ImageMagick.Orientation.TopLeft))
             return false;
+        if (recipe.MaxPicture is { } max && !Allows(max, image))
+            return false;
         if (recipe.Remove == MetadataKinds.None)
             return true;
 
@@ -164,6 +172,13 @@ public static class PhotoConverter
         var hasExtraPictures = source == PhotoFormat.Jpeg && data.AsSpan().IndexOf("MPF\0"u8) >= 0;
         return !hasExtraPictures && !Metadata.Has(image, recipe.Remove);
     }
+
+    // A photo stored on its side has its width and height swapped.
+    private static bool Allows(PictureLimit max, MagickImage image) =>
+        image.Orientation is ImageMagick.Orientation.LeftTop or ImageMagick.Orientation.RightTop
+            or ImageMagick.Orientation.RightBottom or ImageMagick.Orientation.LeftBottom
+            ? max.Allows(image.Height, image.Width)
+            : max.Allows(image.Width, image.Height);
 
     // Naming the format stops ImageMagick from guessing and handing the file to another reader.
     private static MagickReadSettings ReadSettings(PhotoFormat format) => new()

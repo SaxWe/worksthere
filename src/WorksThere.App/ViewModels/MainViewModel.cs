@@ -198,10 +198,12 @@ public sealed partial class MainViewModel : ObservableObject
     // A new choice means finished files need converting again.
     partial void OnSelectedDestinationChanged(DestinationCard value) => ResetFiles();
 
-    private void DestinationSettingsChanged(DestinationCard card)
+    private void DestinationSettingsChanged(DestinationCard card, bool siteChanged)
     {
         if (card == SelectedDestination)
             ResetFiles();
+        else if (siteChanged)
+            SelectedDestination = card; // Picking a site means that's where the photos are going.
     }
 
     partial void OnRemoveLocationChanged(bool value) => MetadataChoiceChanged();
@@ -332,7 +334,8 @@ public sealed partial class MainViewModel : ObservableObject
             RemoveMetadata ? ChosenMetadata : MetadataKinds.None,
             _settings.NameStyle,
             _settings.SaveToPictures ? _picturesFolder : null,
-            SelectedDestination.PickedQuality);
+            SelectedDestination.PickedQuality,
+            SelectedDestination.MaxPicture);
 
         foreach (var file in batch)
             file.Reset();

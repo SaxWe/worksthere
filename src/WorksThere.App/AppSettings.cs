@@ -5,13 +5,6 @@ using WorksThere.Core;
 
 namespace WorksThere.App;
 
-public enum DiscordPlan
-{
-    Free,
-    NitroBasic,
-    Nitro,
-}
-
 /// <summary>Choices the app remembers, kept in a small file on this PC.</summary>
 public sealed class AppSettings
 {
@@ -28,9 +21,20 @@ public sealed class AppSettings
     /// <summary>Whether new files go to Pictures\WorksThere instead of the original's folder.</summary>
     public bool SaveToPictures { get; set; }
 
-    public DiscordPlan DiscordPlan { get; set; } = DiscordPlan.Free;
+    /// <summary>The site last picked under "Send on Social Media".</summary>
+    public SocialSiteKind Site { get; set; } = SocialSiteKind.Discord;
+
+    /// <summary>The name of the option picked for each site's own setting, such as the Discord plan.</summary>
+    public Dictionary<SocialSiteKind, string> SiteChoices { get; set; } = [];
+
+    public Dictionary<SocialSiteKind, PhotoQuality> SiteQualities { get; set; } = [];
     public long EmailLimitBytes { get; set; } = 14 * Destination.Megabyte;
-    public long FormLimitBytes { get; set; } = 2 * Destination.Megabyte;
+
+    /// <summary>The optional limits of "Format/Resize". Null means no limit.</summary>
+    public long? ResizeLimitBytes { get; set; }
+    public uint? ResizeWidth { get; set; }
+    public uint? ResizeHeight { get; set; }
+
     public PhotoQuality AnyPcQuality { get; set; } = PhotoQuality.High;
     public PhotoQuality FormatQuality { get; set; } = PhotoQuality.High;
     public PhotoFormat Format { get; set; } = PhotoFormat.Jpeg;
@@ -60,12 +64,17 @@ public sealed class AppSettings
 
     private bool IsValid() =>
         Enum.IsDefined(NameStyle)
-        && Enum.IsDefined(DiscordPlan)
+        && Enum.IsDefined(Site)
+        && SiteChoices is not null
+        && SiteQualities is not null
+        && SiteQualities.Values.All(Enum.IsDefined)
         && Enum.IsDefined(AnyPcQuality)
         && Enum.IsDefined(FormatQuality)
         && Format is (PhotoFormat.Jpeg or PhotoFormat.Png or PhotoFormat.WebP)
         && EmailLimitBytes is >= Sizes.Smallest and <= Sizes.Largest
-        && FormLimitBytes is >= Sizes.Smallest and <= Sizes.Largest;
+        && (ResizeLimitBytes is null or (>= Sizes.Smallest and <= Sizes.Largest))
+        && (ResizeWidth is null or (>= 1 and <= Sizes.LongestSide))
+        && (ResizeHeight is null or (>= 1 and <= Sizes.LongestSide));
 
     /// <summary>Saves the choices. If that isn't possible they still apply until the app closes.</summary>
     public void Save()

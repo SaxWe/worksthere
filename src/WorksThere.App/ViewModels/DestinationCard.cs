@@ -6,14 +6,6 @@ namespace WorksThere.App.ViewModels;
 /// <summary>One card under "Where Are They Going?", with the choices behind its cog.</summary>
 public sealed partial class DestinationCard : ObservableObject
 {
-    private static readonly (DiscordPlan Plan, string Name, long Limit)[] Plans =
-    [
-        // Slightly under Discord's 20 MB, 50 MB and 1 GB, so nothing lands right on the edge.
-        (DiscordPlan.Free, "Free (20 MB)", 19 * Destination.Megabyte),
-        (DiscordPlan.NitroBasic, "Nitro Basic (50 MB)", 49 * Destination.Megabyte),
-        (DiscordPlan.Nitro, "Nitro (1 GB)", 990 * Destination.Megabyte),
-    ];
-
     private static readonly (PhotoQuality Quality, string Name)[] Qualities =
     [
         (PhotoQuality.Highest, "Highest"),
@@ -28,56 +20,89 @@ public sealed partial class DestinationCard : ObservableObject
         (PhotoFormat.WebP, "WebP"),
     ];
 
-    private readonly AppSettings _settings;
-    private readonly Action<DestinationCard> _changed;
+    // Made once, because a list that is replaced while in use loses what was picked.
+    private static readonly Dictionary<SocialSiteKind, string[]> SiteChoiceNames =
+        SocialSite.All.ToDictionary(s => s.Kind, s => s.Choices.Select(c => c.Name).ToArray());
 
-    public DestinationCard(Destination destination, AppSettings settings, Action<DestinationCard> changed)
+    private readonly Destination _destination;
+    private readonly AppSettings _settings;
+    private readonly Action<DestinationCard, bool> _changed;
+    private bool _showing;
+
+    /// <param name="changed">Called after a choice, with true when it was another site.</param>
+    public DestinationCard(Destination destination, AppSettings settings, Action<DestinationCard, bool> changed)
     {
-        Destination = destination;
+        _destination = destination;
         _settings = settings;
         _changed = changed;
         ShowSavedSize();
     }
 
-    public Destination Destination { get; }
-    public DestinationKind Kind => Destination.Kind;
-    public string Title => Destination.Title;
-    public string SettingsName => Title + " Settings";
+    /// <summary>What works there with the current choices, except typed sizes.</summary>
+    public Destination Destination => AsksSite ? PickedSite.For(PickedChoice) : _destination;
+    public DestinationKind Kind => _destination.Kind;
+    public string Title => _destination.Title;
+    public string SettingsName => (AsksSite ? PickedSite.Name : Title) + " Settings";
 
-    public bool AsksPlan => Kind == DestinationKind.Discord;
-    public bool AsksSize => Kind is DestinationKind.Email or DestinationKind.Form;
-    public bool AsksFormat => Kind == DestinationKind.SpecificFormat;
-    public bool AsksQuality => Kind == DestinationKind.AnyPc || (AsksFormat && PickedFormat != PhotoFormat.Png);
+    public bool AsksSite => Kind == DestinationKind.Social;
+    public bool AsksChoice => AsksSite && PickedSite.ChoiceTitle is not null;
+    public bool AsksSize => Kind == DestinationKind.Email || AsksFormat;
+    public bool AsksPixels => AsksFormat;
+    public bool AsksFormat => Kind == DestinationKind.FormatResize;
+    public bool AsksQuality => Kind == DestinationKind.AnyPc || AsksSite || (AsksFormat && PickedFormat != PhotoFormat.Png);
 
     /// <summary>What the person gets with the current choices.</summary>
     public string Description => Kind switch
     {
-        DestinationKind.AnyPc => Quality switch
+        DestinationKind.Social when LimitBytes is { } limit => $"Under {Sizes.Describe(limit)} each",
+        DestinationKind.AnyPc or DestinationKind.Social => Quality switch
         {
             "Highest" => "Highest quality JPG",
             "High" => "High quality JPG",
             _ => "Smaller JPG",
         },
-        DestinationKind.Discord => $"Under {Sizes.Describe(LimitBytes!.Value)} each",
         DestinationKind.Email => $"Under {Sizes.Describe(LimitBytes!.Value)} altogether",
-        DestinationKind.Form => $"JPG under {Sizes.Describe(LimitBytes!.Value)} each",
-        _ => AsksQuality ? $"{Format}, {Quality.ToLowerInvariant().Replace(" file", "")} quality" : Format,
+        _ => string.Join(", ", FormatParts()),
     };
+
+    private IEnumerable<string> FormatParts()
+    {
+        yield return Format;
+        if (AsksQuality)
+            yield return Quality.ToLowerInvariant().Replace(" file", "") + " quality";
+        if (LimitBytes is { } limit)
+            yield return $"under {Sizes.Describe(limit)} each";
+        if (MaxPicture is { } max)
+            yield return max switch
+            {
+                { Width: { } width, Height: { } height } => $"up to {width} × {height}",
+                { Width: { } width } => $"up to {width} pixels wide",
+                _ => $"up to {max.Height} pixels tall",
+            };
+    }
 
     public string Hint => Kind switch
     {
         DestinationKind.AnyPc => "Higher quality makes larger files.",
-        DestinationKind.Discord => "Photos stay a little under your plan's limit.",
+        DestinationKind.Social => PickedSite.Hint,
         DestinationKind.Email => "For all photos together. Many mail services stop at 20 to 25 MB, and sending adds about a third.",
-        DestinationKind.Form => "For each photo. Use the size the form asks for.",
-        _ => AsksQuality ? "Higher quality makes larger files." : "PNG keeps every detail, so files are large.",
+        _ => "Sizes are for each photo. Photos keep their shape and are never enlarged."
+            + (AsksQuality ? "" : " PNG keeps every detail, so files are large."),
     };
 
     public long? LimitBytes => Kind switch
     {
-        DestinationKind.Discord => Plans.Single(p => p.Plan == _settings.DiscordPlan).Limit,
+        DestinationKind.Social => PickedChoice.LimitBytes,
         DestinationKind.Email => _settings.EmailLimitBytes,
-        DestinationKind.Form => _settings.FormLimitBytes,
+        DestinationKind.FormatResize => _settings.ResizeLimitBytes,
+        _ => null,
+    };
+
+    public PictureLimit? MaxPicture => Kind switch
+    {
+        DestinationKind.Social => PickedChoice.MaxPicture,
+        DestinationKind.FormatResize when (_settings.ResizeWidth ?? _settings.ResizeHeight) is not null =>
+            new(_settings.ResizeWidth, _settings.ResizeHeight),
         _ => null,
     };
 
@@ -86,19 +111,42 @@ public sealed partial class DestinationCard : ObservableObject
     public PhotoQuality PickedQuality => Kind switch
     {
         DestinationKind.AnyPc => _settings.AnyPcQuality,
-        DestinationKind.SpecificFormat => _settings.FormatQuality,
+        DestinationKind.Social => _settings.SiteQualities.GetValueOrDefault(_settings.Site, PhotoQuality.High),
+        DestinationKind.FormatResize => _settings.FormatQuality,
         _ => PhotoQuality.High,
     };
 
-    public IReadOnlyList<string> PlanNames { get; } = [.. Plans.Select(p => p.Name)];
+    private SocialSite PickedSite => SocialSite.Get(_settings.Site);
+
+    private SiteChoice PickedChoice =>
+        PickedSite.Choices.FirstOrDefault(c => c.Name == _settings.SiteChoices.GetValueOrDefault(_settings.Site))
+        ?? PickedSite.Choices[0];
+
+    public IReadOnlyList<string> SiteNames { get; } = [.. SocialSite.All.Select(s => s.Name)];
+    public string? ChoiceTitle => PickedSite.ChoiceTitle;
+    public IReadOnlyList<string> ChoiceNames => SiteChoiceNames[_settings.Site];
     public IReadOnlyList<string> QualityNames { get; } = [.. Qualities.Select(q => q.Name)];
     public IReadOnlyList<string> FormatNames { get; } = [.. Formats.Select(f => f.Name)];
     public IReadOnlyList<string> SizeUnits { get; } = ["MB", "KB"];
+    public string SizeTitle => AsksFormat ? "Size Limit (Optional)" : "Size Limit";
+    public string? SizePlaceholder => AsksFormat ? "None" : null;
 
-    public string Plan
+    public string Site
     {
-        get => Plans.Single(p => p.Plan == _settings.DiscordPlan).Name;
-        set => Choose(value, Plan, () => _settings.DiscordPlan = Plans.Single(p => p.Name == value).Plan);
+        get => PickedSite.Name;
+        set => Choose(value, Site, () => _settings.Site = SocialSite.All.Single(s => s.Name == value).Kind, isSite: true);
+    }
+
+    /// <summary>The picked option of the setting only this site has, such as the Discord plan.</summary>
+    public string Choice
+    {
+        get => PickedChoice.Name;
+        set
+        {
+            // The list can still report another site's option while it changes over.
+            if (PickedSite.Choices.Any(c => c.Name == value))
+                Choose(value, Choice, () => _settings.SiteChoices[_settings.Site] = value);
+        }
     }
 
     public string Quality
@@ -109,6 +157,8 @@ public sealed partial class DestinationCard : ObservableObject
             var quality = Qualities.Single(q => q.Name == value).Quality;
             if (Kind == DestinationKind.AnyPc)
                 _settings.AnyPcQuality = quality;
+            else if (AsksSite)
+                _settings.SiteQualities[_settings.Site] = quality;
             else
                 _settings.FormatQuality = quality;
         });
@@ -128,52 +178,85 @@ public sealed partial class DestinationCard : ObservableObject
     [NotifyPropertyChangedFor(nameof(SizeProblem))]
     public partial string SizeUnit { get; set; } = "MB";
 
-    public bool SizeProblem => AsksSize && Sizes.Parse(SizeText, SizeUnit) is null;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PixelProblem))]
+    public partial string WidthText { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PixelProblem))]
+    public partial string HeightText { get; set; } = "";
+
+    public bool SizeProblem => AsksSize && !IsLeftOut(SizeText) && Sizes.Parse(SizeText, SizeUnit) is null;
+    public bool PixelProblem => AsksPixels && (IsWrong(WidthText) || IsWrong(HeightText));
+
+    // Only "Format/Resize" works without a limit.
+    private bool IsLeftOut(string? text) => AsksFormat && string.IsNullOrWhiteSpace(text);
+    private bool IsWrong(string? text) => !IsLeftOut(text) && Sizes.ParsePixels(text) is null;
 
     partial void OnSizeTextChanged(string value) => SizeTyped();
     partial void OnSizeUnitChanged(string value) => SizeTyped();
+    partial void OnWidthTextChanged(string value) => PixelsTyped();
+    partial void OnHeightTextChanged(string value) => PixelsTyped();
 
-    /// <summary>Shows the size in use, for when the panel opens after something unreadable was typed.</summary>
+    /// <summary>Shows the sizes in use, for when the panel opens after something unreadable was typed.</summary>
     public void ShowSavedSize()
     {
         if (!AsksSize)
             return;
-        var bytes = LimitBytes!.Value;
-        var unit = bytes >= Destination.Megabyte ? "MB" : "KB";
-        // Both change before either is read, so a half-changed size is never saved.
+        // Everything changes before anything is read, so a half-changed size is never saved.
         _showing = true;
-        SizeUnit = unit;
-        SizeText = (bytes / (unit == "MB" ? 1_000_000.0 : 1_000.0)).ToString("0.######");
+        if (LimitBytes is { } bytes)
+        {
+            SizeUnit = bytes >= Core.Destination.Megabyte ? "MB" : "KB";
+            SizeText = (bytes / (SizeUnit == "MB" ? 1_000_000.0 : 1_000.0)).ToString("0.######");
+        }
+        else
+        {
+            SizeText = "";
+        }
+        WidthText = MaxPicture?.Width?.ToString() ?? "";
+        HeightText = MaxPicture?.Height?.ToString() ?? "";
         _showing = false;
     }
 
-    private bool _showing;
-
     private void SizeTyped()
     {
-        if (_showing || !AsksSize || Sizes.Parse(SizeText, SizeUnit) is not { } bytes || bytes == LimitBytes)
+        if (_showing || !AsksSize || SizeProblem)
             return;
-        if (Kind == DestinationKind.Email)
-            _settings.EmailLimitBytes = bytes;
-        else
-            _settings.FormLimitBytes = bytes;
+        var bytes = Sizes.Parse(SizeText, SizeUnit);
+        if (bytes == LimitBytes)
+            return;
+        if (AsksFormat)
+            _settings.ResizeLimitBytes = bytes;
+        else if (bytes is { } limit)
+            _settings.EmailLimitBytes = limit;
+        SaveChoice();
+    }
+
+    private void PixelsTyped()
+    {
+        if (_showing || !AsksPixels || PixelProblem)
+            return;
+        var (width, height) = (Sizes.ParsePixels(WidthText), Sizes.ParsePixels(HeightText));
+        if ((width, height) == (_settings.ResizeWidth, _settings.ResizeHeight))
+            return;
+        (_settings.ResizeWidth, _settings.ResizeHeight) = (width, height);
         SaveChoice();
     }
 
     // A list briefly reports null while it's being built or closed.
-    private void Choose(string? value, string current, Action set)
+    private void Choose(string? value, string current, Action set, bool isSite = false)
     {
         if (value is null || value == current)
             return;
         set();
-        SaveChoice();
+        SaveChoice(isSite);
     }
 
-    private void SaveChoice()
+    private void SaveChoice(bool isSite = false)
     {
         _settings.Save();
-        foreach (var name in (string[])[nameof(Plan), nameof(Quality), nameof(Format), nameof(AsksQuality), nameof(Description), nameof(Hint)])
-            OnPropertyChanged(name);
-        _changed(this);
+        OnPropertyChanged(""); // Nearly everything on the card depends on the choices.
+        _changed(this, isSite);
     }
 }
