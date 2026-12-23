@@ -28,7 +28,28 @@ public sealed class MainWindowTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("worksthere-app-test-").FullName;
 
-    public void Dispose() => Directory.Delete(_folder, recursive: true);
+    static MainWindowTests()
+    {
+        // The app only uses the FFmpeg it comes with. Tests get theirs from the PC.
+        VideoTool.Program = Environment.GetEnvironmentVariable("WORKSTHERE_FFMPEG") ?? "ffmpeg";
+    }
+
+    public void Dispose()
+    {
+        // The window can still be looking at a file to estimate its size.
+        for (var i = 0; ; i++)
+        {
+            try
+            {
+                Directory.Delete(_folder, recursive: true);
+                return;
+            }
+            catch (IOException) when (i < 50)
+            {
+                Thread.Sleep(100);
+            }
+        }
+    }
 
     private string Sample(string name)
     {
@@ -88,11 +109,12 @@ public sealed class MainWindowTests : IDisposable
         Sample("trip/a.heic");
         Sample("trip/day two/b.HEIC");
         File.WriteAllText(Path.Combine(_folder, "trip", "clip.mov"), "");
+        File.WriteAllText(Path.Combine(_folder, "trip", "notes.txt"), "");
 
         await model.AddPathsAsync([Path.Combine(_folder, "trip")]);
         await model.AddPathsAsync([Path.Combine(_folder, "trip", "a.heic")]); // Already in the list.
 
-        Assert.Equal(["a.heic", "b.HEIC"], model.Files.Select(f => f.Name).Order());
+        Assert.Equal(["a.heic", "b.HEIC", "clip.mov"], model.Files.Select(f => f.Name).Order());
         Assert.Null(model.Notice);
     }
 
@@ -142,13 +164,13 @@ public sealed class MainWindowTests : IDisposable
         Get(model, DestinationKind.Email).SizeText = ""; // An email always needs a limit.
         Assert.True(Get(model, DestinationKind.Email).SizeProblem);
         Get(model, DestinationKind.FormatResize).Format = "WebP";
-        Get(model, DestinationKind.FormatResize).Quality = "Smaller File";
+        Get(model, DestinationKind.FormatResize).Quality = "Low";
 
         model = new MainViewModel(AppSettings.Load(path)); // As if the app was opened again.
-        Assert.Equal("Highest quality JPG", Get(model, DestinationKind.AnyPc).Description);
+        Assert.Equal("Highest quality JPG or MP4", Get(model, DestinationKind.AnyPc).Description);
         Assert.Equal(7_500_000, Get(model, DestinationKind.Email).LimitBytes);
         var format = Get(model, DestinationKind.FormatResize);
-        Assert.Equal("WebP, smaller quality", format.Description);
+        Assert.Equal("WebP, low quality", format.Description);
         format.Format = "PNG";
         Assert.False(format.AsksQuality);
         Assert.Equal("PNG", format.Description);
@@ -316,7 +338,7 @@ public sealed class MainWindowTests : IDisposable
         {
             using (var other = current.CreateSubKey(root + @"\.jpg\shell\SomeOtherApp")) { }
             Assert.True(ExplorerMenu.Set(true, @"C:\My Apps\WorksThere.exe", root));
-            foreach (var extension in PhotoFormats.Extensions)
+            foreach (var extension in PhotoFormats.Extensions.Concat(VideoFormats.Extensions))
             {
                 using var command = current.OpenSubKey($@"{root}\{extension}\shell\WorksThere.Open\command");
                 Assert.Equal("\"C:\\My Apps\\WorksThere.exe\" \"%1\"", command!.GetValue(""));
@@ -324,7 +346,7 @@ public sealed class MainWindowTests : IDisposable
 
             Assert.True(ExplorerMenu.Set(false, "", root));
             Assert.True(ExplorerMenu.Set(false, "", root)); // Already gone is fine.
-            foreach (var extension in PhotoFormats.Extensions)
+            foreach (var extension in PhotoFormats.Extensions.Concat(VideoFormats.Extensions))
                 Assert.Null(current.OpenSubKey($@"{root}\{extension}\shell\WorksThere.Open"));
             Assert.NotNull(current.OpenSubKey(root + @"\.jpg\shell\SomeOtherApp"));
         }
@@ -383,11 +405,55 @@ public sealed class MainWindowTests : IDisposable
     [InlineData("""{"Format":"Heic"}""")]
     [InlineData("""{"Site":"Elsewhere"}""")]
     [InlineData("""{"SiteChoices":null}""")]
+    [InlineData("""{"AnyPcQuality":"Tiny"}""")]
     public void Damaged_settings_fall_back_to_the_defaults(string content)
     {
         var path = Path.Combine(_folder, "settings.json");
         File.WriteAllText(path, content);
         Assert.Equal(NameStyle.Full, AppSettings.Load(path).NameStyle);
+    }
+
+    [Fact]
+    public void Choices_from_version_0_1_3_still_work()
+    {
+        var path = Path.Combine(_folder, "settings.json");
+        File.WriteAllText(path, """{"NameStyle":"Short","AnyPcQuality":"Smaller"}""");
+        var settings = AppSettings.Load(path);
+        Assert.Equal((NameStyle.Short, PhotoQuality.Medium), (settings.NameStyle, settings.AnyPcQuality));
+    }
+
+    [AvaloniaFact]
+    public async Task Videos_and_photos_convert_together_and_show_their_sizes()
+    {
+        var clip = Path.Combine(_folder, "clip.mkv");
+        VideoTool.Run(["-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=4", "-c:v", "libvpx", clip], TestContext.Current.CancellationToken);
+        var (window, model) = Open();
+        await model.AddPathsAsync([Sample("a.heic"), clip]);
+        Assert.Equal("Convert 2 Files", model.ConvertLabel);
+        Assert.EndsWith("KB", model.Files[0].Status); // The size now shows at once.
+        for (var i = 0; i < 200 && model.Files.Any(f => f.Sample is null); i++)
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        Assert.All(model.Files, f => Assert.Matches(@"^[\d.,]+ [KM]B → about [\d.,]+ [KM]B$", f.Status));
+        Capture(window, "2-sizes");
+
+        // The estimates follow the choices without looking at the files again.
+        var before = model.Files[0].Status;
+        model.SelectedDestination.Quality = "Low";
+        Assert.NotEqual(before, model.Files[0].Status);
+
+        var social = Get(model, DestinationKind.Social);
+        model.SelectedDestination = social;
+        Assert.True(social.AsksVideoKind);
+        social.VideoKind = "GIF Without Sound";
+        await model.ConvertCommand.ExecuteAsync(null);
+        Assert.Equal("2 files are ready.", model.Notice);
+        Assert.True(File.Exists(Path.Combine(_folder, "a_discord.jpg")));
+        Assert.True(File.Exists(Path.Combine(_folder, "clip_discord.gif")));
+        Assert.Matches(@"^[\d.,]+ [KM]B → [\d.,]+ [KM]B, saved as clip_discord.gif", model.Files[1].Status);
+        Capture(window, "3-sizes-done");
+        social.Site = "Telegram";
+        Assert.False(social.AsksVideoKind);
+        Assert.Equal(VideoFormat.Mp4, social.PickedVideoFormat);
     }
 
     [AvaloniaFact]

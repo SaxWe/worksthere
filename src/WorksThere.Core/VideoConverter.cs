@@ -9,6 +9,7 @@ public sealed record VideoRecipe(
     long? MaxBytes = null,
     PictureLimit? MaxPicture = null,
     MetadataKinds Remove = MetadataKinds.None,
+    TimeSpan? MaxLength = null,
     PhotoQuality Quality = PhotoQuality.High,
     NameEndings? Endings = null,
     string? SaveFolder = null,
@@ -71,15 +72,15 @@ public static class VideoConverter
         if (video.Duration <= TimeSpan.Zero)
             return ConversionResult.Fail("This video couldn't be read. It may be damaged or incomplete.");
 
+        // Cutting it would lose something, so that's left to the person.
+        var tooLong = recipe.MaxLength is { } longest && video.Duration > longest
+            ? $" It's longer than the {longest.TotalMinutes:0} minutes allowed there."
+            : "";
         var length = new FileInfo(inputPath).Length;
         var playsAnywhere = recipe.Format == VideoFormat.Mp4
-            && video is { VideoCodec: "h264", PixelFormat: "yuv420p", AudioCodec: null or "aac", IsHdr: false }
-            && length <= (recipe.MaxBytes ?? long.MaxValue)
-            && (recipe.MaxPicture?.Allows(video.Width, video.Height) ?? true);
-        if (playsAnywhere && recipe.Remove == MetadataKinds.None
-            && Path.GetExtension(inputPath).Equals(".mp4", StringComparison.OrdinalIgnoreCase)
-            && video.Containers.Contains("mp4"))
-            return new(Outcome.AlreadyWorks, inputPath, length, "Already works there, so no copy was needed.");
+            && PlaysAnywhere(video, length, recipe.MaxBytes, recipe.MaxPicture ?? new());
+        if (playsAnywhere && recipe.Remove == MetadataKinds.None && IsMp4(inputPath, video))
+            return new(Outcome.AlreadyWorks, inputPath, length, "Already works there, so no copy was needed." + tooLong);
 
         var (width, height) = (video.Width, video.Height);
         var options = new SaveOptions(
@@ -103,7 +104,62 @@ public static class VideoConverter
             notes.Add(note);
         if (width + 1 < video.Width || height + 1 < video.Height) // One pixel can go to make the sides even.
             notes.Add($"Made smaller to fit ({video.Width} × {video.Height} before).");
+        if (tooLong.Length > 0)
+            notes.Add(tooLong.Trim());
         return new(Outcome.Converted, output, bytes, notes.Count == 0 ? null : string.Join(" ", notes));
+    }
+
+    /// <summary>True when the video and sound can stay as they are, in an MP4.</summary>
+    internal static bool PlaysAnywhere(VideoInfo video, long length, long? maxBytes, PictureLimit max) =>
+        video is { VideoCodec: "h264", PixelFormat: "yuv420p", AudioCodec: null or "aac", IsHdr: false }
+        && length <= (maxBytes ?? long.MaxValue)
+        && max.Allows(video.Width, video.Height);
+
+    internal static bool IsMp4(string path, VideoInfo video) =>
+        Path.GetExtension(path).Equals(".mp4", StringComparison.OrdinalIgnoreCase) && video.Containers.Contains("mp4");
+
+    /// <summary>How much data a video needs compared with high quality. Six steps of CRF double or halve it.</summary>
+    internal static double SizeFactor(PhotoQuality quality) => Math.Pow(2, (Crf(PhotoQuality.High) - Crf(quality)) / 6.0);
+
+    private static int Crf(PhotoQuality quality) => quality switch
+    {
+        PhotoQuality.Highest => 17,
+        PhotoQuality.High => 20,
+        PhotoQuality.Medium => 25,
+        _ => 30,
+    };
+
+    /// <summary>Encodes three short pieces and returns the bytes per second of an MP4 without sound and of a GIF.</summary>
+    internal static (double Mp4, double Gif) SampleRates(
+        string path, VideoInfo video, double clipSeconds, CancellationToken cancel)
+    {
+        var size = Even((video.Width, video.Height));
+        var small = new PictureLimit(LongSide: LargestGifSide).Fit(video.Width, video.Height);
+        var length = video.Duration.TotalSeconds;
+        var clip = Math.Min(clipSeconds, length);
+        string[] starts = [.. new[] { 0.1, 0.45, 0.8 }.Select(p => ((length - clip) * p).ToString("0.###", CultureInfo.InvariantCulture))];
+        string[] duration = ["-t", clip.ToString("0.###", CultureInfo.InvariantCulture)];
+
+        double Measure(IEnumerable<string> arguments)
+        {
+            var file = Path.GetTempFileName();
+            try
+            {
+                return starts.Average(start =>
+                {
+                    VideoTool.Run(["-y", "-ss", start, .. duration, .. VideoTool.Input(path), .. arguments, file], cancel);
+                    return new FileInfo(file).Length / clip;
+                });
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+        }
+
+        return (
+            Measure(["-map", "0:V:0", .. Picture(video, size), "-crf", Whole(Crf(PhotoQuality.High)), .. Mp4]),
+            Measure(["-filter_complex", GifFilter(video, small, Math.Min(FastestGif, video.FramesPerSecond)), "-an", "-f", "gif"]));
     }
 
     private sealed record Job(
@@ -162,12 +218,7 @@ public static class VideoConverter
     {
         var size = Even((job.Recipe.MaxPicture ?? new()).Fit(job.Video.Width, job.Video.Height));
         string[] sound = job.Video.AudioCodec is null ? [] : ["-c:a", "aac", "-ac", "2", "-b:a", "160k"];
-        var quality = job.Recipe.Quality switch
-        {
-            PhotoQuality.Highest => "17",
-            PhotoQuality.Smaller => "26",
-            _ => "20",
-        };
+        var quality = Crf(job.Recipe.Quality).ToString(CultureInfo.InvariantCulture);
         if (job.Run(
             [.. Streams, .. Picture(job.Video, size), "-crf", quality, .. sound, .. Details(job), .. Mp4, job.Output],
             stopsWhenTooLarge: job.Recipe.MaxBytes is not null))
@@ -233,11 +284,9 @@ public static class VideoConverter
 
         for (var attempt = 0; attempt < 12; attempt++)
         {
-            var filter = $"{Upright(job.Video)}fps={speeds[speed].ToString("0.###", CultureInfo.InvariantCulture)},"
-                + $"scale={size.Width}:{size.Height}:flags=lanczos,setsar=1,split[a][b];"
-                + "[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle";
+            var filter = GifFilter(job.Video, size, speeds[speed]);
             if (job.Run(
-                ["-filter_complex", "[0:V:0]" + filter, "-an", "-map_metadata", "-1", "-loop", "0", "-f", "gif", job.Output],
+                ["-filter_complex", filter, "-an", "-map_metadata", "-1", "-loop", "0", "-f", "gif", job.Output],
                 stopsWhenTooLarge: job.Recipe.MaxBytes is not null))
                 return size;
 
@@ -250,6 +299,11 @@ public static class VideoConverter
         }
         throw new ConversionFailedException("This video is too long for a GIF that small. Try a shorter video.");
     }
+
+    private static string GifFilter(VideoInfo video, (uint Width, uint Height) size, double framesPerSecond) =>
+        $"[0:V:0]{Upright(video)}fps={framesPerSecond.ToString("0.###", CultureInfo.InvariantCulture)},"
+        + $"scale={size.Width}:{size.Height}:flags=lanczos,setsar=1,split[a][b];"
+        + "[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle";
 
     private static string[] Picture(VideoInfo video, (uint Width, uint Height) size) =>
     [

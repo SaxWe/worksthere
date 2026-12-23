@@ -13,41 +13,66 @@ public sealed record BatchOptions(
     NameStyle NameStyle = NameStyle.Full,
     string? SaveFolder = null,
     PhotoQuality Quality = PhotoQuality.High,
-    PictureLimit? MaxPicture = null);
+    PictureLimit? MaxPicture = null,
+    VideoFormat VideoFormat = VideoFormat.Mp4)
+{
+    /// <summary>True for "Format/Resize", where the person picks the format.</summary>
+    internal bool IsPicked => Destination.Kind == DestinationKind.FormatResize;
+
+    internal long? PhotoLimit => LimitBytes ?? Destination.LimitBytes;
+    internal PictureLimit? PhotoPicture => MaxPicture ?? Destination.MaxPicture;
+    internal long? MovieLimit => Destination.Video is { } video ? video.Bytes : PhotoLimit;
+    internal PictureLimit? MoviePicture => Destination.Video is { } video ? video.MaxPicture : PhotoPicture;
+}
 
 public static class BatchConverter
 {
     /// <summary>
-    /// Converts files in order. One failure doesn't stop the rest.
+    /// Converts photos and videos in order. One failure doesn't stop the rest.
     /// </summary>
     public static void Run(
         IReadOnlyList<string> paths,
         BatchOptions options,
         Action<int> started,
         Action<int, ConversionResult> finished,
-        CancellationToken cancel = default)
+        CancellationToken cancel = default,
+        Action<int, double>? progress = null)
     {
         var destination = options.Destination;
-        var limit = options.LimitBytes ?? destination.LimitBytes;
-        var maxPicture = options.MaxPicture ?? destination.MaxPicture;
+        var limit = options.PhotoLimit;
+        var maxPicture = options.PhotoPicture;
         var left = limit;
 
         // A plain format change shows in the name already.
-        var picked = destination.Kind == DestinationKind.FormatResize;
+        var picked = options.IsPicked;
         var resizes = limit is not null || maxPicture is not null;
         var endings = NameEndings.For(
             picked && !resizes ? destination with { Ending = "", ShortEnding = "" } : destination,
             options.Remove,
             options.NameStyle);
 
+        // Videos need far more room than photos, so a shared limit is divided by size when there are any.
+        var hasVideos = paths.Any(VideoFormats.HasVideoExtension);
+        var shares = paths.Select(p => hasVideos && File.Exists(p) ? Math.Max(1.0, new FileInfo(p).Length) : 1.0).ToArray();
+
         for (var i = 0; i < paths.Count; i++)
         {
             cancel.ThrowIfCancellationRequested();
             started(i);
 
-            // With a shared limit, small photos leave more room for the ones after them.
-            var maxBytes = destination.LimitCoversAllFiles ? left / (paths.Count - i) : limit;
-            var recipe = new PhotoRecipe(
+            // With a shared limit, small files leave more room for the ones after them.
+            var maxBytes = destination.LimitCoversAllFiles ? (long?)(left * (shares[i] / shares[i..].Sum())) : limit;
+            var result = VideoFormats.HasVideoExtension(paths[i])
+                ? ConvertVideo(i, maxBytes)
+                : ConvertPhoto(i, maxBytes);
+            if (destination.LimitCoversAllFiles)
+                left -= result.OutputBytes;
+            finished(i, result);
+        }
+
+        ConversionResult ConvertPhoto(int i, long? maxBytes) => PhotoConverter.Convert(
+            paths[i],
+            new(
                 picked ? options.Format : PhotoFormat.Jpeg,
                 picked ? new HashSet<PhotoFormat> { options.Format } : destination.AcceptedAsIs,
                 maxBytes,
@@ -56,12 +81,21 @@ public static class BatchConverter
                 endings,
                 options.SaveFolder,
                 options.Quality,
-                MaxPicture: maxPicture);
+                MaxPicture: maxPicture),
+            cancel);
 
-            var result = PhotoConverter.Convert(paths[i], recipe, cancel);
-            if (destination.LimitCoversAllFiles)
-                left -= result.OutputBytes;
-            finished(i, result);
-        }
+        ConversionResult ConvertVideo(int i, long? maxBytes) => VideoConverter.Convert(
+            paths[i],
+            new(
+                options.VideoFormat,
+                destination.Video is null ? maxBytes : options.MovieLimit,
+                options.MoviePicture,
+                options.Remove,
+                destination.Video?.MaxLength,
+                options.Quality,
+                endings,
+                options.SaveFolder),
+            share => progress?.Invoke(i, share),
+            cancel);
     }
 }

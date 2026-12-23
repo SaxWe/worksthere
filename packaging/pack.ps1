@@ -49,6 +49,13 @@ foreach ($library in $libraries | Sort-Object) {
     }
     $summary += "$id $number", "  By $($about.authors). License: $expression", "  $($about.projectUrl)", ''
 }
+
+# FFmpeg converts the videos. Its README lists every part in it, and where to get their source code.
+$ffmpeg = & (Join-Path $PSScriptRoot 'get-ffmpeg.ps1')
+Copy-Item (Join-Path $ffmpeg 'ffmpeg.exe') $app
+$target = New-Item (Join-Path $licenses 'FFmpeg') -ItemType Directory
+Copy-Item (Join-Path $ffmpeg 'LICENSE'), (Join-Path $ffmpeg 'README.txt') $target
+$summary += 'FFmpeg, with x264', '  By the FFmpeg developers and VideoLAN. Built by Gyan Doshi. License: GPL 3', '  https://ffmpeg.org', ''
 $summary | Set-Content (Join-Path $licenses 'Libraries.txt')
 
 # Everything needed to try the app safely.
@@ -69,4 +76,7 @@ Remove-Item $viewer -Recurse -Force
 $photos = New-Item (Join-Path $package 'test-photos') -ItemType Directory
 Copy-Item (Join-Path $root 'tests/WorksThere.Core.Tests/Samples/sideways.heic') (Join-Path $photos 'sample.heic')
 
-Write-Host "Package ready: $package"
+# Limits agreed for the finished app: 150 MB to download and 400 MB installed.
+$size = (Get-ChildItem $app -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
+if ($size -gt 400) { throw "The app takes $([Math]::Round($size)) MB, which is more than 400 MB." }
+Write-Host "Package ready: $package ($([Math]::Round($size)) MB installed)"

@@ -544,7 +544,7 @@ public sealed class PhotoConverterTests : IDisposable
         long Size(PhotoQuality quality) =>
             Convert(input, To(PhotoFormat.Jpeg) with { Quality = quality }).OutputBytes;
 
-        Assert.True(Size(PhotoQuality.Smaller) < Size(PhotoQuality.High));
+        Assert.True(Size(PhotoQuality.Medium) < Size(PhotoQuality.High));
         Assert.True(Size(PhotoQuality.High) < Size(PhotoQuality.Highest));
     }
 

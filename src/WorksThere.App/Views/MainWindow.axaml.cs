@@ -44,14 +44,14 @@ public sealed partial class MainWindow : Window
         await AddAsync(e.DataTransfer.TryGetFiles() ?? []);
     }
 
-    private async void OnAddPhotos(object? sender, RoutedEventArgs e) =>
+    private async void OnAddFiles(object? sender, RoutedEventArgs e) =>
         await AddAsync(await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Choose Photos",
+            Title = "Choose Files",
             AllowMultiple = true,
             FileTypeFilter =
             [
-                new("Photos") { Patterns = PhotoFormats.Extensions.Select(x => "*" + x).ToList() },
+                new("Photos and Videos") { Patterns = PhotoFormats.Extensions.Concat(VideoFormats.Extensions).Select(x => "*" + x).ToList() },
                 FilePickerFileTypes.All,
             ],
         }));

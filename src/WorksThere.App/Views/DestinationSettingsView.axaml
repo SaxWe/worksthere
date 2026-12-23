@@ -14,15 +14,22 @@
     </StackPanel>
 
     <StackPanel IsVisible="{Binding AsksFormat}" Spacing="6">
-      <TextBlock Text="Save As" />
+      <TextBlock Text="Save Photos As" />
       <ComboBox ItemsSource="{Binding FormatNames}" SelectedItem="{Binding Format}" HorizontalAlignment="Stretch"
-                AutomationProperties.Name="Save As" />
+                AutomationProperties.Name="Save Photos As" />
+    </StackPanel>
+
+    <StackPanel IsVisible="{Binding AsksVideoKind}" Spacing="6">
+      <TextBlock Text="Save Videos As" />
+      <ComboBox ItemsSource="{Binding VideoKindNames}" SelectedItem="{Binding VideoKind}" HorizontalAlignment="Stretch"
+                AutomationProperties.Name="Save Videos As" />
     </StackPanel>
 
     <StackPanel IsVisible="{Binding AsksQuality}" Spacing="6">
-      <TextBlock Text="Photo Quality" />
+      <TextBlock Text="Quality" />
       <ComboBox ItemsSource="{Binding QualityNames}" SelectedItem="{Binding Quality}" HorizontalAlignment="Stretch"
-                AutomationProperties.Name="Photo Quality" />
+                AutomationProperties.Name="Quality" />
+      <TextBlock Classes="quiet" Text="{Binding QualityHint}" TextWrapping="Wrap" />
     </StackPanel>
 
     <StackPanel IsVisible="{Binding AsksSize}" Spacing="6">

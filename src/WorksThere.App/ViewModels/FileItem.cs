@@ -15,6 +15,7 @@ public enum FileState
 public sealed partial class FileItem(string path) : ObservableObject
 {
     public string Path { get; } = path;
+    public bool IsVideo { get; } = VideoFormats.HasVideoExtension(path);
     public string Name { get; } = System.IO.Path.GetFileName(path);
 
     [ObservableProperty]
@@ -22,7 +23,7 @@ public sealed partial class FileItem(string path) : ObservableObject
     public partial FileState State { get; private set; }
 
     [ObservableProperty]
-    public partial string Status { get; private set; } = "Ready";
+    public partial string Status { get; private set; } = Describe(LengthOf(path), null);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanShow))]
@@ -31,7 +32,40 @@ public sealed partial class FileItem(string path) : ObservableObject
     public bool IsFailed => State == FileState.Failed;
     public bool CanShow => State == FileState.Done && OutputPath is not null;
 
-    public void Reset() => Set(FileState.Waiting, "Ready", null);
+    /// <summary>What a small part of the file says about its size after converting. Null until it's known.</summary>
+    public FileSample? Sample { get; set; }
+    public bool WasSampled { get; set; }
+
+    private long? Length { get; } = LengthOf(path);
+
+    private static long? LengthOf(string path)
+    {
+        try
+        {
+            return new FileInfo(path).Length;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    public void Reset() => Set(FileState.Waiting, Describe(Length, null), null);
+
+    /// <summary>Shows the size now and the size to expect.</summary>
+    public void Expect(Estimate? estimate)
+    {
+        if (State == FileState.Waiting)
+            Status = Describe(Length, estimate);
+    }
+
+    private static string Describe(long? length, Estimate? estimate) => (length, estimate) switch
+    {
+        (null, _) => "Ready",
+        ({ } now, null) => Sizes.Describe(now),
+        ({ } now, { Unchanged: true }) => Sizes.Describe(now) + ", already works there",
+        ({ } now, { } then) => $"{Sizes.Describe(now)} → about {Sizes.Describe(then.Bytes)}",
+    };
 
     public void Start() => Set(FileState.Working, "Converting…", null);
 
@@ -45,7 +79,8 @@ public sealed partial class FileItem(string path) : ObservableObject
 
         var status = result.Outcome == Outcome.AlreadyWorks
             ? result.Message!
-            : $"Saved as {System.IO.Path.GetFileName(result.OutputPath)}, {Sizes.Describe(result.OutputBytes)}"
+            : (Length is { } before ? $"{Sizes.Describe(before)} → " : "")
+              + $"{Sizes.Describe(result.OutputBytes)}, saved as {System.IO.Path.GetFileName(result.OutputPath)}"
               + (result.Message is null ? "" : $". {result.Message}");
         Set(FileState.Done, status, result.OutputPath);
     }

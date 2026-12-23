@@ -26,6 +26,9 @@ jobs:
 
       # Stops if any package differs from its recorded checksum.
       - run: dotnet restore --locked-mode
+      # Stops if the video converter differs from its recorded checksum.
+      - shell: pwsh
+        run: '"WORKSTHERE_FFMPEG=$(./packaging/get-ffmpeg.ps1)\ffmpeg.exe" >> $env:GITHUB_ENV'
       - run: dotnet test --no-restore
 
       - name: Build the test package
@@ -68,32 +71,32 @@ jobs:
           & packaging\check-app.ps1 -App "$env:PACKAGE\app\WorksThere.exe"
 
           $folder = (New-Item "$env:RUNNER_TEMP\right click" -ItemType Directory).FullName
-          foreach ($name in 'one.heic', 'two.jpg', 'three.png') { Copy-Item "$env:PACKAGE\test-photos\sample.heic" "$folder\$name" }
+          foreach ($name in 'one.heic', 'two.jpg', 'three.mp4') { Copy-Item "$env:PACKAGE\test-photos\sample.heic" "$folder\$name" }
           Set-Content "$folder\notes.txt" 'text'
           $items = (New-Object -ComObject Shell.Application).Namespace($folder)
           function Find-Entry($name) { @($items.ParseName($name).Verbs() | Where-Object Name -EQ 'Open in WorksThere') }
 
-          if (Find-Entry 'notes.txt') { throw 'The entry must only be on photos.' }
-          foreach ($name in 'one.heic', 'two.jpg', 'three.png') {
+          if (Find-Entry 'notes.txt') { throw 'The entry must only be on photos and videos.' }
+          foreach ($name in 'one.heic', 'two.jpg', 'three.mp4') {
               $entry = @(Find-Entry $name)
               if ($entry.Count -ne 1) { throw "$name has $($entry.Count) entries." }
               $entry[0].DoIt()
           }
 
-          # All three photos must arrive in one window.
+          # All three files must arrive in one window.
           Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
           for ($i = 0; $i -lt 40; $i++) {
               Start-Sleep -Milliseconds 500
               $apps = @(Get-Process WorksThere -ErrorAction SilentlyContinue)
               if ($apps.Count -ne 1 -or $apps[0].MainWindowHandle -eq 0) { continue }
               $window = [Windows.Automation.AutomationElement]::FromHandle($apps[0].MainWindowHandle)
-              $button = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), 'Convert 3 Photos'
+              $button = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), 'Convert 3 Files'
               if ($window.FindFirst('Descendants', $button)) { $found = $true; break }
           }
           Write-Host "Windows open: $($apps.Count)"
           $apps | Stop-Process
-          if (-not $found) { throw 'The three photos did not arrive in one window.' }
-          Write-Host 'Three right-clicked photos opened in one window.'
+          if (-not $found) { throw 'The three files did not arrive in one window.' }
+          Write-Host 'Three right-clicked files opened in one window.'
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -15,8 +15,8 @@
       <!-- Files -->
       <Grid Grid.Column="0" RowDefinitions="Auto,*,Auto" RowSpacing="12">
         <Grid ColumnDefinitions="*,Auto,Auto" MinHeight="34">
-          <TextBlock Classes="heading" Text="Photos" VerticalAlignment="Center" />
-          <Button Grid.Column="1" Classes="plain" Content="Add Photos" Click="OnAddPhotos"
+          <TextBlock Classes="heading" Text="Files" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Classes="plain" Content="Add Files" Click="OnAddFiles"
                   IsVisible="{Binding HasFiles}" IsEnabled="{Binding IsIdle}" />
           <Button Grid.Column="2" Classes="plain" Content="Clear List" Command="{Binding ClearCommand}"
                   IsVisible="{Binding HasFiles}" />
@@ -26,10 +26,10 @@
           <Panel>
             <StackPanel IsVisible="{Binding !HasFiles}" Spacing="14" Margin="24"
                         VerticalAlignment="Center" HorizontalAlignment="Center">
-              <TextBlock Classes="heading" Text="Drop Photos or Folders Here" HorizontalAlignment="Center" />
-              <TextBlock Classes="quiet" Text="HEIC, AVIF, JPG, PNG, WebP, TIFF and BMP"
+              <TextBlock Classes="heading" Text="Drop Photos, Videos or Folders Here" HorizontalAlignment="Center" />
+              <TextBlock Classes="quiet" Text="HEIC, JPG, PNG, WebP, MP4, MOV, MKV, WebM, AVI and more"
                          TextAlignment="Center" TextWrapping="Wrap" />
-              <Button Content="Choose Photos" Click="OnAddPhotos" HorizontalAlignment="Center" />
+              <Button Content="Choose Files" Click="OnAddFiles" HorizontalAlignment="Center" />
             </StackPanel>
 
             <ScrollViewer IsVisible="{Binding HasFiles}">

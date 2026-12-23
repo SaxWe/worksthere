@@ -27,6 +27,10 @@ public sealed class AppSettings
     /// <summary>The name of the option picked for each site's own setting, such as the Discord plan.</summary>
     public Dictionary<SocialSiteKind, string> SiteChoices { get; set; } = [];
 
+    /// <summary>Whether videos become GIFs on Discord, and with "Format/Resize".</summary>
+    public bool DiscordGifs { get; set; }
+    public bool FormatGifs { get; set; }
+
     public Dictionary<SocialSiteKind, PhotoQuality> SiteQualities { get; set; } = [];
     public long EmailLimitBytes { get; set; } = 14 * Destination.Megabyte;
 
@@ -51,7 +55,9 @@ public sealed class AppSettings
         AppSettings? settings = null;
         try
         {
-            settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Json);
+            // Medium was called Smaller until version 0.1.3.
+            settings = JsonSerializer.Deserialize<AppSettings>(
+                File.ReadAllText(path).Replace("\"Smaller\"", "\"Medium\""), Json);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -16,6 +17,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly string _picturesFolder;
     private readonly List<string> _arrivedWhileWorking = [];
     private CancellationTokenSource? _stop;
+    private bool _isSampling;
 
     public ObservableCollection<FileItem> Files { get; } = [];
     public IReadOnlyList<DestinationCard> Destinations { get; }
@@ -71,12 +73,16 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool IsIdle => !IsWorking;
     public bool HasFiles => Files.Count > 0;
-    public string ConvertLabel => NextBatch().Count switch
+    public string ConvertLabel => NextBatch() is { Count: > 0 } batch
+        ? "Convert " + CultureInfo.InvariantCulture.TextInfo.ToTitleCase(CountOf(batch))
+        : "Convert";
+
+    /// <summary>For example "1 photo", "3 videos", or "4 files" when there are both.</summary>
+    private static string CountOf(IReadOnlyCollection<FileItem> files)
     {
-        0 => "Convert",
-        1 => "Convert 1 Photo",
-        var count => $"Convert {count} Photos",
-    };
+        var word = files.All(f => f.IsVideo) ? "video" : files.Any(f => f.IsVideo) ? "file" : "photo";
+        return files.Count == 1 ? "1 " + word : $"{files.Count} {word}s";
+    }
 
     /// <param name="setExplorerMenu">Adds or removes the right-click entry and says if that worked. Null hides the choice.</param>
     /// <param name="picturesFolder">Used instead of Pictures\WorksThere by the tests.</param>
@@ -179,8 +185,45 @@ public sealed partial class MainViewModel : ObservableObject
         ResetFiles();
     }
 
+    private BatchOptions Options => new BatchOptions(
+        SelectedDestination.Destination,
+        SelectedDestination.LimitBytes,
+        SelectedDestination.PickedFormat,
+        RemoveMetadata ? ChosenMetadata : MetadataKinds.None,
+        _settings.NameStyle,
+        _settings.SaveToPictures ? _picturesFolder : null,
+        SelectedDestination.PickedQuality,
+        SelectedDestination.MaxPicture,
+        SelectedDestination.PickedVideoFormat);
+
+    /// <summary>Looks at new files one at a time in the background, so the window stays quick.</summary>
+    private async Task SampleFilesAsync()
+    {
+        if (_isSampling)
+            return;
+        _isSampling = true;
+        while (!IsWorking && Files.FirstOrDefault(f => !f.WasSampled) is { } file)
+        {
+            file.WasSampled = true;
+            file.Sample = await Task.Run(() => FileSample.Take(file.Path));
+            ShowEstimates();
+        }
+        _isSampling = false;
+    }
+
+    private void ShowEstimates()
+    {
+        if (IsWorking)
+            return;
+        var options = Options;
+        foreach (var file in Files)
+            file.Expect(file.Sample?.EstimateFor(options, Files.Count));
+    }
+
     private void RefreshConvert()
     {
+        ShowEstimates();
+        _ = SampleFilesAsync();
         OnPropertyChanged(nameof(ConvertLabel));
         ConvertCommand.NotifyCanExecuteChanged();
     }
@@ -203,7 +246,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (card == SelectedDestination)
             ResetFiles();
         else if (siteChanged)
-            SelectedDestination = card; // Picking a site means that's where the photos are going.
+            SelectedDestination = card; // Picking a site means that's where the files are going.
     }
 
     partial void OnRemoveLocationChanged(bool value) => MetadataChoiceChanged();
@@ -275,35 +318,35 @@ public sealed partial class MainViewModel : ObservableObject
             await AddPathsAsync(paths);
     }
 
-    /// <summary>Adds files, and the photos inside folders.</summary>
+    /// <summary>Adds files, and the photos and videos inside folders.</summary>
     public async Task AddPathsAsync(IEnumerable<string> paths)
     {
         if (IsWorking)
             return;
 
-        var (photos, skipped) = await Task.Run(() => FindPhotos(paths.ToList()));
+        var (found, skipped) = await Task.Run(() => FindFiles(paths.ToList()));
         if (IsWorking) // Convert was pressed in the meantime.
         {
-            _arrivedWhileWorking.AddRange(photos);
+            _arrivedWhileWorking.AddRange(found);
             return;
         }
 
         var known = Files.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var photo in photos.Where(known.Add))
-            Files.Add(new FileItem(photo));
+        foreach (var file in found.Where(known.Add))
+            Files.Add(new FileItem(file));
 
         Notice = skipped switch
         {
             0 => null,
-            1 => "Skipped 1 file. This version converts photos only.",
-            _ => $"Skipped {skipped} files. This version converts photos only.",
+            1 => "Skipped 1 file. It isn't a photo or video.",
+            _ => $"Skipped {skipped} files that aren't photos or videos.",
         };
     }
 
-    private static (List<string> Photos, int Skipped) FindPhotos(IReadOnlyList<string> paths)
+    private static (List<string> Found, int Skipped) FindFiles(IReadOnlyList<string> paths)
     {
         var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
-        var photos = new List<string>();
+        var found = new List<string>();
         var skipped = 0;
         foreach (var path in paths)
         {
@@ -312,13 +355,13 @@ public sealed partial class MainViewModel : ObservableObject
                 : (IEnumerable<string>)[path];
             foreach (var file in files)
             {
-                if (PhotoFormats.HasPhotoExtension(file))
-                    photos.Add(Path.GetFullPath(file));
+                if (PhotoFormats.HasPhotoExtension(file) || VideoFormats.HasVideoExtension(file))
+                    found.Add(Path.GetFullPath(file));
                 else
                     skipped++;
             }
         }
-        return (photos, skipped);
+        return (found, skipped);
     }
 
     private bool CanConvert() => !IsWorking && NextBatch().Count > 0;
@@ -327,16 +370,7 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task ConvertAsync()
     {
         var batch = NextBatch();
-        var options = new BatchOptions(
-            SelectedDestination.Destination,
-            SelectedDestination.LimitBytes,
-            SelectedDestination.PickedFormat,
-            RemoveMetadata ? ChosenMetadata : MetadataKinds.None,
-            _settings.NameStyle,
-            _settings.SaveToPictures ? _picturesFolder : null,
-            SelectedDestination.PickedQuality,
-            SelectedDestination.MaxPicture);
-
+        var options = Options;
         foreach (var file in batch)
             file.Reset();
         Notice = null;
@@ -355,7 +389,12 @@ public sealed partial class MainViewModel : ObservableObject
                     batch[i].Finish(result);
                     Progress = 100.0 * (i + 1) / batch.Count;
                 }),
-                stop.Token));
+                stop.Token,
+                (i, share) => Dispatcher.UIThread.Post(() =>
+                {
+                    if (batch[i].State == FileState.Working)
+                        Progress = 100.0 * (i + share) / batch.Count;
+                })));
             await Dispatcher.UIThread.InvokeAsync(() => Notice = Summarize(batch), DispatcherPriority.Background);
         }
         catch (OperationCanceledException)
@@ -364,7 +403,7 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 foreach (var file in batch.Where(f => f.State == FileState.Working))
                     file.Reset();
-                Notice = "Stopped. Photos that were already saved are still there.";
+                Notice = "Stopped. Files that were already saved are still there.";
             }, DispatcherPriority.Background);
         }
         finally
@@ -386,9 +425,9 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var failed = batch.Count(f => f.IsFailed);
         var done = batch.Count - failed;
-        var ready = done == 1 ? "1 photo is ready" : $"{done} photos are ready";
+        var ready = CountOf([.. batch.Where(f => !f.IsFailed)]) + (done == 1 ? " is ready" : " are ready");
         return failed == 0 ? $"{ready}."
-            : done == 0 ? (failed == 1 ? "The photo couldn't be converted." : "None of the photos could be converted.")
+            : done == 0 ? (failed == 1 ? "The file couldn't be converted." : "None of the files could be converted.")
             : $"{ready}. {failed} couldn't be converted.";
     }
 
@@ -435,7 +474,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         if (!File.Exists(path))
         {
-            Notice = "That photo has been moved or deleted.";
+            Notice = "That file has been moved or deleted.";
             return;
         }
 

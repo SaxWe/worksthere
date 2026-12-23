@@ -8,9 +8,10 @@ public sealed partial class DestinationCard : ObservableObject
 {
     private static readonly (PhotoQuality Quality, string Name)[] Qualities =
     [
-        (PhotoQuality.Highest, "Highest"),
+        (PhotoQuality.Low, "Low"),
+        (PhotoQuality.Medium, "Medium"),
         (PhotoQuality.High, "High"),
-        (PhotoQuality.Smaller, "Smaller File"),
+        (PhotoQuality.Highest, "Highest"),
     ];
 
     private static readonly (PhotoFormat Format, string Name)[] Formats =
@@ -23,6 +24,8 @@ public sealed partial class DestinationCard : ObservableObject
     // Made once, because a list that is replaced while in use loses what was picked.
     private static readonly Dictionary<SocialSiteKind, string[]> SiteChoiceNames =
         SocialSite.All.ToDictionary(s => s.Kind, s => s.Choices.Select(c => c.Name).ToArray());
+
+    private static readonly (bool Gif, string Name)[] VideoKinds = [(false, "MP4 Video"), (true, "GIF Without Sound")];
 
     private readonly Destination _destination;
     private readonly AppSettings _settings;
@@ -49,18 +52,14 @@ public sealed partial class DestinationCard : ObservableObject
     public bool AsksSize => Kind == DestinationKind.Email || AsksFormat;
     public bool AsksPixels => AsksFormat;
     public bool AsksFormat => Kind == DestinationKind.FormatResize;
+    public bool AsksVideoKind => AsksFormat || (AsksSite && _settings.Site == SocialSiteKind.Discord);
     public bool AsksQuality => Kind == DestinationKind.AnyPc || AsksSite || (AsksFormat && PickedFormat != PhotoFormat.Png);
 
     /// <summary>What the person gets with the current choices.</summary>
     public string Description => Kind switch
     {
         DestinationKind.Social when LimitBytes is { } limit => $"Under {Sizes.Describe(limit)} each",
-        DestinationKind.AnyPc or DestinationKind.Social => Quality switch
-        {
-            "Highest" => "Highest quality JPG",
-            "High" => "High quality JPG",
-            _ => "Smaller JPG",
-        },
+        DestinationKind.AnyPc or DestinationKind.Social => $"{Quality} quality JPG or MP4",
         DestinationKind.Email => $"Under {Sizes.Describe(LimitBytes!.Value)} altogether",
         _ => string.Join(", ", FormatParts()),
     };
@@ -69,7 +68,7 @@ public sealed partial class DestinationCard : ObservableObject
     {
         yield return Format;
         if (AsksQuality)
-            yield return Quality.ToLowerInvariant().Replace(" file", "") + " quality";
+            yield return Quality.ToLowerInvariant() + " quality";
         if (LimitBytes is { } limit)
             yield return $"under {Sizes.Describe(limit)} each";
         if (MaxPicture is { } max)
@@ -83,12 +82,31 @@ public sealed partial class DestinationCard : ObservableObject
 
     public string Hint => Kind switch
     {
-        DestinationKind.AnyPc => "Higher quality makes larger files.",
+        DestinationKind.AnyPc => "Videos become MP4 files that play nearly anywhere.",
         DestinationKind.Social => PickedSite.Hint,
-        DestinationKind.Email => "For all photos together. Many mail services stop at 20 to 25 MB, and sending adds about a third.",
-        _ => "Sizes are for each photo. Photos keep their shape and are never enlarged."
+        DestinationKind.Email => "For all files together. Many mail services stop at 20 to 25 MB, and sending adds about a third.",
+        _ => "Sizes are for each file. Everything keeps its shape and is never enlarged."
             + (AsksQuality ? "" : " PNG keeps every detail, so files are large."),
     };
+
+    /// <summary>Sizes measured on a real 12 megapixel photo.</summary>
+    public string QualityHint
+    {
+        get
+        {
+            var (text, size) = PickedQuality switch
+            {
+                PhotoQuality.Highest => ("Best for editing or printing large.", "7 MB"),
+                PhotoQuality.High => ("Good for nearly everything.", "4 MB"),
+                PhotoQuality.Medium => ("Saves space, and still looks good on a screen.", "2.3 MB"),
+                _ => ("The smallest files. Fine details look softer.", "1.6 MB"),
+            };
+            return PickedFormat == PhotoFormat.Jpeg ? $"{text} A 12 megapixel photo is about {size}." : text;
+        }
+    }
+
+    public VideoFormat PickedVideoFormat =>
+        AsksVideoKind && (AsksSite ? _settings.DiscordGifs : _settings.FormatGifs) ? VideoFormat.Gif : VideoFormat.Mp4;
 
     public long? LimitBytes => Kind switch
     {
@@ -127,6 +145,7 @@ public sealed partial class DestinationCard : ObservableObject
     public IReadOnlyList<string> ChoiceNames => SiteChoiceNames[_settings.Site];
     public IReadOnlyList<string> QualityNames { get; } = [.. Qualities.Select(q => q.Name)];
     public IReadOnlyList<string> FormatNames { get; } = [.. Formats.Select(f => f.Name)];
+    public IReadOnlyList<string> VideoKindNames { get; } = [.. VideoKinds.Select(v => v.Name)];
     public IReadOnlyList<string> SizeUnits { get; } = ["MB", "KB"];
     public string SizeTitle => AsksFormat ? "Size Limit (Optional)" : "Size Limit";
     public string? SizePlaceholder => AsksFormat ? "None" : null;
@@ -161,6 +180,19 @@ public sealed partial class DestinationCard : ObservableObject
                 _settings.SiteQualities[_settings.Site] = quality;
             else
                 _settings.FormatQuality = quality;
+        });
+    }
+
+    public string VideoKind
+    {
+        get => VideoKinds.Single(v => v.Gif == (PickedVideoFormat == VideoFormat.Gif)).Name;
+        set => Choose(value, VideoKind, () =>
+        {
+            var gif = VideoKinds.Single(v => v.Name == value).Gif;
+            if (AsksSite)
+                _settings.DiscordGifs = gif;
+            else
+                _settings.FormatGifs = gif;
         });
     }
 

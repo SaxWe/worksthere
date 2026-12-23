@@ -8,14 +8,19 @@ public enum DestinationKind
     FormatResize,
 }
 
+/// <summary>What a place takes when it's a video.</summary>
+/// <param name="MaxLength">Longer videos are still converted, with a note that they are too long.</param>
+public sealed record VideoLimit(long? Bytes = null, PictureLimit? MaxPicture = null, TimeSpan? MaxLength = null);
+
 /// <summary>
-/// A place a photo can go, and what works there. To add a destination or change a
+/// A place a file can go, and what works there. To add a destination or change a
 /// limit, edit <see cref="All"/>; the window builds its list from it.
 /// </summary>
 /// <param name="AcceptedAsIs">Formats that need no conversion if they are small enough.</param>
 /// <param name="LimitBytes">Largest size that works there unless the person sets another, or null for no limit.</param>
 /// <param name="LimitCoversAllFiles">True when the limit is for all files together, as in an email.</param>
 /// <param name="MaxPicture">Largest width and height that work there, or null for no limit.</param>
+/// <param name="Video">Limits for videos where they differ from the ones for photos.</param>
 /// <param name="Ending">What new file names get, such as "_email", and a shorter version of it.</param>
 public sealed record Destination(
     DestinationKind Kind,
@@ -25,7 +30,8 @@ public sealed record Destination(
     bool LimitCoversAllFiles = false,
     PictureLimit? MaxPicture = null,
     string Ending = "",
-    string ShortEnding = "")
+    string ShortEnding = "",
+    VideoLimit? Video = null)
 {
     // Limits count 1 MB as 1,000,000 bytes, the stricter of the two common meanings.
     public const long Megabyte = 1_000_000;

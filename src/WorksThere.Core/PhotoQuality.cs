@@ -2,9 +2,10 @@ namespace WorksThere.Core;
 
 public enum PhotoQuality
 {
+    Low,
+    Medium,
     High,
     Highest,
-    Smaller,
 }
 
 public static class PhotoQualities
@@ -13,7 +14,8 @@ public static class PhotoQualities
     public static uint Number(this PhotoQuality quality) => quality switch
     {
         PhotoQuality.Highest => 98,
-        PhotoQuality.Smaller => 80,
+        PhotoQuality.Medium => 80,
+        PhotoQuality.Low => 65,
         _ => 92,
     };
 }

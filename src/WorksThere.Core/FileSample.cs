@@ -1,0 +1,130 @@
+using System.ComponentModel;
+using ImageMagick;
+
+namespace WorksThere.Core;
+
+/// <summary>An estimate of what converting a file will give.</summary>
+/// <param name="Unchanged">True when the file already works there and stays as it is.</param>
+public sealed record Estimate(long Bytes, bool Unchanged = false);
+
+/// <summary>
+/// What a small part of a file says about the size it will have after converting. It is
+/// taken once for each file, and then gives an estimate for any choices without more work.
+/// </summary>
+public sealed class FileSample
+{
+    private const uint Tile = 256;
+    private const uint Tiles = 3; // Across and down.
+    private const double ClipSeconds = 1;
+
+    private readonly long _length;
+    private readonly uint _width;
+    private readonly uint _height;
+    private readonly string _path;
+    private PhotoFormat? _photo;
+    private readonly Dictionary<(PhotoFormat, PhotoQuality), double> _bytesPerPixel = [];
+    private VideoInfo? _video;
+    private double _mp4Rate; // Bytes per second at full size and high quality.
+    private double _gifRate;
+
+    private FileSample(string path, uint width, uint height)
+    {
+        _path = path;
+        _length = new FileInfo(path).Length;
+        (_width, _height) = (width, height);
+    }
+
+    /// <summary>Samples a file, or returns null if it can't be read. Converting it says why.</summary>
+    public static FileSample? Take(string path, CancellationToken cancel = default)
+    {
+        try
+        {
+            return VideoFormats.HasVideoExtension(path) ? TakeVideo(path, cancel) : TakePhoto(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or MagickException or Win32Exception or OutOfMemoryException)
+        {
+            return null;
+        }
+    }
+
+    private static FileSample? TakePhoto(string path)
+    {
+        if (PhotoConverter.Open(path) is not { } opened)
+            return null;
+        using var image = opened.Image;
+        image.AutoOrient();
+        var sample = new FileSample(path, image.Width, image.Height) { _photo = opened.Format };
+
+        using var part = Mosaic(image);
+        part.Strip();
+        foreach (var format in (PhotoFormat[])[PhotoFormat.Jpeg, PhotoFormat.WebP, PhotoFormat.Png])
+            foreach (var quality in format == PhotoFormat.Png ? [PhotoQuality.High] : Enum.GetValues<PhotoQuality>())
+                sample._bytesPerPixel[(format, quality)] =
+                    PhotoConverter.EncodeAt(part, format, quality.Number()).Length / ((double)part.Width * part.Height);
+        return sample;
+    }
+
+    /// <summary>Puts pieces from all over the photo together, or copies the whole photo if it is small.</summary>
+    private static MagickImage Mosaic(MagickImage image)
+    {
+        const uint side = Tile * Tiles;
+        if (image.Width < side || image.Height < side)
+            return (MagickImage)image.Clone();
+        var mosaic = new MagickImage(MagickColors.White, side, side);
+        for (uint x = 0; x < Tiles; x++)
+        {
+            for (uint y = 0; y < Tiles; y++)
+            {
+                using var tile = image.CloneArea(new MagickGeometry(
+                    (int)((image.Width - Tile) * x / (Tiles - 1)), (int)((image.Height - Tile) * y / (Tiles - 1)), Tile, Tile));
+                mosaic.Composite(tile, (int)(x * Tile), (int)(y * Tile), CompositeOperator.Copy);
+            }
+        }
+        return mosaic;
+    }
+
+    private static FileSample? TakeVideo(string path, CancellationToken cancel)
+    {
+        if (VideoTool.Read(path, cancel) is not { } video || video.Duration <= TimeSpan.Zero)
+            return null;
+        var sample = new FileSample(path, video.Width, video.Height) { _video = video };
+        (sample._mp4Rate, sample._gifRate) = VideoConverter.SampleRates(path, video, ClipSeconds, cancel);
+        return sample;
+    }
+
+    /// <summary>The expected result when this is one of <paramref name="files"/> files with the same choices.</summary>
+    public Estimate EstimateFor(BatchOptions options, int files = 1)
+    {
+        var max = _video is null ? options.PhotoLimit : options.MovieLimit;
+        if (options.Destination.LimitCoversAllFiles)
+            max /= files;
+        var picture = (_video is null ? options.PhotoPicture : options.MoviePicture) ?? new();
+        var (width, height) = picture.Fit(_width, _height);
+        var pixels = (double)width * height;
+        // Shrinking packs more detail into each pixel, so size falls more slowly than the number of pixels.
+        var shrunk = Math.Pow(pixels / ((double)_width * _height), 0.8);
+
+        double bytes;
+        if (_video is { } video)
+        {
+            var isGif = options.VideoFormat == VideoFormat.Gif;
+            if (!isGif && VideoConverter.PlaysAnywhere(video, _length, max, picture))
+                return new(_length, options.Remove == MetadataKinds.None && VideoConverter.IsMp4(_path, video));
+            bytes = isGif
+                ? _gifRate * video.Duration.TotalSeconds
+                : (_mp4Rate * shrunk * VideoConverter.SizeFactor(options.Quality) + (video.AudioCodec is null ? 0 : 20_000))
+                    * video.Duration.TotalSeconds;
+        }
+        else
+        {
+            var accepted = options.IsPicked ? _photo == options.Format : options.Destination.AcceptedAsIs.Contains(_photo!.Value);
+            if (accepted && options.Remove == MetadataKinds.None && _length <= (max ?? long.MaxValue)
+                && PhotoFormats.ExtensionMatches(_path, _photo!.Value) && (width, height) == (_width, _height))
+                return new(_length, true);
+            var format = options.IsPicked ? options.Format : PhotoFormat.Jpeg;
+            var quality = format == PhotoFormat.Png ? PhotoQuality.High : options.Quality;
+            bytes = _bytesPerPixel[(format, quality)] * _width * _height * shrunk;
+        }
+        return new((long)Math.Min(bytes, max ?? double.MaxValue));
+    }
+}

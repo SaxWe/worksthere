@@ -270,7 +270,28 @@ public static class PhotoConverter
         }
     }
 
-    private static byte[] EncodeAt(MagickImage image, PhotoFormat format, uint quality)
+    /// <summary>Opens a photo only to look at it, or returns null if it isn't one.</summary>
+    internal static (MagickImage Image, PhotoFormat Format)? Open(string path)
+    {
+        if (new FileInfo(path).Length > LargestInput)
+            return null;
+        var data = File.ReadAllBytes(path);
+        if (PhotoFormats.Detect(data, path) is not { } format)
+            return null;
+        var image = new MagickImage();
+        try
+        {
+            image.Read(data, ReadSettings(format));
+            return (image, format);
+        }
+        catch
+        {
+            image.Dispose();
+            throw;
+        }
+    }
+
+    internal static byte[] EncodeAt(MagickImage image, PhotoFormat format, uint quality)
     {
         switch (format)
         {

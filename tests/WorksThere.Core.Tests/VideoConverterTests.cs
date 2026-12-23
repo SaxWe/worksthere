@@ -158,6 +158,49 @@ public sealed class VideoConverterTests : IDisposable
         Assert.InRange(Read(small.OutputPath!).Duration.TotalSeconds, 2.8, 3.2);
     }
 
+    [Theory]
+    [InlineData(PhotoQuality.Low, VideoFormat.Mp4)]
+    [InlineData(PhotoQuality.High, VideoFormat.Mp4)]
+    [InlineData(PhotoQuality.Highest, VideoFormat.Mp4)]
+    [InlineData(PhotoQuality.High, VideoFormat.Gif)]
+    public void Estimates_are_close(PhotoQuality quality, VideoFormat format)
+    {
+        var input = Make("clip.mkv", "854x480", 6);
+        var options = new BatchOptions(
+            Destination.All.Single(d => d.Kind == DestinationKind.FormatResize), Quality: quality, VideoFormat: format);
+        var estimate = FileSample.Take(input, TestContext.Current.CancellationToken)!.EstimateFor(options);
+        ConversionResult? result = null;
+        BatchConverter.Run([input], options, _ => { }, (_, r) => result = r, TestContext.Current.CancellationToken);
+        Assert.InRange(estimate.Bytes / (double)result!.OutputBytes, 0.5, 2);
+        Assert.False(estimate.Unchanged);
+        if (format == VideoFormat.Mp4)
+            Assert.True(FileSample.Take(result.OutputPath!, TestContext.Current.CancellationToken)!.EstimateFor(options).Unchanged);
+        Assert.Equal(100_000, FileSample.Take(input, TestContext.Current.CancellationToken)!.EstimateFor(options with { LimitBytes = 100_000 }).Bytes);
+    }
+
+    [Fact]
+    public void An_email_with_a_video_and_a_photo_stays_under_its_limit()
+    {
+        var video = Make("clip.mkv", "1280x720", 5, extra: ["-vf", "noise=alls=40:allf=t"]);
+        var photo = At("photo.heic");
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Samples", "sideways.heic"), photo);
+        var options = new BatchOptions(Destination.All.Single(d => d.Kind == DestinationKind.Email), LimitBytes: 900_000);
+        var results = new List<ConversionResult>();
+        BatchConverter.Run([video, photo], options, _ => { }, (_, r) => results.Add(r), TestContext.Current.CancellationToken);
+        Assert.All(results, r => Assert.Equal(Outcome.Converted, r.Outcome));
+        Assert.InRange(results.Sum(r => r.OutputBytes), 500_000, 900_000);
+    }
+
+    [Fact]
+    public void Too_long_videos_are_converted_with_a_note()
+    {
+        var options = new BatchOptions(SocialSite.Get(SocialSiteKind.Bluesky).For(SocialSite.Get(SocialSiteKind.Bluesky).Choices[0]));
+        var input = Make("long.mkv", "160x120", 1, sound: false, "-vf", "setpts=700*PTS", "-r", "1", "-t", "601");
+        ConversionResult? result = null;
+        BatchConverter.Run([input], options, _ => { }, (_, r) => result = r, TestContext.Current.CancellationToken);
+        Assert.Equal("It's longer than the 10 minutes allowed there.", result!.Message);
+    }
+
     [Fact]
     public void Files_that_arent_videos_are_refused()
     {
