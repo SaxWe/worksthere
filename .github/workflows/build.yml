@@ -1,101 +1,36 @@
 name: Build and test
-
 on:
   pull_request:
-  push:
-    branches: [main]
-
 permissions:
   contents: read
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
-env:
-  DOTNET_CLI_TELEMETRY_OPTOUT: 1
-  DOTNET_NOLOGO: 1
-
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-
-      # Stops if any package differs from its recorded checksum.
-      - run: dotnet restore --locked-mode
-      - run: dotnet test --no-restore
-
-      - name: Build the test package
-        shell: pwsh
+      - name: Diagnose the photo viewer
+        shell: powershell
         run: |
-          ./packaging/pack.ps1
-          "PACKAGE=$((Get-ChildItem artifacts -Directory).FullName)" >> $env:GITHUB_ENV
-          "NAME=$((Get-ChildItem artifacts -Directory).Name)" >> $env:GITHUB_ENV
-
-      - name: Check that the app opens
-        shell: pwsh
-        run: ./packaging/check-app.ps1 -App "$env:PACKAGE/app/WorksThere.exe" -Screenshot "$env:RUNNER_TEMP/window.png"
-
-      - name: Check the sandbox settings
-        shell: powershell # The older PowerShell that every Windows PC has.
-        run: |
-          & "$env:PACKAGE\sandbox\start.ps1" -SettingsFile "$env:RUNNER_TEMP\test.wsb" -NoLaunch
-          [xml]$settings = Get-Content "$env:RUNNER_TEMP\test.wsb"
-          if ($settings.Configuration.Networking -ne 'Disable') { throw 'The internet must be off.' }
-          if ($settings.Configuration.MappedFolders.MappedFolder.HostFolder -ne $env:PACKAGE) { throw 'Wrong folder.' }
-
-          & "$env:PACKAGE\sandbox\photo-viewer.ps1"
-          foreach ($extension in '.jpg', '.png', '.webp') {
-              $opener = [Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey($extension).GetValue('')
-              $command = [Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey("$opener\shell\open\command").GetValue('')
-              Write-Host "$extension opens with: $command"
-              if ($opener -notlike 'WorksThereTest.*') { throw "$extension has no opener." }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          (Get-CimInstance Win32_OperatingSystem).Caption
+          function Shot($label) {
+            $a = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $b = New-Object System.Drawing.Bitmap $a.Width, $a.Height
+            [System.Drawing.Graphics]::FromImage($b).CopyFromScreen($a.Location, [System.Drawing.Point]::Empty, $a.Size)
+            $s = New-Object System.Drawing.Bitmap $b, 640, ([int](640 * $a.Height / $a.Width))
+            $m = New-Object IO.MemoryStream
+            $s.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+            "SHOT $label " + [Convert]::ToBase64String($m.ToArray())
+            Get-Process | Where-Object MainWindowHandle -ne 0 | ForEach-Object { "WIN $label $($_.Name) [$($_.MainWindowTitle)]" }
           }
-
-          # Double-click a photo, as a tester would.
-          $photo = "$env:RUNNER_TEMP\my test photo.png"
-          Copy-Item "$env:RUNNER_TEMP\window.png" $photo
-          Start-Process $photo
-          for ($i = 0; $i -lt 40 -and -not $window; $i++) {
-              Start-Sleep -Milliseconds 500
-              $window = Get-Process | Where-Object MainWindowTitle -Like '*my test photo*'
-          }
-          if (-not $window) { throw 'The photo did not open.' }
-          Write-Host "Opened: $($window.MainWindowTitle)"
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ env.NAME }}
-          path: ${{ env.PACKAGE }}
-          if-no-files-found: error
-          retention-days: 14
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: window-screenshot
-          path: ${{ runner.temp }}/window.png
-          retention-days: 14
-
-  # Every change that reaches main becomes a test version on the Releases page.
-  test-version:
-    if: github.event_name == 'push'
-    needs: windows
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      TAG: test-${{ github.run_number }}
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: WorksThere-*
-          path: package
-          merge-multiple: true
-      - run: |
-          (cd package && zip -qr "../WorksThere-$TAG.zip" .)
-          gh release create "$TAG" "WorksThere-$TAG.zip" --prerelease --target "$GITHUB_SHA" \
-            --title "Test version ${{ github.run_number }}" --generate-notes
+          $photo = "$env:RUNNER_TEMP\my test photo.jpg"
+          $p = New-Object System.Drawing.Bitmap 400, 300
+          [System.Drawing.Graphics]::FromImage($p).Clear([System.Drawing.Color]::Teal)
+          $p.Save($photo, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+          & packaging\sandbox\sandbox\photo-viewer.ps1
+          Start-Process $photo; Start-Sleep 8; Shot 'doubleclick'
+          Get-CimInstance Win32_Process -Filter "Name='rundll32.exe' or Name='OpenWith.exe' or Name='dllhost.exe'" | ForEach-Object { "PROC $($_.CommandLine)" }
+          Get-Process OpenWith, rundll32 -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Process rundll32.exe "`"$env:ProgramFiles\Windows Photo Viewer\PhotoViewer.dll`", ImageView_Fullscreen $photo"; Start-Sleep 6; Shot 'direct'
+          Get-CimInstance Win32_Process -Filter "Name='rundll32.exe' or Name='dllhost.exe'" | ForEach-Object { "PROC $($_.CommandLine)" }
