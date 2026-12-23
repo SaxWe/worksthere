@@ -19,7 +19,7 @@ $classes = 'HKCU:\Software\Classes'
 $viewer = "`"$(Join-Path $Target 'PhotoViewer.exe')`" `"%1`""
 $edge = "`"${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe`" `"%1`""
 $photos = '.heic', '.heif', '.avif', '.jpg', '.jpeg', '.png', '.webp', '.tif', '.tiff', '.bmp'
-foreach ($extension in $photos + '.mp4', '.webm', '.gif') {
+foreach ($extension in $photos + '.mp4', '.webm', '.gif', '.mp3') {
     $command = if ($extension -in $photos) { $viewer } else { $edge }
     # Adding "open" to the file type Windows already uses is more dependable than a new type.
     $key = [Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey($extension)
