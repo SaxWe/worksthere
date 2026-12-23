@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 # Windows only shows the entry in its main right-click menu for a signed package. This makes the sandbox, and
 # only the sandbox, trust the one-time certificate of this test version. A signed release won't need it.
 $certificate = Join-Path $Package 'sandbox\test-certificate.cer'
-if (Test-Path $certificate) { Import-Certificate $certificate -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null }
+if (Test-Path $certificate) { Import-Certificate -FilePath $certificate -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null }
 
 # Updating is practiced with a folder. The app reads this instead of going online.
 $env:WORKSTHERE_UPDATES = Join-Path $Package 'sandbox\practice-update'

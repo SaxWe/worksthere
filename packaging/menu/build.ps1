@@ -42,7 +42,7 @@ if ($isTest) {
     try {
         & (Join-Path $tools.DirectoryName 'signtool.exe') sign /fd SHA256 /s My /sha1 $certificate.Thumbprint $package | Out-Host
         if ($LASTEXITCODE -ne 0) { throw 'The right-click menu package could not be signed.' }
-        Export-Certificate $certificate $TestCertificate | Out-Null
+        Export-Certificate -Cert $certificate -FilePath $TestCertificate | Out-Null
     }
     finally {
         Remove-Item "Cert:\CurrentUser\My\$($certificate.Thumbprint)" -DeleteKey
