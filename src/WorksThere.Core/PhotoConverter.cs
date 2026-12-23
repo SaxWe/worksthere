@@ -3,7 +3,8 @@ using ImageMagick;
 namespace WorksThere.Core;
 
 /// <summary>What one conversion should produce.</summary>
-/// <param name="FallbackFolder">Where to save when the original's folder is read-only. Normally Pictures\WorksThere.</param>
+/// <param name="SaveFolder">Where to save, or null for the original's folder.</param>
+/// <param name="FallbackFolder">Where to save when that folder is read-only. Normally Pictures\WorksThere.</param>
 public sealed record PhotoRecipe(
     PhotoFormat Format,
     IReadOnlySet<PhotoFormat> AcceptedAsIs,
@@ -11,6 +12,7 @@ public sealed record PhotoRecipe(
     MetadataKinds Remove = MetadataKinds.None,
     bool NeedsUpright = false,
     NameEndings? Endings = null,
+    string? SaveFolder = null,
     string? FallbackFolder = null);
 
 public enum Outcome
@@ -37,6 +39,10 @@ public static class PhotoConverter
     private const long LargestInput = 1_000_000_000;
     private const int LongestName = 250; // Windows allows 255. This leaves room for a number.
     private const int WriteProtected = unchecked((int)0x80070013);
+
+    /// <summary>The WorksThere folder inside Pictures.</summary>
+    public static string PicturesFolder => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "WorksThere");
 
     static PhotoConverter()
     {
@@ -106,21 +112,22 @@ public static class PhotoConverter
         string output;
         try
         {
-            output = Save(Path.GetDirectoryName(Path.GetFullPath(inputPath))!, inputPath, encoded, recipe, cancel);
+            var folder = recipe.SaveFolder ?? Path.GetDirectoryName(Path.GetFullPath(inputPath))!;
+            Directory.CreateDirectory(folder);
+            output = Save(folder, inputPath, encoded, recipe, cancel);
         }
         catch (Exception e) when (IsReadOnlyFolder(e))
         {
             try
             {
-                var folder = recipe.FallbackFolder ?? Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "WorksThere");
+                var folder = recipe.FallbackFolder ?? PicturesFolder;
                 Directory.CreateDirectory(folder);
                 output = Save(folder, inputPath, encoded, recipe, cancel);
                 notes.Add($"It's in {folder}, because Windows doesn't allow saving next to the original.");
             }
             catch (Exception again) when (IsReadOnlyFolder(again))
             {
-                return ConversionResult.Fail("Windows didn't allow saving next to this photo or in your Pictures folder.");
+                return ConversionResult.Fail("Windows didn't allow saving this photo. Try the other folder under Save To in Settings.");
             }
         }
 

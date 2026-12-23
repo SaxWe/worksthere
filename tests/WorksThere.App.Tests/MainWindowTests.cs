@@ -39,7 +39,7 @@ public sealed class MainWindowTests : IDisposable
 
     private static (MainWindow Window, MainViewModel Model) Open(AppSettings? settings = null)
     {
-        var model = new MainViewModel(settings ?? new AppSettings());
+        var model = new MainViewModel(settings ?? new AppSettings(), _ => true);
         var window = new MainWindow { DataContext = model };
         window.Show();
         return (window, model);
@@ -120,7 +120,8 @@ public sealed class MainWindowTests : IDisposable
 
         model.OpenSettingsCommand.Execute(null);
         Capture(window, "9-settings");
-        window.GetVisualDescendants().OfType<RadioButton>().ElementAt(1).IsChecked = true;
+        window.GetVisualDescendants().OfType<RadioButton>()
+            .Where(b => b.GroupName == "Names").ElementAt(1).IsChecked = true;
         Assert.True(model.UsesShortNames);
         Assert.False(model.UsesFullNames);
         model.CloseSettingsCommand.Execute(null);
@@ -136,6 +137,28 @@ public sealed class MainWindowTests : IDisposable
         model.UsesOriginalNames = true;
         await model.ConvertCommand.ExecuteAsync(null);
         Assert.True(File.Exists(Path.Combine(_folder, "example.jpg")));
+    }
+
+    [AvaloniaFact]
+    public async Task Photos_can_go_to_the_pictures_folder_instead()
+    {
+        var path = Path.Combine(_folder, "settings.json");
+        var pictures = Path.Combine(_folder, "Pictures", "WorksThere");
+        var model = new MainViewModel(AppSettings.Load(path), picturesFolder: pictures);
+        await model.AddPathsAsync([Sample("originals/a.heic")]);
+
+        Assert.True(model.SavesToOriginalFolder);
+        Assert.Contains("next to the originals", model.SaveNote);
+        await model.ConvertCommand.ExecuteAsync(null);
+        Assert.True(File.Exists(Path.Combine(_folder, "originals", "a.jpg")));
+
+        model.SavesToPictures = true;
+        Assert.False(model.SavesToOriginalFolder);
+        Assert.Contains("Pictures", model.SaveNote);
+        await model.ConvertCommand.ExecuteAsync(null);
+        Assert.True(File.Exists(Path.Combine(pictures, "a.jpg")));
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(_folder, "originals")).Length);
+        Assert.True(AppSettings.Load(path).SaveToPictures);
     }
 
     [AvaloniaFact]

@@ -17,6 +17,9 @@ public sealed class AppSettings
 
     public NameStyle NameStyle { get; set; } = NameStyle.Full;
 
+    /// <summary>Whether new files go to Pictures\WorksThere instead of the original's folder.</summary>
+    public bool SaveToPictures { get; set; }
+
     /// <summary>Whether File Explorer's right-click menu has "Open in WorksThere".</summary>
     public bool ExplorerMenu { get; set; }
 

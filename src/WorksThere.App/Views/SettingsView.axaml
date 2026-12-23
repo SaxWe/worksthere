@@ -19,7 +19,21 @@
     <ScrollViewer Grid.Column="1" IsVisible="{Binding ShowsGeneral}">
       <StackPanel MaxWidth="620" HorizontalAlignment="Left" Margin="32,24,24,32" Spacing="14">
         <TextBlock Text="General" FontSize="26" FontWeight="SemiBold" />
-        <TextBlock Classes="heading" Text="File Names" />
+        <TextBlock Classes="heading" Text="Save To" />
+        <RadioButton GroupName="Folder" IsChecked="{Binding SavesToOriginalFolder}">
+          <StackPanel Spacing="1">
+            <TextBlock Text="Original Folder" />
+            <TextBlock Classes="quiet" Text="If that folder is read-only, the WorksThere folder is used instead." TextWrapping="Wrap" />
+          </StackPanel>
+        </RadioButton>
+        <RadioButton GroupName="Folder" IsChecked="{Binding SavesToPictures}">
+          <StackPanel Spacing="1">
+            <TextBlock Text="WorksThere Folder in Pictures" />
+            <TextBlock Classes="quiet" Text="{Binding PicturesFolder}" TextWrapping="Wrap" />
+          </StackPanel>
+        </RadioButton>
+
+        <TextBlock Classes="heading" Text="File Names" Margin="0,10,0,0" />
         <TextBlock TextWrapping="Wrap" Text="Choose what a new file is called. The examples are for “example.heic” sent on Discord with its metadata removed." />
         <RadioButton GroupName="Names" IsChecked="{Binding UsesFullNames}">
           <StackPanel Spacing="1">

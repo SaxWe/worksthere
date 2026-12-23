@@ -13,6 +13,7 @@ public sealed partial class MainViewModel : ObservableObject
 {
     private readonly AppSettings _settings;
     private readonly Func<bool, bool>? _setExplorerMenu;
+    private readonly string _picturesFolder;
     private readonly List<string> _arrivedWhileWorking = [];
     private CancellationTokenSource? _stop;
 
@@ -98,8 +99,11 @@ public sealed partial class MainViewModel : ObservableObject
     };
 
     /// <param name="setExplorerMenu">Adds or removes the right-click entry and says if that worked. Null hides the choice.</param>
-    public MainViewModel(AppSettings settings, Func<bool, bool>? setExplorerMenu = null)
+    /// <param name="picturesFolder">Used instead of Pictures\WorksThere by the tests.</param>
+    public MainViewModel(
+        AppSettings settings, Func<bool, bool>? setExplorerMenu = null, string? picturesFolder = null)
     {
+        _picturesFolder = picturesFolder ?? PhotoConverter.PicturesFolder;
         _settings = settings;
         _setExplorerMenu = setExplorerMenu;
         Files.CollectionChanged += (_, _) =>
@@ -126,6 +130,36 @@ public sealed partial class MainViewModel : ObservableObject
     {
         get => _settings.NameStyle == NameStyle.Original;
         set => ChooseNames(value, NameStyle.Original);
+    }
+
+    public bool SavesToOriginalFolder
+    {
+        get => !_settings.SaveToPictures;
+        set => ChooseFolder(value, false);
+    }
+
+    public bool SavesToPictures
+    {
+        get => _settings.SaveToPictures;
+        set => ChooseFolder(value, true);
+    }
+
+    public string PicturesFolder => _picturesFolder;
+
+    public string SaveNote => (SavesToPictures
+        ? "New files are saved in Pictures, in the WorksThere folder. The originals never change."
+        : "New files are saved next to the originals, which never change.") + " Nothing leaves this PC.";
+
+    private void ChooseFolder(bool chosen, bool pictures)
+    {
+        if (!chosen || _settings.SaveToPictures == pictures)
+            return;
+        _settings.SaveToPictures = pictures;
+        _settings.Save();
+        OnPropertyChanged(nameof(SavesToOriginalFolder));
+        OnPropertyChanged(nameof(SavesToPictures));
+        OnPropertyChanged(nameof(SaveNote));
+        ResetFiles();
     }
 
     public bool HasExplorerMenu => _setExplorerMenu is not null && OperatingSystem.IsWindows();
@@ -310,7 +344,8 @@ public sealed partial class MainViewModel : ObservableObject
             Sizes.Parse(SizeText, SizeUnit),
             Format switch { "PNG" => PhotoFormat.Png, "WebP" => PhotoFormat.WebP, _ => PhotoFormat.Jpeg },
             RemoveMetadata ? ChosenMetadata : MetadataKinds.None,
-            _settings.NameStyle);
+            _settings.NameStyle,
+            _settings.SaveToPictures ? _picturesFolder : null);
 
         foreach (var file in batch)
             file.Reset();

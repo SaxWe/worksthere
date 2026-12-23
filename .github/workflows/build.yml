@@ -75,7 +75,7 @@ jobs:
 
           if (Find-Entry 'notes.txt') { throw 'The entry must only be on photos.' }
           foreach ($name in 'one.heic', 'two.jpg', 'three.png') {
-              $entry = Find-Entry $name
+              $entry = @(Find-Entry $name)
               if ($entry.Count -ne 1) { throw "$name has $($entry.Count) entries." }
               $entry[0].DoIt()
           }
