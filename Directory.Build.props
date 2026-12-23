@@ -12,6 +12,8 @@
     <Copyright>Copyright (C) 2026 SaxWe</Copyright>
     <!-- packages.lock.json records a checksum for every package; the build stops if one changes. -->
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- Only packages from nuget.org. Some systems come with their own builds, which have other checksums. -->
+    <DisableImplicitLibraryPacksFolder>true</DisableImplicitLibraryPacksFolder>
     <NuGetAuditMode>all</NuGetAuditMode>
   </PropertyGroup>
 </Project>
