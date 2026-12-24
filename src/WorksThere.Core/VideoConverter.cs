@@ -387,7 +387,8 @@ public static class VideoConverter
             var videoRate = available - soundRate;
             for (var attempt = 0; attempt < 4; attempt++)
             {
-                if (videoRate < SmallestVideoRate)
+                // Encoders can use twice what they were asked for in a short video, so later tries may ask for less.
+                if (videoRate < (attempt == 0 ? SmallestVideoRate : SmallestVideoRate / 2))
                     break;
                 if (!isWish)
                     size = SizeFor(videoRate, size, job.Video.FramesPerSecond);
