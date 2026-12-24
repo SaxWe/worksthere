@@ -1,0 +1,254 @@
+namespace WorksThere.Core;
+
+/// <summary>Choices the person made for one run.</summary>
+/// <param name="LimitBytes">Replaces the destination's own size limit, or null to keep it.</param>
+/// <param name="SaveFolder">Where new files go, or null for each original's folder.</param>
+/// <param name="Format">The format photos become, apart from stickers.</param>
+/// <param name="Border">The color used when a photo gets borders.</param>
+/// <param name="Zip">Whether the new files go into one zip instead of the folder.</param>
+/// <param name="Encoding">How videos are stored, or null for the usual way.</param>
+/// <param name="VideoRate">Bits per second for the picture of a video, or null to follow the quality.</param>
+/// <param name="Pdf">Turns photos into PDFs instead of <paramref name="Format"/>, or null.</param>
+/// <param name="SoundFormat">What sound files become.</param>
+/// <param name="SheetFormat">What spreadsheets become when the person picks the format.</param>
+/// <param name="TextFormat">The same for text files and ebooks.</param>
+/// <param name="Resolution">A picture limit that comes on top of the destination's own.</param>
+/// <param name="MaxPicture">Replaces the destination's own picture limit, or null to keep it.</param>
+public sealed record BatchOptions(
+    Destination Destination,
+    long? LimitBytes = null,
+    PhotoFormat Format = PhotoFormat.Jpeg,
+    MetadataKinds Remove = MetadataKinds.None,
+    NameStyle NameStyle = NameStyle.Full,
+    string? SaveFolder = null,
+    PhotoQuality Quality = PhotoQuality.High,
+    PictureLimit? MaxPicture = null,
+    VideoFormat VideoFormat = VideoFormat.Mp4,
+    BorderColor Border = BorderColor.White,
+    bool Zip = false,
+    PictureLimit? Resolution = null,
+    VideoEncoding? Encoding = null,
+    double? MaxFrameRate = null,
+    long? VideoRate = null,
+    PdfOptions? Pdf = null,
+    VideoFormat SoundFormat = VideoFormat.Mp3,
+    SheetFormat SheetFormat = SheetFormat.Excel,
+    TextFormat TextFormat = TextFormat.Html)
+{
+    /// <summary>True for "Format/Resize", where the person picks the format.</summary>
+    internal bool IsPicked => Destination.Kind == DestinationKind.FormatResize;
+
+    // Stickers keep see-through parts, which JPG can't.
+    internal PhotoFormat PhotoFormatInUse => Destination.MakesStickers ? PhotoFormat.WebP : Format;
+
+    /// <summary>What a video becomes. A GIF stays one where those play by themselves.</summary>
+    internal VideoFormat VideoFormatFor(string path) =>
+        SoundFormats.HasSoundExtension(path) ? SoundFormat
+        : Destination.MakesStickers ? VideoFormat.Sticker
+        : VideoFormat == VideoFormat.Mp4 && Destination.KeepsGifs && Path.GetExtension(path).Equals(".gif", StringComparison.OrdinalIgnoreCase)
+            ? VideoFormat.Gif
+        : VideoFormat;
+
+    /// <summary>True when this file becomes part of one PDF.</summary>
+    public bool Combines(string path) => Pdf is { Combine: true } && FileKinds.Of(path) is FileKind.Photo or FileKind.Pdf;
+
+    /// <summary>True when a PDF stays one instead of becoming pictures.</summary>
+    internal bool KeepsPdfs => IsPicked ? Pdf is not null : Destination.TakesDocuments;
+
+    /// <summary>
+    /// What a spreadsheet, text file or office file becomes, such as ".pdf". Null keeps it as it is.
+    /// Only for destinations that <see cref="Takes"/> it.
+    /// </summary>
+    internal string? DocumentExtensionFor(string path)
+    {
+        var extension = (FileKinds.Of(path), IsPicked) switch
+        {
+            (FileKind.Sheet, true) => DocumentFormats.ExtensionFor(SheetFormat),
+            (FileKind.Text, true) => DocumentFormats.ExtensionFor(TextFormat),
+            (FileKind.Office, true) => PdfFormat.Extension,
+            // These need an app that many devices don't have. A web page and a PDF open on all of them.
+            (FileKind.Text, _) when Destination.Kind == DestinationKind.Everywhere && Path.GetExtension(path).ToLowerInvariant() is ".md" or ".markdown" or ".epub" => ".html",
+            (FileKind.Office, _) when Destination.Kind == DestinationKind.Everywhere => PdfFormat.Extension,
+            // Names can't be taken out of the older kinds, so those become the newer kind.
+            (FileKind.Sheet or FileKind.Office, _) when DocumentRecipe.RemovesNamesWith(Remove) => DocumentFormats.NewerKindOf(path),
+            _ => null,
+        };
+        return extension is null || DocumentFormats.IsKind(path, extension) ? null : extension;
+    }
+
+    /// <summary>True when a spreadsheet, text file or office file can go there. Some sites only show the kinds everyone knows.</summary>
+    internal bool Takes(string path) => IsPicked || (Destination.TakesDocuments
+        && (Destination.TakesSound || Path.GetExtension(path).ToLowerInvariant() is ".docx" or ".doc" or ".pptx" or ".ppt"));
+
+    internal long? DocumentLimit => Destination.LargestDocument ?? PhotoLimit;
+
+    /// <summary>What converting a video with these choices means, apart from its name and place.</summary>
+    internal VideoRecipe RecipeFor(string path, long? maxBytes, ShapeFix fix, Trim? trim, CropPlace? crop) => new(
+        VideoFormatFor(path),
+        maxBytes,
+        MoviePicture,
+        Remove,
+        Destination.Video?.MaxLength,
+        Quality,
+        Trim: trim,
+        Shape: Destination.ShapeFor(isVideo: true),
+        Fix: fix,
+        Border: Border,
+        Compresses: Compresses || VideoRate is not null,
+        Crop: crop,
+        Encoding: Encoding,
+        MaxFrameRate: Destination.Video?.MaxFrameRate is { } most ? Math.Min(most, MaxFrameRate ?? most) : MaxFrameRate,
+        HasSteadyFrames: Destination.Kind == DestinationKind.Social, // Facebook asks for this, and it suits every site.
+        VideoRate: VideoRate,
+        KeepsCommonSound: !IsPicked);
+
+    internal IReadOnlySet<PhotoFormat> AcceptedAsIs =>
+        IsPicked ? new HashSet<PhotoFormat> { Format }
+        : Destination.MakesStickers ? new HashSet<PhotoFormat>()
+        : Destination.AcceptedAsIs;
+
+    /// <summary>
+    /// True when even files that already work should get smaller. The higher qualities can't
+    /// improve a file that is finished, so with those it stays as it is.
+    /// </summary>
+    internal bool Compresses => Quality is PhotoQuality.Low or PhotoQuality.Medium;
+
+    internal long? PhotoLimit => LimitBytes ?? Destination.LimitBytes;
+    internal PictureLimit? PhotoPicture => PictureLimit.Both(MaxPicture ?? Destination.MaxPicture, Resolution);
+    internal long? MovieLimit => Destination.Video is { } video ? video.Bytes : PhotoLimit;
+    internal PictureLimit? MoviePicture =>
+        Destination.Video is { } video ? PictureLimit.Both(video.MaxPicture, Resolution) : PhotoPicture;
+}
+
+public static class BatchConverter
+{
+    /// <summary>
+    /// Converts files in order. <paramref name="fixes"/>,
+    /// <paramref name="trims"/> and <paramref name="crops"/> have one for each path. One failure doesn't stop the rest.
+    /// </summary>
+    /// <returns>The zip or combined PDF if one was asked for and there was something to put in it.</returns>
+    public static ConversionResult? Run(
+        IReadOnlyList<string> paths,
+        BatchOptions options,
+        Action<int> started,
+        Action<int, ConversionResult> finished,
+        CancellationToken cancel = default,
+        Action<int, double>? progress = null,
+        IReadOnlyList<ShapeFix>? fixes = null,
+        IReadOnlyList<Trim?>? trims = null,
+        IReadOnlyList<CropPlace?>? crops = null)
+    {
+        var destination = options.Destination;
+        var limit = options.PhotoLimit;
+        var maxPicture = options.PhotoPicture;
+        using var zipper = options.Zip ? new Zipper() : null;
+        using var maker = options.Pdf is { Combine: true } pdf && paths.Any(options.Combines) ? new PdfMaker(pdf, limit) : null;
+        maker?.Reserve(paths.Where(p => FileKinds.Of(p) == FileKind.Pdf && File.Exists(p)).Sum(p => new FileInfo(p).Length));
+        var saveFolder = zipper?.Folder ?? options.SaveFolder;
+        var left = zipper is null ? limit : limit - Zipper.Overhead(paths);
+
+        var picked = options.IsPicked;
+        var resizes = maxPicture is not null || destination.Shape is not null || limit is not null;
+        var endings = NameEndings.For(destination, options.Remove, options.NameStyle);
+        // A smaller copy in the same format says so.
+        var compressed = options.Compresses && destination.Kind is DestinationKind.Everywhere or DestinationKind.FormatResize
+            ? NameEndings.For(destination with { Ending = "_compressed", ShortEnding = "_cm" }, options.Remove, options.NameStyle)
+            : endings;
+        NameEndings EndingsFor(string path, string extension) =>
+            Path.GetExtension(path).Equals(extension, StringComparison.OrdinalIgnoreCase) ? compressed : endings;
+
+        // Videos and sound need far more room than photos, so a shared limit is divided by size when there are any.
+        var hasLarge = paths.Any(p => FileKinds.Of(p) is not (null or FileKind.Photo));
+        var shares = paths.Select(p => hasLarge && File.Exists(p) ? Math.Max(1.0, new FileInfo(p).Length) : 1.0).ToArray();
+
+        for (var i = 0; i < paths.Count; i++)
+        {
+            cancel.ThrowIfCancellationRequested();
+            started(i);
+
+            // With a shared limit, small files leave more room for the ones after them.
+            var maxBytes = destination.LimitCoversAllFiles ? (long?)(left * (shares[i] / shares[i..].Sum())) : limit;
+            var result = FileKinds.Of(paths[i]) switch
+            {
+                _ when options.Combines(paths[i]) =>
+                    maker!.Add(paths[i], RecipeFor(i, null), 1.0 / paths.Skip(i).Count(p => FileKinds.Of(p) == FileKind.Photo), cancel),
+                FileKind.Video => ConvertVideo(i, destination.Video is null ? maxBytes : options.MovieLimit),
+                FileKind.Sound when destination.MakesStickers => ConversionResult.Fail("Sound can't become a sticker."),
+                FileKind.Sound when !destination.TakesSound =>
+                    ConversionResult.Fail($"{destination.Title} doesn't take sound files, only photos and videos."),
+                FileKind.Sound => ConvertVideo(i, destination.LimitCoversAllFiles ? maxBytes : options.DocumentLimit),
+                FileKind.Pdf => ConvertPdf(i, maxBytes),
+                FileKind.Sheet or FileKind.Text or FileKind.Office => ConvertDocument(i, destination.LimitCoversAllFiles ? maxBytes : options.DocumentLimit),
+                _ when options.Pdf is { } alone => PdfConverter.FromPhoto(paths[i], RecipeFor(i, maxBytes), alone.Paper, cancel),
+                _ => PhotoConverter.Convert(paths[i], RecipeFor(i, maxBytes), cancel),
+            };
+            if (destination.LimitCoversAllFiles)
+                left -= result.OutputBytes;
+            if (zipper is not null && result.OutputPath is { } output)
+            {
+                zipper.Add(output);
+                result = result with { OutputPath = null }; // It has no place of its own.
+            }
+            finished(i, result);
+        }
+        if (maker is not null)
+        {
+            var together = options.NameStyle == NameStyle.Original ? NameEndings.None
+                : new(options.NameStyle == NameStyle.Short ? "_cb" : "_combined", "");
+            return maker.Save(RecipeFor(0, limit) with { Endings = together }, cancel);
+        }
+        return paths.Count == 0 ? null : zipper?.Save(paths[0], endings, options.SaveFolder, cancel);
+
+        ConversionResult ConvertPdf(int i, long? maxBytes)
+        {
+            if (destination.MakesStickers)
+                return ConversionResult.Fail("A PDF can't become a sticker.");
+            if (!options.KeepsPdfs)
+                return PdfConverter.ToPictures(paths[i], RecipeFor(i, maxBytes), share => progress?.Invoke(i, share), cancel);
+            var endings = EndingsFor(paths[i], PdfFormat.Extension);
+            return PdfConverter.Keep(
+                paths[i], RecipeFor(i, destination.LimitCoversAllFiles ? maxBytes : options.DocumentLimit) with { Endings = endings }, cancel);
+        }
+
+        ConversionResult ConvertDocument(int i, long? maxBytes)
+        {
+            if (destination.MakesStickers)
+                return ConversionResult.Fail("A document can't become a sticker.");
+            if (!options.Takes(paths[i]))
+                return ConversionResult.Fail(FileKinds.Of(paths[i]) == FileKind.Office
+                    ? $"{destination.Title} doesn't take this kind of file. Save it as a PDF with Format/Resize first, and add that."
+                    : $"{destination.Title} doesn't take this kind of file.");
+            return DocumentConverter.Convert(paths[i], new(options.DocumentExtensionFor(paths[i]), maxBytes, options.Remove, endings, saveFolder), cancel);
+        }
+
+        PhotoRecipe RecipeFor(int i, long? maxBytes) => new(
+                options.PhotoFormatInUse,
+                options.AcceptedAsIs,
+                maxBytes,
+                options.Remove,
+                picked && resizes, // Upload forms often ignore the tag that turns a photo upright.
+                EndingsFor(paths[i], PhotoFormats.ExtensionFor(options.PhotoFormatInUse)),
+                saveFolder,
+                options.Quality,
+                MaxPicture: maxPicture,
+                Shape: destination.ShapeFor(isVideo: false),
+                Fix: fixes?[i] ?? ShapeFix.LeaveAsIs,
+                Border: options.Border,
+                IsSticker: destination.MakesStickers,
+                LargestPng: destination.LargestPng,
+                KeepsTransparency: destination.KeepsTransparency,
+                Compresses: options.Compresses,
+                Crop: crops?[i]);
+
+        ConversionResult ConvertVideo(int i, long? maxBytes) => VideoConverter.Convert(
+            paths[i],
+            options.RecipeFor(
+                paths[i], maxBytes, fixes?[i] ?? ShapeFix.LeaveAsIs, trims?[i], crops?[i]) with
+            {
+                Endings = EndingsFor(paths[i], VideoFormats.ExtensionFor(options.VideoFormatFor(paths[i]))),
+                SaveFolder = saveFolder,
+            },
+            share => progress?.Invoke(i, share),
+            cancel);
+    }
+}

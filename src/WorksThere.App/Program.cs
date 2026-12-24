@@ -1,0 +1,40 @@
+using Avalonia;
+using Velopack;
+
+namespace WorksThere.App;
+
+internal static class Program
+{
+    /// <summary>Receives photos from later copies of the app. Null when the app runs inside tests.</summary>
+    public static SingleInstance? Instance { get; private set; }
+
+    [STAThread]
+    public static void Main(string[] args)
+    {
+        // The installer and uninstaller start the app too, for a moment and without a window. Downloaded updates
+        // aren't installed here: another copy may be in the middle of converting files. They wait until it closes.
+        var installer = VelopackApp.Build().SetAutoApplyOnStartup(false);
+        if (OperatingSystem.IsWindows())
+            installer.OnBeforeUninstallFastCallback(_ => Uninstall());
+        installer.Run();
+
+        using var instance = new SingleInstance();
+        if (!instance.Start(args is [FeatureTest.Argument, ..] ? [] : args))
+            return;
+        Instance = instance;
+        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    }
+
+    /// <summary>Takes away what the app added outside its own folder. Converted files stay.</summary>
+    private static void Uninstall()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            ExplorerMenu.Set(false, Environment.ProcessPath!);
+            MainMenu.Remove();
+        }
+        AppSettings.DeleteFolder();
+    }
+
+    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect();
+}

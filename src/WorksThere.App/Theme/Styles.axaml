@@ -1,0 +1,168 @@
+<!-- Shapes, spacing and text sizes shared by every screen. Everything that changes with the theme is in Themes.cs. -->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:theme="using:WorksThere.App.Theme">
+  <Styles.Resources>
+    <StreamGeometry x:Key="CogIcon">F0 M 9.81,4.10 L 10.14,1.16 L 13.86,1.16 L 14.19,4.10 L 16.04,4.87 L 18.35,3.02 L 20.98,5.65 L 19.13,7.96 L 19.90,9.81 L 22.84,10.14 L 22.84,13.86 L 19.90,14.19 L 19.13,16.04 L 20.98,18.35 L 18.35,20.98 L 16.04,19.13 L 14.19,19.90 L 13.86,22.84 L 10.14,22.84 L 9.81,19.90 L 7.96,19.13 L 5.65,20.98 L 3.02,18.35 L 4.87,16.04 L 4.10,14.19 L 1.16,13.86 L 1.16,10.14 L 4.10,9.81 L 4.87,7.96 L 3.02,5.65 L 5.65,3.02 L 7.96,4.87 Z M 8.4,12 A 3.6,3.6 0 1 0 15.6,12 A 3.6,3.6 0 1 0 8.4,12 Z</StreamGeometry>
+  </Styles.Resources>
+
+  <Style Selector="Window">
+    <Setter Property="Background" Value="{DynamicResource WindowBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+    <Setter Property="FontFamily" Value="{DynamicResource BodyFont}" />
+  </Style>
+  <Style Selector="theme|Backdrop">
+    <Setter Property="Background" Value="{DynamicResource WindowBrush}" />
+    <Setter Property="Art" Value="{DynamicResource WindowArt}" />
+    <Setter Property="Paint" Value="{DynamicResource WindowArtPaint}" />
+  </Style>
+
+  <!-- Never so round that it looks like a radio button. -->
+  <Style Selector="CheckBox">
+    <Setter Property="CornerRadius" Value="{DynamicResource CheckCorner}" />
+  </Style>
+
+  <Style Selector="TextBlock.title">
+    <Setter Property="FontSize" Value="26" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontFamily" Value="{DynamicResource HeadingFont}" />
+  </Style>
+
+  <Style Selector="TextBlock.heading">
+    <Setter Property="FontSize" Value="18" />
+    <Setter Property="FontFamily" Value="{DynamicResource HeadingFont}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.quiet">
+    <Setter Property="Foreground" Value="{DynamicResource QuietInkBrush}" />
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+  <Style Selector="TextBlock.problem">
+    <Setter Property="Foreground" Value="{DynamicResource ProblemBrush}" />
+  </Style>
+
+  <Style Selector="Border.panel">
+    <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    <Setter Property="BorderThickness" Value="{DynamicResource LineThickness}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource PanelCorner}" />
+    <Setter Property="BoxShadow" Value="{DynamicResource SunkenShadow}" />
+  </Style>
+  <Style Selector="Border.panel.dropping">
+    <Setter Property="Background" Value="{DynamicResource AccentTintBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+  </Style>
+
+  <Style Selector="Button.primary">
+    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Padding" Value="20,12" />
+    <Setter Property="CornerRadius" Value="{DynamicResource ButtonCorner}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+  </Style>
+  <Style Selector="Button.primary:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+  </Style>
+  <Style Selector="Button.primary:disabled /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource LineBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource QuietInkBrush}" />
+  </Style>
+
+  <Style Selector="Button.plain">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="Padding" Value="8,5" />
+    <Setter Property="CornerRadius" Value="{DynamicResource SmallCorner}" />
+  </Style>
+  <Style Selector="Button.plain:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+  </Style>
+  <Style Selector="Button.plain:disabled /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource QuietInkBrush}" />
+  </Style>
+
+  <Style Selector="Button.tab">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+    <Setter Property="Padding" Value="12,8" />
+    <Setter Property="CornerRadius" Value="{DynamicResource SmallCorner}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+  </Style>
+  <Style Selector="Button.tab:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+  </Style>
+  <Style Selector="Button.tab.selected /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentTintBrush}" />
+  </Style>
+  <Style Selector="Button.tab.selected">
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <Style Selector="FlyoutPresenter">
+    <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource PanelCorner}" />
+  </Style>
+
+  <Style Selector="ListBox.destinations">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="ListBox.destinations ListBoxItem">
+    <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    <Setter Property="BorderThickness" Value="{DynamicResource LineThickness}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CardCorner}" />
+    <Setter Property="Padding" Value="14,10" />
+    <Setter Property="Margin" Value="0,0,0,6" />
+  </Style>
+  <Style Selector="ListBox.destinations ListBoxItem /template/ ContentPresenter">
+    <Setter Property="BoxShadow" Value="{DynamicResource RaisedShadow}" />
+  </Style>
+  <Style Selector="Button.primary /template/ ContentPresenter">
+    <Setter Property="BoxShadow" Value="{DynamicResource RaisedShadow}" />
+  </Style>
+  <Style Selector="ListBox.destinations ListBoxItem:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+  </Style>
+  <Style Selector="ListBox.destinations ListBoxItem:selected">
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+  </Style>
+  <Style Selector="ListBox.destinations ListBoxItem:selected /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentTintBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+    <Setter Property="BoxShadow" Value="{DynamicResource SunkenShadow}" />
+  </Style>
+
+  <!-- A choice shown as a picture instead of a dot. -->
+  <Style Selector="RadioButton.look">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="Frame" Background="Transparent" BorderBrush="Transparent" BorderThickness="3" CornerRadius="10" Padding="4">
+          <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="RadioButton.look:pointerover /template/ Border#Frame">
+    <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+  </Style>
+  <Style Selector="RadioButton.look:checked /template/ Border#Frame">
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+  </Style>
+  <Style Selector="RadioButton.look:checked">
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+</Styles>

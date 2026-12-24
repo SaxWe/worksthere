@@ -1,0 +1,42 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:WorksThere.App.ViewModels"
+             xmlns:views="using:WorksThere.App.Views"
+             xmlns:theme="using:WorksThere.App.Theme"
+             x:Class="WorksThere.App.Views.CropView"
+             x:DataType="vm:CropViewModel">
+  <theme:Backdrop>
+  <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14" Margin="24,20,24,24">
+    <StackPanel Spacing="2">
+      <TextBlock Classes="heading" Text="{Binding File.Name, StringFormat='Crop {0}'}" TextTrimming="CharacterEllipsis" />
+      <TextBlock Classes="quiet" Text="{Binding Hint}" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <Grid Grid.Row="1" ColumnDefinitions="2*,*" ColumnSpacing="12" RowDefinitions="Auto,*" RowSpacing="6">
+      <TextBlock Text="Part to Keep" />
+      <TextBlock Grid.Column="1" Text="Result" />
+      <Border Grid.Row="1" Classes="panel" Padding="16">
+        <Panel>
+          <views:CropBox Name="Box" Source="{Binding Picture}" Shape="{Binding Shape}" Place="{Binding Place}"
+                         FrameBrush="{DynamicResource AccentBrush}" AutomationProperties.Name="Part to Keep" />
+          <TextBlock Text="This file couldn't be shown." IsVisible="{Binding Failed}"
+                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Panel>
+      </Border>
+      <Border Grid.Row="1" Grid.Column="1" Classes="panel" Padding="16">
+        <views:CropBox ShowsResult="True" Focusable="False" Source="{Binding Picture}" Shape="{Binding Shape}" Place="{Binding Place}"
+                       AutomationProperties.Name="Result" />
+      </Border>
+    </Grid>
+
+    <Grid Grid.Row="2" ColumnDefinitions="Auto,220,Auto,*,Auto" ColumnSpacing="12">
+      <TextBlock Text="Size" VerticalAlignment="Center" />
+      <Slider Grid.Column="1" Minimum="10" Maximum="100" Value="{Binding Percent}" VerticalAlignment="Center"
+              AutomationProperties.Name="Crop Size" />
+      <Button Grid.Column="2" Classes="plain" Content="Reset" Command="{Binding ResetCommand}" VerticalAlignment="Center" />
+      <Button Grid.Column="4" Classes="primary" Content="Done" IsCancel="True" MinWidth="140"
+              Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ClosePanelCommand}" />
+    </Grid>
+  </Grid>
+  </theme:Backdrop>
+</UserControl>

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="bblanchon.PDFium.Linux" Version="162.0.8230" />
+    <PackageReference Include="Avalonia.Headless.XUnit" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Skia" Version="12.2.2" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/WorksThere.App/WorksThere.App.csproj" />
+    <ProjectReference Include="../../tools/PhotoViewer/PhotoViewer.csproj" />
+    <Content Include="../WorksThere.Core.Tests/Samples/*" LinkBase="Samples" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../packaging/samples/**" LinkBase="AllSamples" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../packaging/menu/AppxManifest.xml" Link="AppxManifest.xml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

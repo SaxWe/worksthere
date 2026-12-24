@@ -1,0 +1,156 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:WorksThere.App.ViewModels"
+             x:Class="WorksThere.App.Views.DestinationSettingsView"
+             x:DataType="vm:DestinationCard"
+             Width="320" MaxHeight="560">
+  <ScrollViewer>
+  <StackPanel Spacing="12" Margin="4,4,12,4">
+    <TextBlock Text="{Binding SettingsName}" FontWeight="SemiBold" />
+
+    <StackPanel IsVisible="{Binding AsksChoice}" Spacing="6">
+      <Grid ColumnDefinitions="120,*">
+        <TextBlock Text="{Binding ChoiceTitle}" VerticalAlignment="Center" />
+        <ComboBox Grid.Column="1" ItemsSource="{Binding ChoiceNames}" SelectedItem="{Binding Choice}" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="{Binding ChoiceTitle}" />
+      </Grid>
+    </StackPanel>
+
+    <StackPanel IsVisible="{Binding AsksPhotoFormat}" Spacing="6">
+      <Grid ColumnDefinitions="120,*">
+        <TextBlock Text="Save Photos As" VerticalAlignment="Center" />
+        <ComboBox Grid.Column="1" ItemsSource="{Binding FormatNames}" SelectedItem="{Binding Format}" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="Save Photos As" />
+      </Grid>
+    </StackPanel>
+
+    <StackPanel IsVisible="{Binding AsksPaper}" Spacing="6">
+      <Grid ColumnDefinitions="120,*">
+        <TextBlock Text="Page Size" VerticalAlignment="Center" />
+        <ComboBox Grid.Column="1" ItemsSource="{Binding PaperNames}" SelectedItem="{Binding Paper}" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="Page Size" />
+      </Grid>
+      <TextBlock Classes="quiet" Text="{Binding PaperHint}" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <StackPanel IsVisible="{Binding AsksVideoKind}" Spacing="6">
+      <Grid ColumnDefinitions="120,*">
+        <TextBlock Text="Save Videos As" VerticalAlignment="Center" />
+        <ComboBox Grid.Column="1" ItemsSource="{Binding VideoKindNames}" SelectedItem="{Binding VideoKind}" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="Save Videos As" />
+      </Grid>
+    </StackPanel>
+
+    <Grid ColumnDefinitions="120,*" IsVisible="{Binding AsksFormat}">
+      <TextBlock Text="Save Sound As" VerticalAlignment="Center" />
+      <ComboBox Grid.Column="1" ItemsSource="{Binding SoundKindNames}" SelectedItem="{Binding SoundKind}" HorizontalAlignment="Stretch"
+                AutomationProperties.Name="Save Sound As" />
+    </Grid>
+
+    <Grid ColumnDefinitions="120,*" IsVisible="{Binding AsksFormat}">
+      <TextBlock Text="Save Sheets As" VerticalAlignment="Center" />
+      <ComboBox Grid.Column="1" ItemsSource="{Binding SheetKindNames}" SelectedItem="{Binding SheetKind}" HorizontalAlignment="Stretch"
+                AutomationProperties.Name="Save Sheets As" />
+    </Grid>
+
+    <Grid ColumnDefinitions="120,*" IsVisible="{Binding AsksFormat}">
+      <TextBlock Text="Save Text As" VerticalAlignment="Center" />
+      <ComboBox Grid.Column="1" ItemsSource="{Binding TextKindNames}" SelectedItem="{Binding TextKind}" HorizontalAlignment="Stretch"
+                AutomationProperties.Name="Save Text As" />
+    </Grid>
+
+    <StackPanel IsVisible="{Binding AsksPicture}" Spacing="6">
+      <Grid ColumnDefinitions="120,*">
+        <TextBlock Text="Aspect Ratio" VerticalAlignment="Center" />
+        <ComboBox Grid.Column="1" ItemsSource="{Binding ShapeNames}" SelectedItem="{Binding Shape}" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="Aspect Ratio" />
+      </Grid>
+      <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="8" IsVisible="{Binding AsksRatio}">
+        <TextBox Text="{Binding RatioWidthText}" PlaceholderText="3" AutomationProperties.Name="Aspect Ratio Width" />
+        <TextBlock Grid.Column="1" Text=":" VerticalAlignment="Center" />
+        <TextBox Grid.Column="2" Text="{Binding RatioHeightText}" PlaceholderText="2"
+                 AutomationProperties.Name="Aspect Ratio Height" />
+      </Grid>
+      <TextBlock Classes="quiet problem" IsVisible="{Binding RatioProblem}" TextWrapping="Wrap"
+                 Text="Type numbers such as 3 and 2." />
+    </StackPanel>
+
+    <StackPanel IsVisible="{Binding AsksFix}" Spacing="6">
+      <TextBlock Text="Files That Don't Match" />
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <ComboBox ItemsSource="{Binding FixNames}" SelectedItem="{Binding Fix}" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="Files That Don't Match" />
+        <ComboBox Grid.Column="1" ItemsSource="{Binding BorderNames}" SelectedItem="{Binding Border}"
+                  AutomationProperties.Name="Border Color" ToolTip.Tip="Border Color" />
+      </Grid>
+      <TextBlock Classes="quiet" Text="{Binding ShapeHint}" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <StackPanel IsVisible="{Binding AsksPicture}" Spacing="6">
+      <Grid ColumnDefinitions="120,*">
+        <TextBlock Text="Resolution" VerticalAlignment="Center" />
+        <ComboBox Grid.Column="1" ItemsSource="{Binding ResolutionNames}" SelectedItem="{Binding Resolution}" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="Resolution" />
+      </Grid>
+      <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="8" IsVisible="{Binding AsksPixels}">
+        <TextBox Text="{Binding WidthText}" PlaceholderText="Any" AutomationProperties.Name="Largest Width" />
+        <TextBlock Grid.Column="1" Text="×" VerticalAlignment="Center" />
+        <TextBox Grid.Column="2" Text="{Binding HeightText}" PlaceholderText="Any"
+                 AutomationProperties.Name="Largest Height" />
+      </Grid>
+      <TextBlock Classes="quiet problem" IsVisible="{Binding PixelProblem}" TextWrapping="Wrap"
+                 Text="Type whole numbers such as 1920, or leave them empty." />
+      <TextBlock Classes="quiet" Text="{Binding ResolutionHint}" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <StackPanel IsVisible="{Binding AsksQuality}" Spacing="6">
+      <Grid ColumnDefinitions="120,*">
+        <TextBlock Text="Quality" VerticalAlignment="Center" />
+        <ComboBox Grid.Column="1" ItemsSource="{Binding QualityNames}" SelectedItem="{Binding Quality}" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="Quality" />
+      </Grid>
+      <TextBlock Classes="quiet" Text="{Binding QualityHint}" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <StackPanel IsVisible="{Binding AsksSize}" Spacing="6">
+      <TextBlock Text="{Binding SizeTitle}" />
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <TextBox Text="{Binding SizeText}" PlaceholderText="{Binding SizePlaceholder}"
+                 AutomationProperties.Name="{Binding SizeTitle}" />
+        <ComboBox Grid.Column="1" ItemsSource="{Binding SizeUnits}" SelectedItem="{Binding SizeUnit}"
+                  AutomationProperties.Name="Size Unit" />
+      </Grid>
+      <TextBlock Classes="quiet problem" IsVisible="{Binding SizeProblem}" TextWrapping="Wrap"
+                 Text="Type a size such as 2 or 1.5." />
+    </StackPanel>
+
+    <StackPanel IsVisible="{Binding AsksAdvanced}" Spacing="12">
+      <CheckBox IsChecked="{Binding ShowsAdvanced}" Content="Show Advanced Video Choices" />
+      <StackPanel IsVisible="{Binding ShowsAdvancedChoices}" Spacing="6">
+        <Grid ColumnDefinitions="120,*">
+          <TextBlock Text="Encoding" VerticalAlignment="Center" />
+          <ComboBox Grid.Column="1" ItemsSource="{Binding EncodingNames}" SelectedItem="{Binding Encoding}" HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="Encoding" />
+        </Grid>
+        <TextBlock Classes="quiet" Text="{Binding EncodingHint}" TextWrapping="Wrap" />
+        <Grid ColumnDefinitions="120,*">
+          <TextBlock Text="Frame Rate" VerticalAlignment="Center" />
+          <ComboBox Grid.Column="1" ItemsSource="{Binding FrameRateNames}" SelectedItem="{Binding FrameRate}" HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="Frame Rate" />
+        </Grid>
+        <TextBlock Classes="quiet" Text="The most frames per second. Slower videos keep their own." TextWrapping="Wrap" />
+        <Grid ColumnDefinitions="120,*,Auto" ColumnSpacing="0">
+          <TextBlock Text="Bitrate" VerticalAlignment="Center" />
+          <TextBox Grid.Column="1" Text="{Binding MegabitsText}" PlaceholderText="Automatic" AutomationProperties.Name="Bitrate" />
+          <TextBlock Grid.Column="2" Text="Mbps" VerticalAlignment="Center" Margin="8,0,0,0" />
+        </Grid>
+        <TextBlock Classes="quiet problem" IsVisible="{Binding MegabitsProblem}" TextWrapping="Wrap"
+                   Text="Type a number such as 8, or leave it empty." />
+        <TextBlock Classes="quiet" Text="Automatic follows the quality. A 1080p video is often 5 to 10 Mbps." TextWrapping="Wrap" />
+      </StackPanel>
+    </StackPanel>
+
+    <TextBlock Classes="quiet" Text="{Binding Hint}" TextWrapping="Wrap" />
+  </StackPanel>
+  </ScrollViewer>
+</UserControl>

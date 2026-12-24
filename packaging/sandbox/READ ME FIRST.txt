@@ -1,0 +1,57 @@
+WorksThere test version
+
+Extract the whole zip file first (right-click it, "Extract All"). Then there are two ways to test.
+Both open a separate, temporary Windows with no internet. Nothing on your PC changes,
+except that LibreOffice's installer is kept there if you choose it (see below).
+
+
+TEST EVERY FEATURE BY ITSELF
+
+1. Double-click "Test Every Feature in Windows Sandbox". Windows may ask if you trust the file.
+2. Leave the sandbox alone for 10 to 15 minutes. WorksThere is installed, uses every feature on
+   the sample files, updates itself to a practice version and is uninstalled again. The
+   top of its window says which step it's at.
+3. A report opens on your own PC, with every step and a picture of anything that failed. It
+   stays in the "test-results" folder. That folder is the only place on your PC
+   that this sandbox can write to. If something failed, send the report's folder.
+
+
+TRY IT YOURSELF
+
+1. The "samples" folder in "test-photos" has a made-up file in every format WorksThere
+   opens. To try your own files too, put copies of them in "test-photos". Never your only copies.
+2. Double-click "Try in Windows Sandbox". After a short wait the installer runs, and
+   WorksThere, the test photos and a small photo viewer open by themselves.
+3. Drag files into WorksThere, pick where they are going and press Convert.
+   The new files appear in the same test-photos folder and in the photo viewer,
+   which also shows what metadata each photo has. Double-click a video, GIF or sound
+   file to play it in Edge, where PDFs and web pages open too. MKV files and H.265
+   videos may not play there. Excel, Word and PowerPoint files open in LibreOffice if you
+   chose it. The sandbox has no app for ebooks. To see what's in one, add it to
+   WorksThere and save it as HTML.
+   Added files after the sandbox opened? They are in C:\WorksThereTest, which is
+   read-only, so their new files go to Pictures\WorksThere instead.
+4. A practice update is included. WorksThere says that a new version is ready soon after it
+   opens. Press "Restart Now", or close the app and open it again from the desktop.
+   Settings, About shows the new version number. Nothing else is different in it.
+5. For the right-click menu, open Settings, System and tick "Open in WorksThere". It takes a few
+   seconds to appear. On Windows 11 it's in the main menu, not under "Show more options".
+6. Close the sandbox when you are done. Everything inside it is deleted.
+
+
+WORD AND POWERPOINT FILES
+
+They need Microsoft Office or LibreOffice, and the sandbox has neither. Both ways to test ask if
+you want LibreOffice. Press Enter for yes, or type N to see how WorksThere works without it.
+
+The first time, the official installer is downloaded on your PC (about 380 MB) and checked. After
+that it's installed only inside the sandbox, which takes a few minutes each time. When you
+try things yourself, a small window shows its progress. Wait until it closes before you
+convert Word and PowerPoint files.
+
+The installer is kept for later test versions. When you're done testing, you can delete it: press
+Windows+R, enter %LOCALAPPDATA% and delete the folder "WorksThere Test Files".
+
+
+You need Windows 10 or 11 Pro with Windows Sandbox turned on. If it is off,
+the launchers tell you how to turn it on.

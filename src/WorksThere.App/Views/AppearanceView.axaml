@@ -1,0 +1,94 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:WorksThere.App.ViewModels"
+             x:Class="WorksThere.App.Views.AppearanceView"
+             x:DataType="vm:AppearanceViewModel">
+  <ScrollViewer>
+    <StackPanel MaxWidth="660" HorizontalAlignment="Left" Margin="32,24,24,32" Spacing="14">
+      <TextBlock Classes="title" Text="Appearance" />
+
+      <TextBlock Classes="heading" Text="Theme" />
+      <ItemsControl ItemsSource="{Binding Themes}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <WrapPanel />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:ThemeChoice">
+            <RadioButton Classes="look" GroupName="Theme" IsChecked="{Binding IsPicked}" Width="128" Margin="0,0,4,4"
+                         AutomationProperties.Name="{Binding Name}">
+              <StackPanel Spacing="5">
+                <Border Background="{Binding Window}" BorderBrush="{Binding Line}" BorderThickness="1" CornerRadius="{Binding Corner}" Height="70" Padding="7">
+                  <Grid ColumnDefinitions="3*,2*" ColumnSpacing="6">
+                    <Border Background="{Binding Panel}" BorderBrush="{Binding Line}" BorderThickness="1" CornerRadius="{Binding Corner}" />
+                    <Grid Grid.Column="1" RowDefinitions="*,*,11" RowSpacing="4">
+                      <Border Background="{Binding Panel}" BorderBrush="{Binding Line}" BorderThickness="1" CornerRadius="{Binding Corner}" />
+                      <Border Grid.Row="1" Background="{Binding Tint}" BorderBrush="{Binding Accent}" BorderThickness="1" CornerRadius="{Binding Corner}" />
+                      <Border Grid.Row="2" Background="{Binding Accent}" CornerRadius="{Binding Corner}" />
+                    </Grid>
+                  </Grid>
+                </Border>
+                <TextBlock Text="{Binding Name}" />
+              </StackPanel>
+            </RadioButton>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <Border Classes="panel" Padding="16,14" IsVisible="{Binding IsFull}">
+        <StackPanel Spacing="8">
+          <TextBlock Text="{Binding FullNote}" TextWrapping="Wrap" />
+          <Button Classes="plain" Content="Use Standard" Command="{Binding UseStandardCommand}" Margin="-8,0,0,0" />
+        </StackPanel>
+      </Border>
+
+      <StackPanel Spacing="14" IsVisible="{Binding IsStandard}">
+        <TextBlock Classes="heading" Text="Mode" Margin="0,6,0,0" />
+        <ItemsControl ItemsSource="{Binding Modes}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <UniformGrid Columns="2" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ModeChoice">
+              <RadioButton GroupName="Mode" IsChecked="{Binding IsPicked}" VerticalContentAlignment="Top" VerticalAlignment="Top" Margin="0,0,12,8">
+                <StackPanel Spacing="1">
+                  <TextBlock Text="{Binding Name}" />
+                  <TextBlock Classes="quiet" Text="{Binding About}" TextWrapping="Wrap"
+                             IsVisible="{Binding About, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </StackPanel>
+              </RadioButton>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <TextBlock Classes="heading" Text="Color" />
+        <ItemsControl ItemsSource="{Binding ThemeColors}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ColorChoice">
+              <RadioButton Classes="look" GroupName="Color" IsChecked="{Binding IsPicked}" Width="76" Margin="0,0,2,2" VerticalAlignment="Top"
+                           AutomationProperties.Name="{Binding Name}">
+                <StackPanel Spacing="5">
+                  <Ellipse Width="32" Height="32" Fill="{Binding Fill}" />
+                  <TextBlock Text="{Binding Name}" FontSize="13" TextAlignment="Center" TextWrapping="Wrap" />
+                </StackPanel>
+              </RadioButton>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding AsksCustom}">
+          <ColorPicker Color="{Binding CustomColor}" IsAlphaEnabled="False" IsAlphaVisible="False" AutomationProperties.Name="Custom Color" />
+          <TextBlock Classes="quiet" Text="{Binding CustomNote}" TextWrapping="Wrap" MaxWidth="420" VerticalAlignment="Center" />
+        </StackPanel>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>
