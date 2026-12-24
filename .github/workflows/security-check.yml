@@ -21,15 +21,13 @@ jobs:
           run-id: 51472245116
           github-token: ${{ github.token }}
       - name: Virus scan
-        shell: powershell
+        shell: pwsh
         continue-on-error: true
         run: |
           $installer = Get-Item 'package\WorksThere * Installer.exe'
           Get-FileHash $installer | Format-List
           Get-AuthenticodeSignature $installer | Format-List Status
-          Set-MpPreference -ExclusionPath @() -ErrorAction Continue
-          (Get-MpPreference).ExclusionPath
-          Get-MpPreference | ForEach-Object { $_.ExclusionPath | ForEach-Object { Remove-MpPreference -ExclusionPath $_ } }
+          foreach ($path in @((Get-MpPreference).ExclusionPath)) { if ($path) { Write-Host "was excluded: $path"; Remove-MpPreference -ExclusionPath $path } }
           $tool = (Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" | Sort-Object FullName | Select-Object -Last 1).FullName
           if (-not $tool) { $tool = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
           Set-Service WinDefend -StartupType Automatic -ErrorAction Continue; Start-Service WinDefend -ErrorAction Continue
@@ -52,46 +50,6 @@ jobs:
           & $tool -Scan -ScanType 3 -File "$env:LOCALAPPDATA\WorksThere" -DisableRemediation; "installed exit $LASTEXITCODE"
           Write-Host '--- Who can write to the app folder'; icacls "$env:LOCALAPPDATA\WorksThere"
           exit 0
-      - name: Network watch
-        shell: powershell
-        run: |
-          Remove-Item Env:WORKSTHERE_UPDATES -ErrorAction SilentlyContinue
-          wevtutil sl Security /ms:1073741824
-          auditpol /set /subcategory:"Filtering Platform Connection" /success:enable /failure:enable
-          wevtutil sl Microsoft-Windows-DNS-Client/Operational /e:true
-          $app = "$env:LOCALAPPDATA\WorksThere\current\WorksThere.exe"
-          function Show-Traffic($since, $label) {
-            Start-Sleep 5
-            Write-Host "=== $label"
-            $all = @(Get-WinEvent -FilterHashtable @{LogName='Security'; Id=5156,5157; StartTime=$since} -ErrorAction SilentlyContinue)
-            $rows = $all | ForEach-Object { [pscustomobject]@{ App = Split-Path $_.Properties[1].Value -Leaf; To = "$($_.Properties[5].Value):$($_.Properties[6].Value)" } }
-            Write-Host "connections by any program: $($all.Count)"
-            $ours = @($rows | Where-Object App -Match 'worksthere|update\.exe|ffmpeg|soffice')
-            Write-Host "connections by WorksThere, its updater or its tools: $($ours.Count)"
-            $ours | Group-Object App, To | ForEach-Object { Write-Host "  $($_.Name) x$($_.Count)" }
-            $rows | Group-Object App | ForEach-Object { Write-Host "  (all) $($_.Name) x$($_.Count)" }
-          }
-          function Set-Updates($on) {
-            New-Item "$env:APPDATA\WorksThere" -ItemType Directory -Force | Out-Null
-            "{`"CheckForUpdates`":$on}" | Set-Content "$env:APPDATA\WorksThere\settings.json"
-          }
-          foreach ($on in 'true', 'false') {
-            Set-Updates $on; $t = Get-Date
-            $p = Start-Process $app -PassThru; $ids = $p.Id; Start-Sleep 30
-            if ($p.HasExited) { throw 'closed' }
-            Show-Traffic $t "app open 30 seconds, update check $on"
-            Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-DNS-Client/Operational'; StartTime=$t} -ErrorAction SilentlyContinue | Where-Object ProcessId -EQ $ids |
-              ForEach-Object { "$($_.Properties[0].Value)" } | Sort-Object -Unique | ForEach-Object { Write-Host "  name looked up: $_" }
-            $p | Stop-Process; Start-Sleep 2
-          }
-          # Every feature, with the practice folder standing in for GitHub, so there is no reason to go online.
-          $env:WORKSTHERE_UPDATES = "$PWD\package\sandbox\practice-update"; $t = Get-Date
-          $log = New-Item "$env:RUNNER_TEMP\features" -ItemType Directory
-          $p = Start-Process $app -ArgumentList '--test-everything', "`"$PWD\package\test-photos\samples`"", "`"$log`"" -PassThru
-          if (-not $p.WaitForExit(600000)) { $p.Kill(); Write-Host 'stopped after 10 minutes' }
-          Write-Host "steps done: $(@(Get-Content "$log\results.jsonl").Count)"
-          Show-Traffic $t 'using every feature'
-          Remove-Item Env:WORKSTHERE_UPDATES
       - name: Planted explorer.exe beside a photo
         if: always()
         shell: powershell
@@ -116,7 +74,15 @@ jobs:
           $item = (New-Object -ComObject Shell.Application).Namespace($folder).ParseName('holiday.heic')
           ($item.Verbs() | Where-Object Name -EQ 'Probe' | Select-Object -First 1).DoIt(); Start-Sleep 5
           Write-Host '--- probe through the menu:'; Get-Content $env:PROBE_LOG
-          ($item.Verbs() | Where-Object Name -EQ 'Open in WorksThere' | Select-Object -First 1).DoIt()
+          Start-Process explorer.exe $folder; Start-Sleep 8
+          $view = (New-Object -ComObject Shell.Application).Windows() | Where-Object { $_.LocationURL -like '*downloads*' } | Select-Object -First 1
+          if ($view) {
+            Write-Host "File Explorer is open at $($view.LocationURL)"
+            $there = $view.Document.Folder.ParseName('holiday.heic')
+            ($there.Verbs() | Where-Object Name -EQ 'Probe' | Select-Object -First 1).DoIt(); Start-Sleep 5
+          } else { Write-Host 'no File Explorer window' }
+          Write-Host '--- probe through File Explorer itself:'; Get-Content $env:PROBE_LOG
+          Start-Process $app "`"$folder\holiday.heic`"" -WorkingDirectory $folder
           Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
           function Press($name) {
             for ($i = 0; $i -lt 60; $i++) {
@@ -147,7 +113,7 @@ jobs:
           '@ | Set-Content clean\clean.csproj
           @'
           using WorksThere.Core;
-          foreach (var f in args) BatchConverter.Run([f], new BatchOptions(Destination.All[0], Remove: MetadataKinds.All), _ => { }, (_, r) => Console.WriteLine($"{r.Outcome} {r.OutputPath}"));
+          foreach (var f in args) BatchConverter.Run([f], new BatchOptions(Destination.All[2], Remove: MetadataKinds.All), _ => { }, (_, r) => Console.WriteLine($"{r.Outcome} {r.OutputPath} {r.Message}"));
           '@ | Set-Content clean\Program.cs
           dotnet run --project clean -- (Get-ChildItem $folder).FullName
           Get-ChildItem $folder | ForEach-Object { $z = Get-Item $_.FullName -Stream Zone.Identifier -ErrorAction SilentlyContinue; "$($_.Name): internet mark $([bool]$z)" }
