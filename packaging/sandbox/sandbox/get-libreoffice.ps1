@@ -5,17 +5,13 @@ param([switch]$Yes)
 $ErrorActionPreference = 'Stop'
 # To use a newer version, change both.
 $version = '26.8.4'
-$checksum = ''
+$checksum = 'EE44CBDB322E78EB730CCC4F6A3363443F71918B8AC7970DD3297A44DA4588DB' # Its signature is The Document Foundation's.
 $name = "LibreOffice_${version}_Win_x86-64.msi"
 $address = "https://download.documentfoundation.org/libreoffice/stable/$version/win/x86_64/$name"
 $folder = Join-Path $env:LOCALAPPDATA 'WorksThere Test Files'
 $file = Join-Path $folder $name
 
-function Test-Installer([string]$Path) {
-    if ($checksum) { return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -eq $checksum }
-    $signature = Get-AuthenticodeSignature -LiteralPath $Path
-    $signature.Status -eq 'Valid' -and $signature.SignerCertificate.Subject -like '*The Document Foundation*'
-}
+function Test-Installer([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -eq $checksum }
 
 $isHere = Test-Path -LiteralPath $file
 if (-not $Yes) {
@@ -23,7 +19,7 @@ if (-not $Yes) {
     Write-Host 'Word and PowerPoint files need LibreOffice. It can be installed in the sandbox for you.'
     if ($isHere) { Write-Host 'It is already downloaded. Installing it in the sandbox takes a few minutes each time.' }
     else {
-        Write-Host 'The first time, this downloads it from libreoffice.org (about 350 MB). It is kept for next time in:'
+        Write-Host 'The first time, this downloads it from libreoffice.org (about 380 MB). It is kept for next time in:'
         Write-Host "  $folder"
     }
     Write-Host 'Without it, you can test what WorksThere does on a PC that has no office app.'

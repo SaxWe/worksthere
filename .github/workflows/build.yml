@@ -132,8 +132,7 @@ jobs:
         run: |
           $folder = & "$env:PACKAGE\sandbox\get-libreoffice.ps1" -Yes
           $file = Get-Item "$folder\LibreOffice_*.msi"
-          Write-Host "$($file.Name), $($file.Length) bytes, SHA-256 $((Get-FileHash $file).Hash)"
-          Write-Host "Signed by $((Get-AuthenticodeSignature $file).SignerCertificate.Subject)"
+          Write-Host "$($file.Name), $($file.Length) bytes"
           "OFFICE=$folder" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
       # The same as "Test Every Feature in Windows Sandbox".

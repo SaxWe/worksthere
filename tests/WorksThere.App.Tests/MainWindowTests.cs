@@ -447,7 +447,7 @@ public sealed class MainWindowTests : IDisposable
         Capture(window, "4-trim-sound");
         model.ClosePanelCommand.Execute(null);
         await model.ConvertCommand.ExecuteAsync(null);
-        Assert.InRange(new FileInfo(Path.Combine(_folder, "memo_converted.mp3")).Length, 68_000, 78_000); // Three seconds.
+        Assert.InRange(new FileInfo(Path.Combine(_folder, "memo.mp3")).Length, 68_000, 78_000); // Three seconds.
         Capture(window, "4-sound");
     }
 

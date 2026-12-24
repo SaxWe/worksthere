@@ -44,7 +44,7 @@ WORD AND POWERPOINT FILES
 They need Microsoft Office or LibreOffice, and the sandbox has neither. Both ways to test ask if
 you want LibreOffice. Press Enter for yes, or type N to see how WorksThere works without it.
 
-The first time, the official installer is downloaded on your PC (about 350 MB) and checked. After
+The first time, the official installer is downloaded on your PC (about 380 MB) and checked. After
 that it's installed only inside the sandbox, which takes a few minutes each time. When you
 try things yourself, a small window shows its progress. Wait until it closes before you
 convert Word and PowerPoint files.
