@@ -4,8 +4,9 @@ namespace WorksThere.Core;
 /// <param name="Fallback">Where to save when that folder is read-only, or null for Pictures\WorksThere.</param>
 /// <param name="KeepsDate">Whether the new file gets the original's date, which keeps files in order.</param>
 /// <param name="IsResized">Tells, once the file is written, if its picture has a new width or height. Null means no.</param>
+/// <param name="IsFromInternet">Whether the new file gets Windows' internet mark even if the original has none.</param>
 internal sealed record SaveOptions(
-    NameEndings Endings, string Extension, string? Folder, string? Fallback, bool KeepsDate, Func<bool>? IsResized = null);
+    NameEndings Endings, string Extension, string? Folder, string? Fallback, bool KeepsDate, Func<bool>? IsResized = null, bool IsFromInternet = false);
 
 /// <summary>Saves new files without ever replacing one.</summary>
 public static class FileSaver
@@ -61,6 +62,9 @@ public static class FileSaver
         {
             if (!write(temporary))
                 return (null, null);
+            // A folder has no ending. It holds the pages of a PDF, the sheets of a spreadsheet, or a text with its pictures.
+            if (InternetMark.IsNeededOn(options.Extension) && (options.IsFromInternet || InternetMark.Has(inputPath)))
+                InternetMark.Add(temporary);
             if (options.KeepsDate)
                 File.SetLastWriteTimeUtc(temporary, File.GetLastWriteTimeUtc(inputPath));
             cancel.ThrowIfCancellationRequested();

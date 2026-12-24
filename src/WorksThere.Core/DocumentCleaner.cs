@@ -10,21 +10,22 @@ namespace WorksThere.Core;
 internal static partial class DocumentCleaner
 {
     private const long LargestPart = 300 * Destination.Megabyte;
+    private const long LargestFile = 4_000 * Destination.Megabyte;
     private static readonly DateTimeOffset NoDate = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero); // The earliest a zip can have.
 
     /// <summary>False for files that are only their text.</summary>
     public static bool CanHaveDetails(string path) => Path.GetExtension(path).ToLowerInvariant() is not (".csv" or ".tsv" or ".txt");
 
     /// <returns>What the person should know about the copy, or null.</returns>
-    public static string? Clean(string path, string output)
+    public static string? Clean(string path, string output, CancellationToken cancel)
     {
         switch (Path.GetExtension(path).ToLowerInvariant())
         {
             case ".docx" or ".docm" or ".xlsx" or ".xlsm" or ".pptx" or ".pptm" or ".ppsx":
-                return CleanOffice(path, output);
+                return CleanOffice(path, output, cancel);
             case ".epub":
                 CopyZip(path, output, (name, bytes) => name.EndsWith(".opf", StringComparison.OrdinalIgnoreCase) ? CleanBook(bytes) : bytes,
-                    name => name.EndsWith(".opf", StringComparison.OrdinalIgnoreCase));
+                    name => name.EndsWith(".opf", StringComparison.OrdinalIgnoreCase), cancel);
                 return null;
             case ".html" or ".htm":
                 CleanPage(path, output);
@@ -38,7 +39,7 @@ internal static partial class DocumentCleaner
         }
     }
 
-    private static string? CleanOffice(string path, string output)
+    private static string? CleanOffice(string path, string output, CancellationToken cancel)
     {
         var hasPhotos = false;
         CopyZip(path, output, (name, bytes) =>
@@ -65,15 +66,19 @@ internal static partial class DocumentCleaner
             hasPhotos |= (extension is ".jpg" or ".jpeg" or ".tif" or ".tiff") && !name.StartsWith("docProps/");
             // Cells and slides can be huge and have no names in them.
             return extension is ".xml" or ".rels" && !name.StartsWith("xl/worksheets/sheet") && !name.StartsWith("xl/sharedStrings") && !name.StartsWith("customXml/");
-        });
+        }, cancel);
         return hasPhotos ? "Photos inside it keep their own metadata." : null;
     }
 
-    private static void CopyZip(string path, string output, Func<string, byte[], byte[]> change, Func<string, bool> changes)
+    internal static void CopyZip(
+        string path, string output, Func<string, byte[], byte[]> change, Func<string, bool> changes, CancellationToken cancel)
     {
         using var source = EpubReader.OpenZip(path);
         using var file = File.Create(output);
         using var copy = new ZipArchive(file, ZipArchiveMode.Create);
+        // A small file can unpack into an endless one.
+        var left = LargestFile;
+        var buffer = new byte[81920];
         foreach (var entry in source.Entries)
         {
             var made = copy.CreateEntry(entry.FullName, entry.CompressedLength == entry.Length ? CompressionLevel.NoCompression : CompressionLevel.Optimal);
@@ -83,7 +88,16 @@ internal static partial class DocumentCleaner
             if (changes(entry.FullName))
                 to.Write(change(entry.FullName, EpubReader.ReadUpTo(from, LargestPart)));
             else
-                from.CopyTo(to);
+            {
+                int count;
+                while ((count = from.Read(buffer)) > 0)
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    if ((left -= count) < 0)
+                        throw new DocumentException("This file is too large to convert.");
+                    to.Write(buffer, 0, count);
+                }
+            }
         }
     }
 

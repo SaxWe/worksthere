@@ -40,7 +40,7 @@ public sealed record FileFacts(
                 using (pdf.Render(0, 36))
                     return new(Parts: pdf.Pages);
             case FileKind.Sheet:
-                using (var sheet = SheetReader.Open(path))
+                using (var sheet = SheetReader.Open(path, cancel))
                     return new(Parts: SheetReader.Rows(sheet, cancel).Count());
             default:
                 return new FileInfo(path).Length > 0 ? new() : throw new InvalidDataException("The file is empty.");

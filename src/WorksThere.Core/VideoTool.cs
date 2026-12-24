@@ -40,15 +40,32 @@ internal static partial class VideoTool
     // Only kinds of files WorksThere opens. Playlists could point FFmpeg at other files.
     private const string Containers = "mov,matroska,avi,asf,flv,mpeg,mpegts,gif,mp3,wav,flac,ogg,aac,aiff,caf,amr";
 
+    /// <summary>
+    /// The decoders that may be used: the ones for what phones, cameras, computers and websites make. FFmpeg has
+    /// hundreds more for old and rare files, and each could have a flaw that a hostile file uses.
+    /// </summary>
+    private static readonly string Decoders = string.Join(',',
+        "h264", "hevc", "av1", "libdav1d", "libaom-av1", "vp8", "vp9", "libvpx", "libvpx-vp9",
+        "mpeg4", "msmpeg4v1", "msmpeg4v2", "msmpeg4", "h263", "flv", "vp6", "vp6a", "vp6f", "mpeg1video", "mpeg2video", "mpegvideo",
+        "wmv1", "wmv2", "wmv3", "vc1", "mjpeg", "png", "gif", "prores", "dnxhd", "dvvideo", "theora", "rawvideo",
+        "aac", "aac_latm", "mp3", "mp3float", "mp2", "mp2float", "ac3", "eac3", "dca", "truehd", "opus", "libopus", "vorbis", "libvorbis",
+        "flac", "alac", "wmav1", "wmav2", "wmapro", "wmalossless", "amrnb", "amrwb", "libopencore_amrnb", "libopencore_amrwb",
+        "pcm_u8", "pcm_s8", "pcm_s16le", "pcm_s16be", "pcm_s24le", "pcm_s24be", "pcm_s32le", "pcm_s32be", "pcm_f32le", "pcm_f32be",
+        "pcm_f64le", "pcm_f64be", "pcm_alaw", "pcm_mulaw", "pcm_bluray", "pcm_dvd", "adpcm_ms", "adpcm_ima_wav", "adpcm_ima_qt", "adpcm_swf",
+        "nellymoser", "speex", "libspeex");
+
     // Never the network, even if a file asks for it.
     private static readonly string[] Safety =
-        ["-hide_banner", "-nostdin", "-protocol_whitelist", "file,pipe", "-format_whitelist", Containers];
+        ["-hide_banner", "-nostdin", "-protocol_whitelist", "file,pipe", "-format_whitelist", Containers, "-codec_whitelist", Decoders];
 
     /// <summary>
     /// The program's full path. It is never searched for, so another program with the
     /// same name can't take its place.
     /// </summary>
     public static string Program { get; set; } = Path.Combine(AppContext.BaseDirectory, "ffmpeg.exe");
+
+    /// <summary>True when FFmpeg stopped because the file needs a decoder that isn't in the list.</summary>
+    public static bool IsRareKind(string text) => text.Contains("not on whitelist", StringComparison.OrdinalIgnoreCase);
 
     public static string[] Input(string path) => [.. Safety, "-i", "file:" + Path.GetFullPath(path)];
 

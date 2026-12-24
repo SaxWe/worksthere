@@ -93,18 +93,7 @@ internal static class EpubWriter
         foreach (var image in text.Body.QuerySelectorAll("img"))
         {
             var source = image.GetAttribute("src")!;
-            if (PictureData.Parse(source) is not { } bytes)
-            {
-                // Ebooks can't show pictures from the internet, so this one becomes a link.
-                var link = text.Page.CreateElement("a");
-                link.SetAttribute("href", source);
-                link.TextContent = image.GetAttribute("alt") is { Length: > 0 } alt ? alt : source;
-                if (image.Closest("a") is null)
-                    image.Replace(link);
-                else
-                    image.Replace(text.Page.CreateTextNode(link.TextContent));
-                continue;
-            }
+            var bytes = PictureData.Parse(source)!; // Pictures on the internet have become links by now.
             if (!saved.TryGetValue(source, out var name))
             {
                 name = saved[source] = $"picture{pictures.Count + 1}{PictureData.ExtensionOf(bytes)}";

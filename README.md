@@ -44,6 +44,10 @@ make these shorter or turn them off.
 
 New files go next to the originals, or to a WorksThere folder in Pictures if you choose that in Settings.
 
+Some things are left out on purpose, because a harmful file could use them. Rare old video formats, enormous pictures and
+endless spreadsheets aren't opened. Pictures that a document would get from the internet become links or are left out. In a CSV,
+text that a spreadsheet app would run as a formula gets a ' in front. Documents that Windows marks as downloaded from the internet keep that mark.
+
 Settings can also add "Open in WorksThere" to File Explorer's right-click menu for the files it opens. It's off
 until you turn it on. On Windows 11 it's in the main menu if the version is signed, and under "Show more options"
 otherwise. Uninstalling WorksThere removes it.
@@ -74,6 +78,7 @@ You need the .NET SDK version in [`global.json`](global.json).
 dotnet test                      # all tests (needs FFmpeg on the PATH, or its path in WORKSTHERE_FFMPEG)
 dotnet run --project src/WorksThere.App
 pwsh packaging/pack.ps1          # the installer and the test package, in artifacts/ (on Windows, with the Windows SDK)
+pwsh packaging/pack.ps1 -Public  # the same for a public release, which only takes updates from GitHub
 ```
 
 - `src/WorksThere.Core` converts photos. Destinations and their limits are in `Destination.cs`.

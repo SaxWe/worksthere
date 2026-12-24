@@ -2,11 +2,14 @@
 #   artifacts/release                    the installer and the files that updates need
 #   artifacts/WorksThere-<version>-test  a folder ready to zip
 #
+# Add -Public for the version everyone downloads. It only takes updates from GitHub, so the practice update in the test
+# package doesn't work with it.
+#
 # To sign, put the signing command in WORKSTHERE_SIGN, with {{file}} where the file's path goes, and the
 # certificate's subject in WORKSTHERE_SIGN_PUBLISHER. Without them everything still works, but Windows warns people
 # who open the installer, and the right-click entry isn't in the main menu of Windows 11.
 [CmdletBinding()]
-param()
+param([switch]$Public)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
@@ -23,7 +26,7 @@ foreach ($old in $app, $release, $package, (Join-Path $artifacts 'practice'), (J
 }
 New-Item $package -ItemType Directory | Out-Null
 Copy-Item (Join-Path $PSScriptRoot 'sandbox/*') $package -Recurse
-dotnet publish (Join-Path $root 'src/WorksThere.App') -c Release -r win-x64 --self-contained -o $app
+dotnet publish (Join-Path $root 'src/WorksThere.App') -c Release -r win-x64 --self-contained -o $app "-p:PublicVersion=$($Public.IsPresent)"
 if ($LASTEXITCODE -ne 0) { throw 'The build failed.' }
 Get-ChildItem $app -Filter *.pdb | Remove-Item
 & (Join-Path $PSScriptRoot 'menu/build.ps1') -Target (Join-Path $app 'menu') -Version $version -TestCertificate (Join-Path $sandbox 'test-certificate.cer')

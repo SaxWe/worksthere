@@ -51,6 +51,9 @@ public sealed record ConversionResult(Outcome Outcome, string? OutputPath, long 
         new(Outcome.Failed, null, 0, message, details);
 }
 
+/// <summary>A picture with more pixels than any camera makes.</summary>
+internal sealed class PictureTooLargeException() : IOException("This picture has too many pixels to convert.");
+
 /// <summary>Converts one photo at a time. Never changes the original and never uses the network.</summary>
 public static class PhotoConverter
 {
@@ -59,6 +62,8 @@ public static class PhotoConverter
     private const uint SmallestSide = 200;
     private const uint StickerSide = 512;
     private const long LargestInput = 1_000_000_000;
+
+    private const ulong MostPixels = 300_000_000; // The largest phone cameras make 200 million.
 
     static PhotoConverter()
     {
@@ -84,6 +89,10 @@ public static class PhotoConverter
         catch (PathTooLongException)
         {
             return ConversionResult.Fail("The new file name is too long for Windows. Choose shorter names in Settings.");
+        }
+        catch (PictureTooLargeException e)
+        {
+            return ConversionResult.Fail(e.Message);
         }
         catch (IOException e)
         {
@@ -116,7 +125,7 @@ public static class PhotoConverter
         using var image = new MagickImage();
         var damaged = false;
         image.Warning += (_, e) => damaged |= e.Exception is MagickCorruptImageWarningException;
-        image.Read(data, ReadSettings(source));
+        Load(image, data, source);
 
         if (recipe.KeepsTransparency && !recipe.Format.IsLossless() && HasTransparency(image))
             recipe = recipe with { Format = PhotoFormat.Png };
@@ -199,7 +208,7 @@ public static class PhotoConverter
         using var image = new MagickImage();
         // A PNG can keep notes after the picture, where a quick look doesn't reach.
         if (source == PhotoFormat.Png)
-            image.Read(data, ReadSettings(source));
+            Load(image, data, source);
         else
             image.Ping(data, ReadSettings(source));
         if (recipe.NeedsUpright && image.Orientation is not (ImageMagick.Orientation.Undefined or ImageMagick.Orientation.TopLeft))
@@ -239,6 +248,21 @@ public static class PhotoConverter
         FrameIndex = 0,
         FrameCount = 1,
     };
+
+    /// <summary>
+    /// Reads a photo, unless it's enormous. A tiny file can hold billions of pixels of one color, which would use up
+    /// the PC's memory.
+    /// </summary>
+    private static void Load(MagickImage image, byte[] data, PhotoFormat format)
+    {
+        using (var size = new MagickImage())
+        {
+            size.Ping(data, ReadSettings(format));
+            if ((ulong)size.Width * size.Height > MostPixels)
+                throw new PictureTooLargeException();
+        }
+        image.Read(data, ReadSettings(format));
+    }
 
     private static bool HasMorePages(byte[] data, PhotoFormat source)
     {
@@ -340,7 +364,7 @@ public static class PhotoConverter
         var image = new MagickImage();
         try
         {
-            image.Read(data, ReadSettings(format));
+            Load(image, data, format);
             return (image, format);
         }
         catch

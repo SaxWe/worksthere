@@ -33,11 +33,21 @@ public sealed class ReleaseUpdates : IUpdates
 {
     public const string Project = "https://github.com/SaxWe/worksthere";
 
-    /// <summary>Names a folder to update from instead, for testing an update without publishing it.</summary>
+    /// <summary>
+    /// Names a folder to update from instead, for testing an update without publishing it. Public versions ignore it,
+    /// so nothing else on the PC can point them to other updates.
+    /// </summary>
     public const string FolderVariable = "WORKSTHERE_UPDATES";
 
+    public static string? PracticeFolder =>
+#if PUBLIC_VERSION
+        null;
+#else
+        Environment.GetEnvironmentVariable(FolderVariable) is { Length: > 0 } folder && Directory.Exists(folder) ? folder : null;
+#endif
+
     private readonly UpdateManager _manager = new(
-        Environment.GetEnvironmentVariable(FolderVariable) is { Length: > 0 } folder && Directory.Exists(folder)
+        PracticeFolder is { } folder
             ? new SimpleFileSource(new DirectoryInfo(folder))
             : new GithubSource(Project, accessToken: null, prerelease: false));
     private UpdateInfo? _found;
