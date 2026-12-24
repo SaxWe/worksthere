@@ -6,8 +6,9 @@
 # package doesn't work with it.
 #
 # To sign, put the signing command in WORKSTHERE_SIGN, with {{file}} where the file's path goes, and the
-# certificate's subject in WORKSTHERE_SIGN_PUBLISHER. Without them everything still works, but Windows warns people
-# who open the installer, and the right-click entry isn't in the main menu of Windows 11.
+# certificate's subject in WORKSTHERE_SIGN_PUBLISHER. Without them Windows warns people who open the
+# installer, the right-click entry isn't in the main menu of Windows 11, and PCs with Smart App Control on refuse to
+# install it at all.
 [CmdletBinding()]
 param([switch]$Public)
 

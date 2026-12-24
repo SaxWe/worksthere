@@ -3,6 +3,8 @@ WorksThere test version
 Extract the whole zip file first (right-click it, "Extract All"). Then there are two ways to test.
 Both open a separate, temporary Windows with no internet. Nothing on your PC changes,
 except that LibreOffice's installer is kept there if you choose it (see below).
+Windows 11 refuses unsigned test versions when its Smart App Control is on, so it's turned off inside
+the sandbox. Your PC's own setting stays as it is.
 
 
 TEST EVERY FEATURE BY ITSELF
