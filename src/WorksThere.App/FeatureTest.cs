@@ -296,6 +296,7 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
             {
                 Pick(DestinationKind.FormatResize).SoundKind = kind;
                 await ConvertAsync(Sample("Sound", "OGG sound.ogg"));
+                Expect(model.Files[0].OutputPath!.Contains("_converted."), "The name doesn't say so.");
                 Expect(Ending(model.Files[0]) == "." + kind.ToLowerInvariant(), $"It became {Ending(model.Files[0])}.");
                 return Outcome();
             });
@@ -438,6 +439,25 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
             Expect(model.Files.All(f => f.OutputPath!.Contains("_nometa")), "The names don't say so.");
             return "Two photos, a video and a song";
         });
+        await Check("Older Excel files become newer ones", async () =>
+        {
+            Pick(DestinationKind.Everywhere);
+            var facts = await ConvertAsync(Sample("Spreadsheets", "Old Excel orders.xls"), Sample("Spreadsheets", "Excel binary orders.xlsb"));
+            Expect(model.Files.All(f => f.OutputPath!.EndsWith("_nometa.xlsx")), "They didn't become .xlsx files.");
+            Expect(facts.All(f => f.Parts > 0), "The rows aren't there.");
+            return FileFacts.CanReadOfficeFiles() ? "Colors and formulas are kept" : "Only the values are kept, because there is no Excel or LibreOffice here";
+        });
+        if (FileFacts.CanReadOfficeFiles())
+        {
+            await Check("Older Word and PowerPoint files become newer ones", async () =>
+            {
+                Pick(DestinationKind.Email);
+                await ConvertAsync(Sample("Documents", "Old Word letter.doc"), Sample("Documents", "Old PowerPoint slides.ppt"));
+                Expect(Ending(model.Files[0]) == ".docx" && Ending(model.Files[1]) == ".pptx", "They didn't become newer files.");
+                return Outcome();
+            });
+            Pick(DestinationKind.Everywhere);
+        }
         await Check("Only the location is removed", async () =>
         {
             (model.RemoveDate, model.RemoveCamera, model.RemoveNames) = (false, false, false);

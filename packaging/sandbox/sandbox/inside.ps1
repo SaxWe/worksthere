@@ -10,3 +10,6 @@ $app = & (Join-Path $PSScriptRoot 'install.ps1') -Package $shared
 
 Start-Process explorer.exe -ArgumentList "`"$photos`""
 Start-Process 'C:\PhotoViewer\PhotoViewer.exe' -ArgumentList "`"$photos`""
+
+# Last, because it takes a few minutes and everything else can be tried meanwhile.
+& (Join-Path $PSScriptRoot 'install-libreoffice.ps1') -Package $shared

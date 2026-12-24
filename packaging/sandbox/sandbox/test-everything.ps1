@@ -1,6 +1,7 @@
 # Installs WorksThere, lets it use every feature by itself, updates it, uninstalls it, and makes a report.
 # Runs inside the sandbox. The results folder is the only place on the real PC that it can write to.
-param([string]$Package = 'C:\WorksThereTest', [string]$Results = 'C:\WorksThereResults', [switch]$NoOpen)
+param([string]$Package = 'C:\WorksThereTest', [string]$Results = 'C:\WorksThereResults',
+    [string]$OfficeFolder = 'C:\WorksThereOffice', [switch]$NoOpen)
 
 $ErrorActionPreference = 'Stop'
 $lines = Join-Path $Results 'results.jsonl'
@@ -28,16 +29,11 @@ function Wait-Until([scriptblock]$Done, [int]$Seconds, [string]$Problem) {
     throw $Problem
 }
 
-# Word and PowerPoint files need LibreOffice. It's installed first if its .msi is with the test files.
-$office = Get-ChildItem (Join-Path $Package 'test-photos') -Filter '*.msi' | Select-Object -First 1
-if ($office) {
+# Word and PowerPoint files need LibreOffice. It's installed first if its installer was shared with the sandbox.
+if ((Test-Path (Join-Path $OfficeFolder '*.msi')) -or (Test-Path (Join-Path $Package 'test-photos\*.msi'))) {
     Step 'Installing' 'LibreOffice, for Word and PowerPoint files' {
         Write-Host 'This takes a few minutes.'
-        $copy = Copy-Item $office.FullName $env:TEMP -PassThru
-        Unblock-File $copy.FullName
-        $process = Start-Process msiexec.exe -ArgumentList "/i `"$($copy.FullName)`" /qn /norestart" -Wait -PassThru
-        if ($process.ExitCode -notin 0, 3010) { throw "Its installer stopped with code $($process.ExitCode)." }
-        $office.Name
+        & (Join-Path $PSScriptRoot 'install-libreoffice.ps1') -Package $Package -Folder $OfficeFolder -Silent
     }
 }
 

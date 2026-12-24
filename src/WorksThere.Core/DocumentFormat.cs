@@ -34,6 +34,15 @@ public static class DocumentFormats
         _ => ".html",
     };
 
+    /// <summary>What Microsoft Office made of these kinds in 2007, or null for files that aren't an older kind.</summary>
+    internal static string? NewerKindOf(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".xls" or ".xlsb" => ".xlsx",
+        ".doc" or ".rtf" or ".odt" => ".docx",
+        ".ppt" or ".odp" => ".pptx",
+        _ => null,
+    };
+
     /// <summary>True when a file ending means the kind that <paramref name="extension"/> stands for.</summary>
     internal static bool IsKind(string path, string extension) => (Path.GetExtension(path).ToLowerInvariant(), extension) switch
     {

@@ -124,6 +124,7 @@ public static class PhotoConverter
         cancel.ThrowIfCancellationRequested();
 
         var (width, height) = (image.Width, image.Height);
+        var original = (width, height);
         if (recipe.Shape is { } shape && recipe.Fix == ShapeFix.Crop && !shape.Shows(width, height))
         {
             (var x, var y, width, height) = shape.CropPixels(width, height, recipe.Crop);
@@ -148,7 +149,7 @@ public static class PhotoConverter
         if (recipe.MaxPicture?.Fit(width, height) is { } fit && fit != (width, height))
             image.Resize(new MagickGeometry(fit.Width, fit.Height) { IgnoreAspectRatio = true });
 
-        var (encoded, shrunk) = Encode(image, recipe, cancel);
+        var (encoded, now) = Encode(image, recipe, cancel);
         if (encoded is null)
             return ConversionResult.Fail("This photo can't be made that small. Try a larger size limit.");
 
@@ -159,7 +160,8 @@ public static class PhotoConverter
         var saved = FileSaver.Save(
             inputPath,
             new(recipe.Endings ?? NameEndings.None, PhotoFormats.ExtensionFor(recipe.Format), recipe.SaveFolder,
-                recipe.FallbackFolder, KeepsDate: !recipe.Remove.HasFlag(MetadataKinds.DateTaken)),
+                recipe.FallbackFolder, KeepsDate: !recipe.Remove.HasFlag(MetadataKinds.DateTaken),
+                IsResized: () => now != original),
             temporary =>
             {
                 File.WriteAllBytes(temporary, encoded);
@@ -175,9 +177,9 @@ public static class PhotoConverter
             notes.Add("Part of this photo may be damaged, so check the result.");
         if (HasMorePages(data, source))
             notes.Add("Only the first picture in this file was converted.");
-        if (shrunk || image.Width != width || image.Height != height)
-            notes.Add(shrunk
-                ? $"Made smaller to fit the size limit ({image.Width} × {image.Height} now, {width} × {height} before)."
+        if (now != (width, height))
+            notes.Add(now != (image.Width, image.Height)
+                ? $"Made smaller to fit the size limit ({now.Width} × {now.Height} now, {width} × {height} before)."
                 : $"Made smaller to fit ({width} × {height} before).");
         return new(Outcome.Converted, output, encoded.Length, notes.Count == 0 ? null : string.Join(" ", notes));
     }
@@ -279,11 +281,11 @@ public static class PhotoConverter
     /// Keeps the best quality that fits. Lowers quality first, because it shows less than
     /// losing pixels, then shrinks the picture. Returns null if nothing sensible fits.
     /// </summary>
-    private static (byte[]? Data, bool Shrunk) Encode(MagickImage image, PhotoRecipe recipe, CancellationToken cancel)
+    private static (byte[]? Data, (uint Width, uint Height) Size) Encode(MagickImage image, PhotoRecipe recipe, CancellationToken cancel)
     {
         var data = EncodeAt(image, recipe.Format, recipe.Quality.Number());
         if (recipe.MaxBytes is not { } max || data.Length <= max)
-            return (data, false);
+            return (data, (image.Width, image.Height));
 
         if (!recipe.Format.IsLossless())
         {
@@ -305,7 +307,7 @@ public static class PhotoConverter
                 }
             }
             if (best is not null)
-                return (best, false);
+                return (best, (image.Width, image.Height));
         }
 
         // Size follows the number of pixels, so aim just under the limit and repeat if needed.
@@ -317,13 +319,13 @@ public static class PhotoConverter
             var width = (uint)Math.Round(image.Width * scale);
             var height = (uint)Math.Round(image.Height * scale);
             if (Math.Max(width, height) < SmallestSide)
-                return (null, true);
+                return (null, default);
 
             using var smaller = (MagickImage)image.Clone();
             smaller.Resize(new MagickGeometry(Math.Max(1, width), Math.Max(1, height)) { IgnoreAspectRatio = true });
             data = EncodeAt(smaller, recipe.Format, ShrunkQuality);
             if (data.Length <= max)
-                return (data, true);
+                return (data, (smaller.Width, smaller.Height));
         }
     }
 

@@ -35,10 +35,11 @@ The list shows each file's size and about how large it will be. The estimate com
 
 It opens HEIC, AVIF, JPG, PNG, WebP, TIFF, BMP, MP4, MOV, MKV, WebM, AVI, WMV, GIF, MPEG, 3GP and FLV, and the files in the list above. Files that already work at the destination are
 left alone. New files keep details such as the date and place unless you tick
-"Remove Metadata". Its advanced options choose which details go.
+"Remove Metadata". Its advanced options choose which details go. Older files such as .xls, .doc and .ppt
+become .xlsx, .docx and .pptx for that, with Microsoft Office or LibreOffice. Without them, .xls files keep only their values.
 
 Names say what was done: `photo.heic` becomes `photo.jpg`, `photo_discord.jpg`, `photo_email.jpg` or
-`photo_resized.jpg`. Every social media site has its own ending. `_nometa` is added when all metadata is removed, and `_lessmeta` when only some is. Settings can
+`photo_converted.jpg`. With Format/Resize it's `photo_resized.jpg` when the width or height of a photo or video changed. Every social media site has its own ending. `_nometa` is added when all metadata is removed, and `_lessmeta` when only some is. Settings can
 make these shorter or turn them off.
 
 New files go next to the originals, or to a WorksThere folder in Pictures if you choose that in Settings.
@@ -58,7 +59,8 @@ it goes online for, and you can turn it off in Settings.
 
 1. Download the test zip from Releases and extract it.
 2. `test-photos` has a made-up sample in every format. Add copies of your own files if you like.
-3. Double-click `Try in Windows Sandbox`. The app is installed in a temporary Windows with no internet
+3. Double-click `Try in Windows Sandbox`. It offers to download LibreOffice, for testing Word and PowerPoint files, and
+   installs it in the sandbox only. The app is installed in a temporary Windows with no internet
    (this needs Windows Pro).
 
 `Test Every Feature in Windows Sandbox` does it all by itself: it installs the app, uses every feature on the samples,

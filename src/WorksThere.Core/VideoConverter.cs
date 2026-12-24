@@ -110,6 +110,7 @@ public static class VideoConverter
 
         var reshapes = !recipe.Format.IsSound() && recipe.Fix != ShapeFix.LeaveAsIs
             && recipe.Shape is { PhotosOnly: false } shape && !shape.Shows(video.Width, video.Height);
+        var original = video;
         if (reshapes)
             video = Reshape(video, recipe);
 
@@ -130,7 +131,10 @@ public static class VideoConverter
         var (width, height) = (video.Width, video.Height);
         var options = new SaveOptions(
             recipe.Endings ?? NameEndings.None, VideoFormats.ExtensionFor(recipe.Format), recipe.SaveFolder,
-            recipe.FallbackFolder, KeepsDate: !recipe.Remove.HasFlag(MetadataKinds.DateTaken));
+            recipe.FallbackFolder, KeepsDate: !recipe.Remove.HasFlag(MetadataKinds.DateTaken),
+            // One pixel can go to make the sides even, which isn't worth naming.
+            IsResized: () => !recipe.Format.IsSound()
+                && (Math.Abs((long)width - original.Width) > 1 || Math.Abs((long)height - original.Height) > 1));
         long bytes = 0;
         var isSmaller = true;
         var saved = FileSaver.Save(inputPath, options, temporary =>

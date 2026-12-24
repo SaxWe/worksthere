@@ -441,7 +441,7 @@ public sealed class PhotoConverterTests : IDisposable
     [InlineData("example", DestinationKind.Social, MetadataKinds.All, "example_discord_nometa.jpg")]
     [InlineData("example", DestinationKind.Social, MetadataKinds.Location, "example_discord_lessmeta.jpg")]
     [InlineData("example", DestinationKind.Email, MetadataKinds.None, "example_email.jpg")]
-    [InlineData("example", DestinationKind.FormatResize, MetadataKinds.None, "example_resized.jpg")]
+    [InlineData("example", DestinationKind.FormatResize, MetadataKinds.None, "example_converted.jpg")]
     [InlineData("example_discord", DestinationKind.Social, MetadataKinds.All, "example_discord_nometa.jpg")]
     [InlineData("example_discord_nometa", DestinationKind.Social, MetadataKinds.All, "example_discord_nometa.jpg")]
     public void Names_say_what_was_done(string name, DestinationKind kind, MetadataKinds remove, string expected)
@@ -453,7 +453,7 @@ public sealed class PhotoConverterTests : IDisposable
     [Theory]
     [InlineData(NameStyle.Short, DestinationKind.Social, MetadataKinds.All, "example_di_nm.jpg")]
     [InlineData(NameStyle.Short, DestinationKind.Email, MetadataKinds.Camera, "example_em_lm.jpg")]
-    [InlineData(NameStyle.Short, DestinationKind.FormatResize, MetadataKinds.None, "example_rs.jpg")]
+    [InlineData(NameStyle.Short, DestinationKind.FormatResize, MetadataKinds.None, "example_cv.jpg")]
     [InlineData(NameStyle.Original, DestinationKind.Social, MetadataKinds.All, "example.jpg")]
     public void Names_follow_the_chosen_style(NameStyle style, DestinationKind kind, MetadataKinds remove, string expected)
     {
@@ -466,12 +466,12 @@ public sealed class PhotoConverterTests : IDisposable
     }
 
     [Theory]
-    [InlineData(null, null, null, "example.jpg", 480, 640)]
-    [InlineData(200_000L, null, null, "example_resized.jpg", 480, 640)]
+    [InlineData(null, null, null, "example_converted.jpg", 480, 640)]
+    [InlineData(200_000L, null, null, "example_converted.jpg", 480, 640)]
     [InlineData(null, 240u, null, "example_resized.jpg", 240, 320)]
     [InlineData(null, null, 320u, "example_resized.jpg", 240, 320)]
     [InlineData(null, 300u, 200u, "example_resized.jpg", 150, 200)]
-    [InlineData(null, 5000u, 5000u, "example_resized.jpg", 480, 640)]
+    [InlineData(null, 5000u, 5000u, "example_converted.jpg", 480, 640)]
     public void Format_and_resize_can_be_used_alone_or_together(
         long? bytes, uint? width, uint? height, string expected, int newWidth, int newHeight)
     {
@@ -483,6 +483,39 @@ public sealed class PhotoConverterTests : IDisposable
         using var output = new MagickImage(result.OutputPath!);
         Assert.Equal(((uint)newWidth, (uint)newHeight), (output.Width, output.Height));
         Assert.Equal(newWidth == 480 ? null : "Made smaller to fit (480 × 640 before).", result.Message);
+    }
+
+    [Fact]
+    public void Only_a_new_width_or_height_is_called_resized()
+    {
+        var resize = Get(DestinationKind.FormatResize);
+        var everywhere = Get(DestinationKind.Everywhere);
+        string Name(BatchOptions options, string path) => Path.GetFileName(RunBatch([path], options)[0].OutputPath)!;
+
+        // Too small a limit for the pixels it has, so it shrinks.
+        var noise = NoisePhoto("noise.png", 900);
+        var result = RunBatch([noise], new(resize, LimitBytes: 50_000))[0];
+        Assert.Equal("noise_resized.jpg", Path.GetFileName(result.OutputPath));
+        var now = new MagickImageInfo(result.OutputPath!);
+        Assert.Contains($"({now.Width} × {now.Height} now, 900 × 900 before)", result.Message);
+
+        var phone = PhonePhoto("phone.heic");
+        Assert.Equal("phone_rs_nm.jpg", Name(new(resize, MaxPicture: new(Width: 100), Remove: MetadataKinds.All, NameStyle: NameStyle.Short), phone));
+        Assert.Equal("phone.jpg", Name(new(everywhere, Resolution: new(ShortSide: 5000)), phone));
+        Assert.Equal("phone_resized.jpg", Name(new(everywhere, Resolution: new(ShortSide: 100)), phone));
+        Assert.Equal("phone_compressed.jpg", Name(new(everywhere, Quality: PhotoQuality.Low), Renamed()));
+
+        string Renamed()
+        {
+            using var image = new MagickImage(noise);
+            return Save(image, "phone.jpeg", MagickFormat.Jpeg) is var path && Path.ChangeExtension(path, ".jpg") is var other && Copy(path, other) ? other : path;
+        }
+
+        static bool Copy(string from, string to)
+        {
+            File.Copy(from, to, overwrite: true);
+            return true;
+        }
     }
 
     [Fact]

@@ -1,13 +1,14 @@
 WorksThere test version
 
 Extract the whole zip file first (right-click it, "Extract All"). Then there are two ways to test.
-Both open a separate, temporary Windows with no internet. Nothing on your PC changes.
+Both open a separate, temporary Windows with no internet. Nothing on your PC changes,
+except that LibreOffice's installer is kept there if you choose it (see below).
 
 
 TEST EVERY FEATURE BY ITSELF
 
 1. Double-click "Test Every Feature in Windows Sandbox". Windows may ask if you trust the file.
-2. Leave the sandbox alone for about 10 minutes. WorksThere is installed, uses every feature on
+2. Leave the sandbox alone for 10 to 15 minutes. WorksThere is installed, uses every feature on
    the sample files, updates itself to a practice version and is uninstalled again. The
    top of its window says which step it's at.
 3. A report opens on your own PC, with every step and a picture of anything that failed. It
@@ -25,8 +26,9 @@ TRY IT YOURSELF
    The new files appear in the same test-photos folder and in the photo viewer,
    which also shows what metadata each photo has. Double-click a video, GIF or sound
    file to play it in Edge, where PDFs and web pages open too. MKV files and H.265
-   videos may not play there. The sandbox has no app for Excel files and ebooks.
-   To see what's in a new one, add it to WorksThere and save it as CSV or HTML.
+   videos may not play there. Excel, Word and PowerPoint files open in LibreOffice if you
+   chose it. The sandbox has no app for ebooks. To see what's in one, add it to
+   WorksThere and save it as HTML.
    Added files after the sandbox opened? They are in C:\WorksThereTest, which is
    read-only, so their new files go to Pictures\WorksThere instead.
 4. A practice update is included. WorksThere says that a new version is ready soon after it
@@ -39,10 +41,16 @@ TRY IT YOURSELF
 
 WORD AND POWERPOINT FILES
 
-They need Microsoft Office or LibreOffice, and the sandbox has neither. To test them, download
-LibreOffice for Windows on your own PC from libreoffice.org, and put the .msi file in the
-test-photos folder before you start. "Test Every Feature" installs it by itself. In the other
-sandbox, double-click it to install it.
+They need Microsoft Office or LibreOffice, and the sandbox has neither. Both ways to test ask if
+you want LibreOffice. Press Enter for yes, or type N to see how WorksThere works without it.
+
+The first time, the official installer is downloaded on your PC (about 350 MB) and checked. After
+that it's installed only inside the sandbox, which takes a few minutes each time. When you
+try things yourself, a small window shows its progress. Wait until it closes before you
+convert Word and PowerPoint files.
+
+The installer is kept for later test versions. When you're done testing, you can delete it: press
+Windows+R, enter %LOCALAPPDATA% and delete the folder "WorksThere Test Files".
 
 
 You need Windows 10 or 11 Pro with Windows Sandbox turned on. If it is off,

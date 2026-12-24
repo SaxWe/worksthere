@@ -82,14 +82,14 @@ public sealed class PdfConverterTests : IDisposable
     {
         var (files, whole) = Run(Picked(new(paper)), Photo("blue.jpg", MagickColors.Blue));
         Assert.Null(whole);
-        Assert.Equal((Outcome.Converted, At("blue.pdf")), (files[0].Outcome, files[0].OutputPath));
-        using var pdf = PdfFile.Open(At("blue.pdf"));
+        Assert.Equal((Outcome.Converted, At("blue_converted.pdf")), (files[0].Outcome, files[0].OutputPath));
+        using var pdf = PdfFile.Open(At("blue_converted.pdf"));
         using var page = pdf.Render(0, 72);
         Assert.Equal((1, width, height), (pdf.Pages, page.Width, page.Height));
         var (r, _, b) = Middle(pdf, 0);
         Assert.True(r < 10 && b > 245);
         Assert.Equal(paper == PaperSize.FitPhoto ? 0 : 255, page.GetPixels().GetPixel(3, 3).ToColor()!.R);
-        Assert.DoesNotContain("Secret", File.ReadAllText(At("blue.pdf")));
+        Assert.DoesNotContain("Secret", File.ReadAllText(At("blue_converted.pdf")));
         Assert.Equal(2, Directory.GetFileSystemEntries(_folder).Length); // Nothing temporary is left.
     }
 
@@ -131,7 +131,7 @@ public sealed class PdfConverterTests : IDisposable
         var steps = new List<double>();
         ConversionResult? result = null;
         BatchConverter.Run([path], Picked(), _ => { }, (_, r) => result = r, TestContext.Current.CancellationToken, (_, share) => steps.Add(share));
-        Assert.Equal((Outcome.Converted, At("My Paper pages")), (result!.Outcome, result.OutputPath));
+        Assert.Equal((Outcome.Converted, At("My Paper_converted pages")), (result!.Outcome, result.OutputPath));
         var pictures = Directory.GetFiles(result.OutputPath!).Order().ToList();
         Assert.Equal((11, "My Paper page 01.jpg", "My Paper page 11.jpg"), (pictures.Count, Path.GetFileName(pictures[0]), Path.GetFileName(pictures[^1])));
         Assert.Equal(pictures.Sum(p => new FileInfo(p).Length), result.OutputBytes);
@@ -142,7 +142,7 @@ public sealed class PdfConverterTests : IDisposable
         Assert.Equal(2, Directory.GetFileSystemEntries(_folder).Length);
 
         var single = Run(Picked() with { Format = PhotoFormat.Png, Resolution = new(ShortSide: 480) }, Document("one.pdf", "One")).Files[0];
-        Assert.Equal(At("one_resized.png"), single.OutputPath);
+        Assert.Equal(At("one_converted.png"), single.OutputPath);
         Assert.Equal((480u, 621u), new MagickImageInfo(single.OutputPath!) is var info ? (info.Width, info.Height) : default);
     }
 

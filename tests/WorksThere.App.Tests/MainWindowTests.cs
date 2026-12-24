@@ -129,7 +129,7 @@ public sealed class MainWindowTests : IDisposable
         Assert.Equal("JPG, high quality", card.Description);
         Assert.False(card.SizeProblem || card.PixelProblem);
         await model.ConvertCommand.ExecuteAsync(null);
-        Assert.True(File.Exists(Path.Combine(_folder, "id.jpg")));
+        Assert.True(File.Exists(Path.Combine(_folder, "id_converted.jpg")));
 
         card.SizeUnit = "KB";
         card.SizeText = "300";
@@ -423,7 +423,7 @@ public sealed class MainWindowTests : IDisposable
         Assert.Null(model.PreviewPanel.Problem);
         model.ClosePanelCommand.Execute(null);
         await model.ConvertCommand.ExecuteAsync(null);
-        Assert.Equal(2, Directory.GetFiles(Path.Combine(_folder, "two_combined pages")).Length);
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(_folder, "two_combined_converted pages")).Length);
         Capture(window, "4-pdf-pages");
     }
 
@@ -447,7 +447,7 @@ public sealed class MainWindowTests : IDisposable
         Capture(window, "4-trim-sound");
         model.ClosePanelCommand.Execute(null);
         await model.ConvertCommand.ExecuteAsync(null);
-        Assert.InRange(new FileInfo(Path.Combine(_folder, "memo.mp3")).Length, 68_000, 78_000); // Three seconds.
+        Assert.InRange(new FileInfo(Path.Combine(_folder, "memo_converted.mp3")).Length, 68_000, 78_000); // Three seconds.
         Capture(window, "4-sound");
     }
 
@@ -465,8 +465,8 @@ public sealed class MainWindowTests : IDisposable
         Assert.Equal((SheetFormat.Excel, TextFormat.Epub), (card.PickedSheetFormat, card.PickedTextFormat));
         Assert.All(model.Files, f => Assert.False(f.CanPreview));
         await model.ConvertCommand.ExecuteAsync(null);
-        Assert.True(File.Exists(Path.Combine(_folder, "budget.xlsx")));
-        Assert.True(File.Exists(Path.Combine(_folder, "notes.epub")));
+        Assert.True(File.Exists(Path.Combine(_folder, "budget_converted.xlsx")));
+        Assert.True(File.Exists(Path.Combine(_folder, "notes_converted.epub")));
         Assert.Contains("password", model.Files[2].Status);
         Capture(window, "5-documents");
         model.Files[2].Finish(ConversionResult.Fail("This needs Microsoft Word or LibreOffice on this PC. LibreOffice is free. Install it, then convert again.") with { Link = "https://www.libreoffice.org" });
@@ -955,7 +955,7 @@ public sealed class MainWindowTests : IDisposable
 
         Assert.StartsWith("Cancelled.", model.Notice);
         Assert.Equal([FileState.Done, FileState.Waiting], model.Files.Select(f => f.State));
-        Assert.Equal(["a.heic", "a_resized.jpg", "clip.mkv"], Directory.GetFiles(_folder).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Equal(["a.heic", "a_converted.jpg", "clip.mkv"], Directory.GetFiles(_folder).Select(Path.GetFileName).Order(StringComparer.Ordinal));
     }
 
     [AvaloniaFact]
@@ -1065,7 +1065,7 @@ public sealed class MainWindowTests : IDisposable
         Assert.Equal(2, Get(model, DestinationKind.Social).VideoKindNames.Count);
         format.VideoKind = "MP3 Sound Only";
         await model.ConvertCommand.ExecuteAsync(null);
-        Assert.InRange(new FileInfo(Path.Combine(_folder, "clip.mp3")).Length, 45_000, 55_000); // Two seconds.
+        Assert.InRange(new FileInfo(Path.Combine(_folder, "clip_converted.mp3")).Length, 45_000, 55_000); // Two seconds.
     }
 
     [AvaloniaFact]
@@ -1223,7 +1223,7 @@ public sealed class MainWindowTests : IDisposable
         Assert.Equal(FileState.Waiting, model.Files[0].State);
         model.SelectedDestination.Format = "PNG";
         await model.ConvertCommand.ExecuteAsync(null);
-        Assert.True(File.Exists(Path.Combine(_folder, "a.png")));
+        Assert.True(File.Exists(Path.Combine(_folder, "a_converted.png")));
     }
 
     [AvaloniaFact]

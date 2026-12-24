@@ -75,9 +75,9 @@ public sealed record Destination(
             Set(PhotoFormat.Jpeg, PhotoFormat.Png), 14 * Megabyte, LimitCoversAllFiles: true, KeepsGifs: true, TakesDocuments: true, TakesSound: true,
             Ending: "_email", ShortEnding: "_em"),
 
-        // The ending is only used when the size or shape can change, because a new format shows already.
+        // Photos and videos with a new width or height say "_resized" instead. NameEndings does that.
         new(DestinationKind.FormatResize, "Format/Resize",
-            Set(), TakesSound: true, Ending: "_resized", ShortEnding: "_rs"),
+            Set(), TakesSound: true, Ending: "_converted", ShortEnding: "_cv"),
     ];
 
     private static HashSet<PhotoFormat> Set(params PhotoFormat[] formats) => [.. formats];

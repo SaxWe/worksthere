@@ -3,8 +3,9 @@ namespace WorksThere.Core;
 /// <param name="Folder">Where to save, or null for the original's folder.</param>
 /// <param name="Fallback">Where to save when that folder is read-only, or null for Pictures\WorksThere.</param>
 /// <param name="KeepsDate">Whether the new file gets the original's date, which keeps files in order.</param>
+/// <param name="IsResized">Tells, once the file is written, if its picture has a new width or height. Null means no.</param>
 internal sealed record SaveOptions(
-    NameEndings Endings, string Extension, string? Folder, string? Fallback, bool KeepsDate);
+    NameEndings Endings, string Extension, string? Folder, string? Fallback, bool KeepsDate, Func<bool>? IsResized = null);
 
 /// <summary>Saves new files without ever replacing one.</summary>
 public static class FileSaver
@@ -32,8 +33,8 @@ public static class FileSaver
     private static (string? Path, string? Note) Save(
         string inputPath, SaveOptions options, bool isFolder, Func<string, bool> write, CancellationToken cancel)
     {
-        var name = options.Endings.AddTo(Path.GetFileNameWithoutExtension(inputPath));
-        if (name.Length + options.Extension.Length > LongestName)
+        string Name(bool isResized) => options.Endings.After(resizing: isResized).AddTo(Path.GetFileNameWithoutExtension(inputPath));
+        if (Math.Max(Name(false).Length, Name(true).Length) + options.Extension.Length > LongestName)
             throw new PathTooLongException();
 
         // Checked before the work starts, because converting a video can take minutes.
@@ -63,7 +64,7 @@ public static class FileSaver
             if (options.KeepsDate)
                 File.SetLastWriteTimeUtc(temporary, File.GetLastWriteTimeUtc(inputPath));
             cancel.ThrowIfCancellationRequested();
-            return (GiveName(temporary, name, options.Extension), note);
+            return (GiveName(temporary, Name(options.IsResized?.Invoke() ?? false), options.Extension), note);
         }
         finally
         {

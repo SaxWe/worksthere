@@ -65,8 +65,8 @@ public sealed class SoundTests : IDisposable
         Assert.Equal(FileKind.Sound, FileKinds.Of(input));
         var result = Run(Picked(VideoFormat.Mp3), input);
         Assert.True(result.Outcome == Outcome.Converted, result.Message + result.Details);
-        Assert.Equal(At("a.mp3"), result.OutputPath);
-        Assert.InRange(Read(At("a.mp3")).Duration.TotalSeconds, 2.8, 3.2);
+        Assert.Equal(At("a_converted.mp3"), result.OutputPath);
+        Assert.InRange(Read(At("a_converted.mp3")).Duration.TotalSeconds, 2.8, 3.2);
 
         var estimate = FileSample.Take(input, TestContext.Current.CancellationToken)!.EstimateFor(Picked(VideoFormat.Mp3))!;
         Assert.InRange(estimate.Bytes, result.OutputBytes * 0.8, result.OutputBytes * 1.2);

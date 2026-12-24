@@ -62,7 +62,7 @@ public sealed class DocumentTests : IDisposable
     {
         File.WriteAllBytes(At("list.csv"), Encoding.Latin1.GetBytes("Name;Code;Price;Day;Card;Yes\nJos\u00e9;01234;1.5;2026-12-23;1234567890123456789;TRUE\n\"a;b \"\"q\"\"\n2\";-3;x;;+44 20;\n;;;;;\n"));
         var excel = Converted(To(SheetFormat.Excel), At("list.csv"));
-        Assert.Equal(At("list.xlsx"), excel);
+        Assert.Equal(At("list_converted.xlsx"), excel);
         var sheet = Unzip(excel, "xl/worksheets/sheet1.xml");
         Assert.Contains("<t>01234</t>", sheet); // Zeros in front stay.
         Assert.Contains("<v>1.5</v>", sheet);
@@ -70,7 +70,7 @@ public sealed class DocumentTests : IDisposable
         Assert.Contains("<t>1234567890123456789</t>", sheet); // As a number it would lose its end.
 
         var csv = Converted(To(SheetFormat.Csv), excel);
-        Assert.Equal(At("list (2).csv"), csv);
+        Assert.Equal(At("list_converted.csv"), csv);
         Assert.Equal(
             "\uFEFFName,Code,Price,Day,Card,Yes\r\nJosé,01234,1.5,2026-12-23,1234567890123456789,TRUE\r\n\"a;b \"\"q\"\"\n2\",-3,x,,+44 20,\r\n",
             Encoding.UTF8.GetString(File.ReadAllBytes(csv)));
@@ -92,7 +92,7 @@ public sealed class DocumentTests : IDisposable
             ("xl/worksheets/sheet3.xml", Sheet("""<row r="2"><c r="B2" t="b"><v>1</v></c></row>""")));
 
         var folder = Converted(To(SheetFormat.Csv), excel);
-        Assert.Equal(At("book sheets"), folder);
+        Assert.Equal(At("book_converted sheets"), folder);
         Assert.Equal(["In _& Out.csv", "Sheet CON.csv"], Directory.GetFiles(folder).Select(Path.GetFileName).Order(StringComparer.Ordinal));
         Assert.Equal("1,2\r\n", File.ReadAllText(Path.Combine(folder, "Sheet CON.csv")));
         Assert.Equal(Outcome.AlreadyWorks, Run(To(SheetFormat.Excel), excel).Outcome);
@@ -179,8 +179,8 @@ public sealed class DocumentTests : IDisposable
         Assert.Contains("<dc:creator>Someone</dc:creator>", Unzip(book, "book/book.opf"));
 
         var folder = Converted(To(TextFormat.Markdown), book);
-        Assert.Equal(Path.GetFullPath(At("in/notes")), folder);
-        var text = File.ReadAllText(Path.Combine(folder, "notes.md"));
+        Assert.Equal(Path.GetFullPath(At("in/notes_converted")), folder);
+        var text = File.ReadAllText(Path.Combine(folder, "notes_converted.md"));
         Assert.Contains("# First", text);
         Assert.Contains("Hello **world**, see [the plan](#c2-second)", text);
         Assert.Contains("](pictures/picture%2001.png)", text);
@@ -226,6 +226,18 @@ public sealed class DocumentTests : IDisposable
     }
 
     [Fact]
+    public void Sound_and_documents_are_converted_not_resized()
+    {
+        VideoTool.Program = Environment.GetEnvironmentVariable("WORKSTHERE_FFMPEG") ?? "ffmpeg";
+        var song = At("song.mp3");
+        File.Copy(Path.Combine(Samples, "Sound", "MP3 song.mp3"), song);
+        var resize = To(SheetFormat.Csv) with { Resolution = new(ShortSide: 480), LimitBytes = 5_000_000, SoundFormat = VideoFormat.Wav };
+        Assert.Equal(At("song_converted.wav"), Converted(resize, song));
+        Assert.Equal(At("song_cv.wav"), Converted(resize with { NameStyle = NameStyle.Short }, song));
+        Assert.Equal(At("song_nometa.mp3"), Converted(resize with { Destination = Place(DestinationKind.Everywhere), SoundFormat = VideoFormat.Mp3, Remove = MetadataKinds.All }, song));
+    }
+
+    [Fact]
     public void Text_files_keep_their_lines()
     {
         var html = File.ReadAllText(Converted(To(TextFormat.Html), Make("poem.txt", "One <1>\nTwo\n\nThree")));
@@ -251,7 +263,39 @@ public sealed class DocumentTests : IDisposable
         Assert.Contains("<w:t> there</w:t>", text);
         Assert.DoesNotContain("Someone", text + Unzip(clean, "docProps/core.xml"));
         Assert.DoesNotContain("2026", text);
-        Assert.Contains("older kind of file", Run(new(Place(DestinationKind.Email), Remove: MetadataKinds.All), Make("old.doc", "x")).Message);
+    }
+
+    private static readonly string Samples = Path.Combine(AppContext.BaseDirectory, "AllSamples");
+
+    [Theory]
+    [InlineData("Spreadsheets", "Old Excel orders.xls", ".xlsx")]
+    [InlineData("Spreadsheets", "Excel binary orders.xlsb", ".xlsx")]
+    [InlineData("Documents", "Old Word letter.doc", ".docx")]
+    [InlineData("Documents", "RTF letter.rtf", ".docx")]
+    [InlineData("Documents", "LibreOffice letter.odt", ".docx")]
+    [InlineData("Documents", "Old PowerPoint slides.ppt", ".pptx")]
+    [InlineData("Documents", "LibreOffice slides.odp", ".pptx")]
+    public void Older_files_become_the_newer_kind_to_lose_their_details(string folder, string name, string extension)
+    {
+        var path = At("old" + Path.GetExtension(name));
+        File.Copy(Path.Combine(Samples, folder, name), path);
+        var before = File.ReadAllBytes(path);
+        var isSheet = folder == "Spreadsheets";
+        if (isSheet)
+            Assert.Equal(Outcome.AlreadyWorks, Run(new(Place(DestinationKind.Everywhere)), path).Outcome);
+        else
+            Assert.SkipWhen(OfficeApp.FindLibreOffice() is null, "LibreOffice isn't installed.");
+
+        var result = Run(new(Place(isSheet ? DestinationKind.Everywhere : DestinationKind.Email), Remove: MetadataKinds.All), path);
+        Assert.Equal((At((isSheet ? "old_nometa" : "old_email_nometa") + extension), Outcome.Converted), (result.OutputPath, result.Outcome));
+        Assert.Equal(before, File.ReadAllBytes(path));
+        if (isSheet)
+            Assert.NotEmpty(SheetReader.NamesOf(result.OutputPath!, TestContext.Current.CancellationToken));
+        using var zip = ZipFile.OpenRead(result.OutputPath!);
+        foreach (var part in zip.Entries.Where(e => e.FullName.StartsWith("docProps/") && e.Length > 0))
+            Assert.DoesNotContain("creator>", Unzip(result.OutputPath!, part.FullName));
+        if (isSheet && OfficeApp.FindLibreOffice() is not null)
+            Assert.Null(result.Message); // Without one, the note says that only the values are kept.
     }
 
     [Fact]
@@ -262,7 +306,7 @@ public sealed class DocumentTests : IDisposable
         Assert.Equal(At("letter.pdf"), pdf);
         using (var opened = PdfFile.Open(pdf))
             Assert.Equal(2, opened.Pages);
-        Assert.Equal(At("letter_nometa.pdf"), Converted(new(Place(DestinationKind.FormatResize), Remove: MetadataKinds.All), At("letter.docx")));
+        Assert.Equal(At("letter_converted_nometa.pdf"), Converted(new(Place(DestinationKind.FormatResize), Remove: MetadataKinds.All), At("letter.docx")));
         Assert.Equal(3, Directory.GetFileSystemEntries(_folder).Length); // The letter and its two PDFs, and nothing left behind.
     }
 
@@ -271,7 +315,7 @@ public sealed class DocumentTests : IDisposable
     {
         void Fails(string path, string expected, string? link)
         {
-            var problem = Assert.Throws<DocumentException>(() => OfficeApp.MakePdf(path, At("out.pdf"), [], TestContext.Current.CancellationToken));
+            var problem = Assert.Throws<DocumentException>(() => OfficeApp.Make(path, At("out.pdf"), [], TestContext.Current.CancellationToken));
             Assert.Equal((expected, link), (problem.Message, problem.Link));
         }
         Fails(MakeWord(), "This needs Microsoft Word or LibreOffice on this PC. LibreOffice is free. Install it, then convert again.", OfficeApp.Link);

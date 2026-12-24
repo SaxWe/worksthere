@@ -1,6 +1,7 @@
 # Opens Windows Sandbox with the internet and clipboard sharing off, and this folder read-only.
 # Sandbox settings files need the full folder path, so one is made here each time.
-param([string]$SettingsFile = (Join-Path $env:TEMP 'WorksThere test.wsb'), [switch]$NoLaunch, [switch]$TestEverything)
+param([string]$SettingsFile = (Join-Path $env:TEMP 'WorksThere test.wsb'), [switch]$NoLaunch, [switch]$TestEverything,
+    [string]$OfficeFolder)
 
 $ErrorActionPreference = 'Stop'
 $script = 'inside.ps1'
@@ -17,6 +18,32 @@ if ($TestEverything) {
       <HostFolder>$([Security.SecurityElement]::Escape($results))</HostFolder>
       <SandboxFolder>C:\WorksThereResults</SandboxFolder>
       <ReadOnly>false</ReadOnly>
+    </MappedFolder>
+"@
+}
+if (-not $NoLaunch) {
+    if (-not (Test-Path "$env:SystemRoot\System32\WindowsSandbox.exe") -and -not (Test-Path 'Registry::HKEY_CLASSES_ROOT\.wsb')) {
+        Write-Host 'Windows Sandbox is not turned on yet.'
+        Write-Host '1. Press Start, type "Turn Windows features on or off" and open it.'
+        Write-Host '2. Tick "Windows Sandbox", press OK and restart the PC.'
+        Write-Host '3. Open this file again.'
+        exit 1
+    }
+    # Not when the installer is with the test files already.
+    if (-not (Test-Path (Join-Path (Split-Path $PSScriptRoot) 'test-photos\*.msi'))) {
+        try { $OfficeFolder = & (Join-Path $PSScriptRoot 'get-libreoffice.ps1') }
+        catch {
+            Write-Host $_.Exception.Message
+            Read-Host 'The rest can be tested without it. Press Enter to continue' | Out-Null
+        }
+    }
+}
+if ($OfficeFolder) {
+    $shared += @"
+    <MappedFolder>
+      <HostFolder>$([Security.SecurityElement]::Escape($OfficeFolder))</HostFolder>
+      <SandboxFolder>C:\WorksThereOffice</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
     </MappedFolder>
 "@
 }
@@ -45,19 +72,11 @@ $shared
 
 if ($NoLaunch) { return }
 
-if (-not (Test-Path "$env:SystemRoot\System32\WindowsSandbox.exe") -and -not (Test-Path 'Registry::HKEY_CLASSES_ROOT\.wsb')) {
-    Write-Host 'Windows Sandbox is not turned on yet.'
-    Write-Host '1. Press Start, type "Turn Windows features on or off" and open it.'
-    Write-Host '2. Tick "Windows Sandbox", press OK and restart the PC.'
-    Write-Host '3. Open "Try in Windows Sandbox" again.'
-    exit 1
-}
-
 Start-Process -FilePath $SettingsFile
 
 if ($TestEverything) {
     Write-Host 'The sandbox is starting. It installs WorksThere and tests every feature by itself.'
-    Write-Host 'This takes about 10 minutes. Please leave its window open, and do not click in it.'
+    Write-Host 'This takes 10 to 15 minutes. Please leave its window open, and do not click in it.'
     $report = Join-Path $results 'report.html'
     for ($i = 0; $i -lt 3600 -and -not (Test-Path $report); $i++) { Start-Sleep -Seconds 1 }
     if (-not (Test-Path $report)) {

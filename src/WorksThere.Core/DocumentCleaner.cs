@@ -34,9 +34,7 @@ internal static partial class DocumentCleaner
                 File.WriteAllText(output, TextReaders.WithoutNotes(text), new UTF8Encoding(false));
                 return null;
             default:
-                throw new DocumentException(DocumentFormats.OfficeExtensions.Has(path)
-                    ? "WorksThere can't remove the metadata of this older kind of file. Save it as a PDF with Format/Resize instead."
-                    : "WorksThere can't remove the metadata of this older kind of file. Save it as Excel or CSV with Format/Resize instead.");
+                throw new ArgumentException("This kind has to become the newer one first.", nameof(path));
         }
     }
 

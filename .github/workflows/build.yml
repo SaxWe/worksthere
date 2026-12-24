@@ -66,6 +66,10 @@ jobs:
           if ($settings.Configuration.Networking -ne 'Disable') { throw 'The internet must be off.' }
           $folders = @($settings.Configuration.MappedFolders.MappedFolder)
           if ($folders.Count -ne 2 -or $folders[0].ReadOnly -ne 'true' -or $folders[1].HostFolder -notlike "$env:PACKAGE\test-results\*") { throw 'Wrong folders.' }
+          & "$env:PACKAGE\sandbox\start.ps1" -SettingsFile "$env:RUNNER_TEMP\test-office.wsb" -NoLaunch -OfficeFolder 'C:\Some & folder'
+          [xml]$settings = Get-Content "$env:RUNNER_TEMP\test-office.wsb"
+          $folders = @($settings.Configuration.MappedFolders.MappedFolder)
+          if ($folders.Count -ne 2 -or $folders[1].HostFolder -ne 'C:\Some & folder' -or $folders[1].ReadOnly -ne 'true') { throw 'Wrong LibreOffice folder.' }
           Remove-Item "$env:PACKAGE\test-results" -Recurse
 
           # A name with spaces, as people have.
@@ -122,15 +126,26 @@ jobs:
           Write-Host 'Three right-clicked files opened in one window.'
           Remove-Item "$env:APPDATA\WorksThere" -Recurse
 
+      # What the sandbox launchers do when the answer is yes.
+      - name: Download LibreOffice
+        shell: powershell
+        run: |
+          $folder = & "$env:PACKAGE\sandbox\get-libreoffice.ps1" -Yes
+          $file = Get-Item "$folder\LibreOffice_*.msi"
+          Write-Host "$($file.Name), $($file.Length) bytes, SHA-256 $((Get-FileHash $file).Hash)"
+          Write-Host "Signed by $((Get-AuthenticodeSignature $file).SignerCertificate.Subject)"
+          "OFFICE=$folder" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
       # The same as "Test Every Feature in Windows Sandbox".
       - name: Install the app and test every feature
         shell: powershell
-        timeout-minutes: 20
+        timeout-minutes: 30
         run: |
-          & "$env:PACKAGE\sandbox\test-everything.ps1" -Package $env:PACKAGE -Results "$env:RUNNER_TEMP\results" -NoOpen
+          & "$env:PACKAGE\sandbox\test-everything.ps1" -Package $env:PACKAGE -Results "$env:RUNNER_TEMP\results" -OfficeFolder $env:OFFICE -NoOpen
           $rows = Get-Content "$env:RUNNER_TEMP\results\results.jsonl" -Encoding UTF8 | ForEach-Object { $_ | ConvertFrom-Json }
           $rows | Where-Object Result -NE 'Passed' | Format-List Group, Name, Result, Note
           if ($rows | Where-Object Result -EQ 'Failed') { throw 'Some features failed.' }
+          if ($rows | Where-Object Result -EQ 'Not Tested') { throw 'Some features were not tested.' }
           if (@($rows).Count -lt 100) { throw "Only $(@($rows).Count) steps ran." }
 
       - name: Check the main right-click menu

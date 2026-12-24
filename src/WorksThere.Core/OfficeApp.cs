@@ -8,7 +8,7 @@ using Microsoft.Win32;
 namespace WorksThere.Core;
 
 /// <summary>
-/// Has Word, PowerPoint or LibreOffice save a file as a PDF. They come with the PC, not with
+/// Has Word, PowerPoint, Excel or LibreOffice save a file as a PDF or as the newer kind of file. They come with the PC, not with
 /// WorksThere, because only they know how these files should look, and they are very large.
 /// </summary>
 internal static class OfficeApp
@@ -18,12 +18,12 @@ internal static class OfficeApp
     private static readonly TimeSpan Longest = TimeSpan.FromMinutes(5);
     private static readonly string[] SlideExtensions = [".pptx", ".ppt", ".pptm", ".ppsx", ".odp"];
 
-    /// <summary>Makes a PDF. Returns false if that didn't work.</summary>
-    internal delegate bool Maker(string input, string pdf, CancellationToken cancel);
+    /// <summary>Makes the kind of file that the output's ending says. Returns false if that didn't work.</summary>
+    internal delegate bool Maker(string input, string output, CancellationToken cancel);
 
-    public static void MakePdf(string path, string pdf, CancellationToken cancel) => MakePdf(path, pdf, Find(path), cancel);
+    public static void Make(string path, string output, CancellationToken cancel) => Make(path, output, Find(path), cancel);
 
-    internal static void MakePdf(string path, string pdf, IReadOnlyList<Maker> makers, CancellationToken cancel)
+    internal static void Make(string path, string output, IReadOnlyList<Maker> makers, CancellationToken cancel)
     {
         var extension = Path.GetExtension(path).ToLowerInvariant();
         using (var file = File.OpenRead(path))
@@ -44,12 +44,14 @@ internal static class OfficeApp
         File.SetAttributes(copy, FileAttributes.Normal);
         foreach (var make in makers)
         {
-            if (make(copy, pdf, cancel) && File.Exists(pdf) && new FileInfo(pdf).Length > 0)
+            if (make(copy, output, cancel) && File.Exists(output) && new FileInfo(output).Length > 0)
                 return;
             cancel.ThrowIfCancellationRequested();
         }
         throw new DocumentException("This file couldn't be opened. It may be damaged, or have a password.");
     }
+
+    private static bool IsPdf(string path) => Path.GetExtension(path) == PdfFormat.Extension;
 
     private static bool IsSlides(string path) => SlideExtensions.Has(path);
 
@@ -58,10 +60,10 @@ internal static class OfficeApp
     private static IReadOnlyList<Maker> Find(string path)
     {
         List<Maker> makers = [];
-        if (OperatingSystem.IsWindows() && MicrosoftMaker(IsSlides(path)) is { } microsoft)
+        if (OperatingSystem.IsWindows() && MicrosoftMaker(path) is { } microsoft)
             makers.Add(microsoft);
         if (FindLibreOffice() is { } program)
-            makers.Add((input, pdf, cancel) => RunLibreOffice(program, input, pdf, cancel));
+            makers.Add((input, output, cancel) => RunLibreOffice(program, input, output, cancel));
         return makers;
     }
 
@@ -80,7 +82,7 @@ internal static class OfficeApp
         return folders.OfType<string>().Select(f => Path.Combine(f, "soffice.com")).FirstOrDefault(File.Exists);
     }
 
-    private static bool RunLibreOffice(string program, string input, string pdf, CancellationToken cancel)
+    private static bool RunLibreOffice(string program, string input, string output, CancellationToken cancel)
     {
         // Its own settings, so an open LibreOffice isn't disturbed and macros stay off.
         using var profile = new ScratchFolder();
@@ -95,7 +97,7 @@ internal static class OfficeApp
             """);
         var start = new ProcessStartInfo(program) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var argument in (string[])
-            ["-env:UserInstallation=" + new Uri(profile.Path).AbsoluteUri, "--headless", "--norestore", "--convert-to", "pdf", "--outdir", Path.GetDirectoryName(input)!, input])
+            ["-env:UserInstallation=" + new Uri(profile.Path).AbsoluteUri, "--headless", "--norestore", "--convert-to", Path.GetExtension(output)[1..], "--outdir", Path.GetDirectoryName(input)!, input])
             start.ArgumentList.Add(argument);
         try
         {
@@ -120,21 +122,23 @@ internal static class OfficeApp
         {
             return false;
         }
-        var made = Path.ChangeExtension(input, ".pdf");
+        var made = Path.ChangeExtension(input, Path.GetExtension(output));
         if (!File.Exists(made))
             return false;
-        File.Move(made, pdf, overwrite: true);
+        File.Move(made, output, overwrite: true);
         return true;
     }
 
     [SupportedOSPlatform("windows")]
-    private static Maker? MicrosoftMaker(bool isSlides)
+    private static Maker? MicrosoftMaker(string path)
     {
-        if (Type.GetTypeFromProgID(isSlides ? "PowerPoint.Application" : "Word.Application") is not { } type)
+        var isSlides = IsSlides(path);
+        var isSheet = DocumentFormats.SheetExtensions.Has(path);
+        if (Type.GetTypeFromProgID(isSlides ? "PowerPoint.Application" : isSheet ? "Excel.Application" : "Word.Application") is not { } type)
             return null;
-        return (input, pdf, cancel) =>
+        return (input, output, cancel) =>
         {
-            var name = isSlides ? "POWERPNT" : "WINWORD";
+            var name = isSlides ? "POWERPNT" : isSheet ? "EXCEL" : "WINWORD";
             var before = Running(name);
             var worked = false;
             // Office apps only answer the kind of thread that windows use.
@@ -143,9 +147,11 @@ internal static class OfficeApp
                 try
                 {
                     if (isSlides)
-                        RunPowerPoint(type, input, pdf, wasOpen: before.Count > 0);
+                        RunPowerPoint(type, input, output, wasOpen: before.Count > 0);
+                    else if (isSheet)
+                        RunExcel(type, input, output);
                     else
-                        RunWord(type, input, pdf);
+                        RunWord(type, input, output);
                     worked = true;
                 }
                 catch (Exception e) when (e is COMException or TargetInvocationException or InvalidCastException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
@@ -174,7 +180,7 @@ internal static class OfficeApp
     private const int NoMacros = 3;
 
     [SupportedOSPlatform("windows")]
-    private static void RunWord(Type type, string input, string pdf)
+    private static void RunWord(Type type, string input, string output)
     {
         dynamic word = Activator.CreateInstance(type)!;
         try
@@ -185,7 +191,10 @@ internal static class OfficeApp
             // A wrong password makes a locked file fail instead of asking behind the window. Others ignore it.
             dynamic document = word.Documents.Open(
                 FileName: input, ConfirmConversions: false, ReadOnly: true, AddToRecentFiles: false, PasswordDocument: "worksthere");
-            document.ExportAsFixedFormat(OutputFileName: pdf, ExportFormat: 17, OpenAfterExport: false);
+            if (IsPdf(output))
+                document.ExportAsFixedFormat(OutputFileName: output, ExportFormat: 17, OpenAfterExport: false);
+            else
+                document.SaveAs2(FileName: output, FileFormat: 12, AddToRecentFiles: false);
             document.Close(SaveChanges: 0);
         }
         finally
@@ -196,7 +205,27 @@ internal static class OfficeApp
     }
 
     [SupportedOSPlatform("windows")]
-    private static void RunPowerPoint(Type type, string input, string pdf, bool wasOpen)
+    private static void RunExcel(Type type, string input, string output)
+    {
+        dynamic excel = Activator.CreateInstance(type)!;
+        try
+        {
+            excel.Visible = false;
+            excel.DisplayAlerts = false;
+            excel.AutomationSecurity = NoMacros;
+            dynamic book = excel.Workbooks.Open(Filename: input, UpdateLinks: 0, ReadOnly: true, Password: "worksthere", AddToMru: false);
+            book.SaveAs(Filename: output, FileFormat: 51, AddToMru: false);
+            book.Close(SaveChanges: false);
+        }
+        finally
+        {
+            excel.Quit();
+            Marshal.FinalReleaseComObject(excel);
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void RunPowerPoint(Type type, string input, string output, bool wasOpen)
     {
         dynamic powerPoint = Activator.CreateInstance(type)!;
         var security = powerPoint.AutomationSecurity;
@@ -204,7 +233,7 @@ internal static class OfficeApp
         {
             powerPoint.AutomationSecurity = NoMacros;
             dynamic slides = powerPoint.Presentations.Open(FileName: input, ReadOnly: -1, Untitled: 0, WithWindow: 0);
-            slides.SaveAs(FileName: pdf, FileFormat: 32);
+            slides.SaveAs(FileName: output, FileFormat: IsPdf(output) ? 32 : 24);
             slides.Close();
         }
         finally

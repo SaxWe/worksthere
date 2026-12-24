@@ -69,6 +69,8 @@ public sealed record BatchOptions(
             // These need an app that many devices don't have. A web page and a PDF open on all of them.
             (FileKind.Text, _) when Destination.Kind == DestinationKind.Everywhere && Path.GetExtension(path).ToLowerInvariant() is ".md" or ".markdown" or ".epub" => ".html",
             (FileKind.Office, _) when Destination.Kind == DestinationKind.Everywhere => PdfFormat.Extension,
+            // Names can't be taken out of the older kinds, so those become the newer kind.
+            (FileKind.Sheet or FileKind.Office, _) when DocumentRecipe.RemovesNamesWith(Remove) => DocumentFormats.NewerKindOf(path),
             _ => null,
         };
         return extension is null || DocumentFormats.IsKind(path, extension) ? null : extension;
@@ -146,21 +148,10 @@ public static class BatchConverter
         var left = zipper is null ? limit : limit - Zipper.Overhead(paths);
 
         var picked = options.IsPicked;
-        var reshapes = maxPicture is not null || destination.Shape is not null;
-        var resizes = reshapes || limit is not null;
-        // These two are only named for a new size or shape. A plain format change shows in the name already.
-        var (ending, shortEnding) = destination.Kind switch
-        {
-            DestinationKind.Everywhere => reshapes ? ("_resized", "_rs") : ("", ""),
-            DestinationKind.FormatResize when !resizes => ("", ""),
-            _ => (destination.Ending, destination.ShortEnding),
-        };
-        var endings = NameEndings.For(
-            destination with { Ending = ending, ShortEnding = shortEnding },
-            options.Remove,
-            options.NameStyle);
-        // A smaller copy needs a name of its own when nothing else sets it apart.
-        var compressed = options.Compresses && ending.Length == 0
+        var resizes = maxPicture is not null || destination.Shape is not null || limit is not null;
+        var endings = NameEndings.For(destination, options.Remove, options.NameStyle);
+        // A smaller copy in the same format says so.
+        var compressed = options.Compresses && destination.Kind is DestinationKind.Everywhere or DestinationKind.FormatResize
             ? NameEndings.For(destination with { Ending = "_compressed", ShortEnding = "_cm" }, options.Remove, options.NameStyle)
             : endings;
         NameEndings EndingsFor(string path, string extension) =>
@@ -227,9 +218,7 @@ public static class BatchConverter
                 return ConversionResult.Fail(FileKinds.Of(paths[i]) == FileKind.Office
                     ? $"{destination.Title} doesn't take this kind of file. Save it as a PDF with Format/Resize first, and add that."
                     : $"{destination.Title} doesn't take this kind of file.");
-            // Documents have no size to change, so only a place is worth naming.
-            var named = destination.Kind is DestinationKind.Everywhere or DestinationKind.FormatResize ? endings with { Place = "" } : endings;
-            return DocumentConverter.Convert(paths[i], new(options.DocumentExtensionFor(paths[i]), maxBytes, options.Remove, named, saveFolder), cancel);
+            return DocumentConverter.Convert(paths[i], new(options.DocumentExtensionFor(paths[i]), maxBytes, options.Remove, endings, saveFolder), cancel);
         }
 
         PhotoRecipe RecipeFor(int i, long? maxBytes) => new(
