@@ -11,6 +11,9 @@ foreach ($store in 'Cert:\LocalMachine\TrustedPeople', 'Cert:\CurrentUser\Truste
     catch { Write-Host "Could not trust the test certificate in $store`: $($_.Exception.Message)" }
 }
 
+try { Write-Host (& (Join-Path $PSScriptRoot 'allow-test-version.ps1')) }
+catch { Write-Host $_.Exception.Message } # The installer says so if Windows refuses it.
+
 # Updating is practiced with a folder. The app reads this instead of going online.
 $env:WORKSTHERE_UPDATES = Join-Path $Package 'sandbox\practice-update'
 [Environment]::SetEnvironmentVariable('WORKSTHERE_UPDATES', $env:WORKSTHERE_UPDATES, 'User')
@@ -20,7 +23,11 @@ $installer = (Copy-Item (Join-Path $Package 'WorksThere * Installer.exe') $env:T
 Unblock-File $installer
 $options = @{ FilePath = $installer; PassThru = $true }
 if ($Silent) { $options.ArgumentList = '--silent' }
-$process = Start-Process @options
+try { $process = Start-Process @options }
+catch {
+    $state = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' -ErrorAction SilentlyContinue).VerifiedAndReputablePolicyState
+    throw "$($_.Exception.Message) (Smart App Control: $(if ($null -eq $state) { 'none' } else { $state }))"
+}
 if (-not $process.WaitForExit(300000)) { throw 'The installer took longer than 5 minutes.' }
 if ($process.ExitCode -ne 0) { throw "The installer stopped with code $($process.ExitCode)." }
 $app = Join-Path $env:LOCALAPPDATA 'WorksThere\current\WorksThere.exe'
