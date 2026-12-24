@@ -1,0 +1,51 @@
+# Temporary: finds out what Windows Defender flags in the test downloads. Not meant for main.
+name: Scan the downloads
+on:
+  push:
+    branches: [claude/project-thread-vd3p9e]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  scan:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    timeout-minutes: 30
+    steps:
+      - name: Get the exact downloads and scan them
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          foreach ($path in @((Get-MpPreference).ExclusionPath)) { if ($path) { "was excluded: $path"; Remove-MpPreference -ExclusionPath $path } }
+          Set-Service WinDefend -StartupType Automatic; Start-Service WinDefend
+          Set-MpPreference -DisableRealtimeMonitoring $false -MAPSReporting Advanced -SubmitSamplesConsent NeverSend -CloudBlockLevel High -DisableBlockAtFirstSeen $false -DisableArchiveScanning $false
+          $tool = (Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" | Sort-Object FullName | Select-Object -Last 1).FullName
+          if (-not $tool) { $tool = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
+          & $tool -SignatureUpdate; & $tool -ValidateMapsConnection
+          Get-MpComputerStatus | Format-List AMServiceEnabled, RealTimeProtectionEnabled, AMRunningMode, AntivirusSignatureVersion, AntivirusSignatureLastUpdated
+          $root = (New-Item C:\scan -ItemType Directory -Force).FullName
+          foreach ($id in 17795956157, 17798210546) {
+            "=================== download $id"
+            $zip = "$root\$id.zip"
+            curl.exe -sSL -H "Authorization: Bearer $env:GH_TOKEN" -o $zip "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$id/zip"
+            Get-Item $zip | Format-List Length; (Get-FileHash $zip).Hash
+            & $tool -Scan -ScanType 3 -File $zip -DisableRemediation; "zip exit $LASTEXITCODE"
+            $folder = "$root\$id"
+            tar.exe -xf $zip -C (New-Item $folder -ItemType Directory).FullName; "extract exit $LASTEXITCODE"
+            & $tool -Scan -ScanType 3 -File $folder -DisableRemediation; "folder exit $LASTEXITCODE"
+            Get-ChildItem $folder -Recurse -File | Where-Object Extension -in '.ps1', '.cmd', '.exe', '.nupkg', '.dll', '.msix' | ForEach-Object {
+              $out = & $tool -Scan -ScanType 3 -File $_.FullName -DisableRemediation | Out-String
+              "$LASTEXITCODE $($_.Name)"; if ($LASTEXITCODE -ne 0) { $out }
+            }
+          }
+          Start-Sleep 20
+          '=================== everything Defender noted'
+          Get-MpThreatDetection | Format-List ThreatID, Resources, ActionSuccess, InitialDetectionTime
+          Get-MpThreat | Format-List ThreatName, SeverityID, Resources
+          Get-WinEvent -LogName 'Microsoft-Windows-Windows Defender/Operational' -MaxEvents 60 | Where-Object Id -in 1006, 1007, 1116, 1117 | Format-List Id, Message
+          exit 0
