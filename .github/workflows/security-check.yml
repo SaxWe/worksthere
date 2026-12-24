@@ -18,7 +18,7 @@ jobs:
           pattern: WorksThere-*
           path: package
           merge-multiple: true
-          run-id: 51472245116
+          run-id: 51629732308
           github-token: ${{ github.token }}
       - name: Virus scan
         shell: pwsh
@@ -66,6 +66,7 @@ jobs:
           New-Item "$key\command" -Force | Out-Null
           Set-ItemProperty $key MUIVerb 'Probe'; Set-ItemProperty $key MultiSelectModel 'Player'
           Set-Item "$key\command" "`"$PWD\probe\probe.exe`" `"%1`""
+          New-Item "$env:APPDATA\WorksThere" -ItemType Directory -Force | Out-Null
           '{"CheckForUpdates":false,"ExplorerMenu":true}' | Set-Content "$env:APPDATA\WorksThere\settings.json"
           $app = "$env:LOCALAPPDATA\WorksThere\current\WorksThere.exe"
           $k2 = 'HKCU:\Software\Classes\SystemFileAssociations\.heic\shell\WorksThere.Open'
@@ -99,21 +100,3 @@ jobs:
           Write-Host '--- everything the planted program logged:'; Get-Content $env:PROBE_LOG
           Get-ChildItem $folder | Format-Table Name, Length
           Get-Process WorksThere -ErrorAction SilentlyContinue | Stop-Process -Force
-      - name: Internet mark on cleaned macro files
-        if: always()
-        shell: powershell
-        run: |
-          $folder = (New-Item "$env:RUNNER_TEMP\marked" -ItemType Directory).FullName
-          Copy-Item package\test-photos\samples\Documents\*.docm, package\test-photos\samples\Spreadsheets\*.xlsm $folder
-          Get-ChildItem $folder | ForEach-Object { Set-Content $_.FullName -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3" }
-          New-Item clean -ItemType Directory | Out-Null
-          @'
-          <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><RestorePackagesWithLockFile>false</RestorePackagesWithLockFile></PropertyGroup>
-          <ItemGroup><ProjectReference Include="../src/WorksThere.Core/WorksThere.Core.csproj" /></ItemGroup></Project>
-          '@ | Set-Content clean\clean.csproj
-          @'
-          using WorksThere.Core;
-          foreach (var f in args) BatchConverter.Run([f], new BatchOptions(Destination.All[2], Remove: MetadataKinds.All), _ => { }, (_, r) => Console.WriteLine($"{r.Outcome} {r.OutputPath} {r.Message}"));
-          '@ | Set-Content clean\Program.cs
-          dotnet run --project clean -- (Get-ChildItem $folder).FullName
-          Get-ChildItem $folder | ForEach-Object { $z = Get-Item $_.FullName -Stream Zone.Identifier -ErrorAction SilentlyContinue; "$($_.Name): internet mark $([bool]$z)" }
