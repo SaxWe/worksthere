@@ -2,7 +2,7 @@
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process';
 const [folder, chrome] = process.argv.slice(2);
 const wait = ms => new Promise(r => setTimeout(r, ms));
-const files = fs.readdirSync(folder).sort();
+const files = [];
 http.createServer((q, s) => {
   const name = decodeURIComponent(q.url.slice(1));
   if (files.includes(name)) { s.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': `attachment; filename="${name}"`, 'content-length': fs.statSync(path.join(folder, name)).size }); fs.createReadStream(path.join(folder, name)).pipe(s); }
@@ -10,6 +10,7 @@ http.createServer((q, s) => {
 }).listen(8123);
 const profile = path.resolve('chrome-profile'), target = path.resolve('chrome-downloads');
 fs.mkdirSync(path.join(profile, 'Default'), { recursive: true }); fs.mkdirSync(target, { recursive: true });
+fs.writeFileSync(path.join(profile, 'Local State'), JSON.stringify({ internal_only_uis_enabled: true }));
 fs.writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify({ download: { default_directory: target, prompt_for_download: false }, safebrowsing: { enabled: true, enhanced: false }, profile: { default_content_setting_values: { automatic_downloads: 1 } } }));
 spawn(chrome, [`--user-data-dir=${profile}`, '--remote-debugging-port=9333', '--no-first-run', '--no-default-browser-check', 'about:blank'], { detached: true, stdio: 'ignore' }).unref();
 await wait(8000);
@@ -39,10 +40,9 @@ async function get(label, act) {
   console.log(`RESULT ${label} => ${last}`);
 }
 const page = await open('http://localhost:8123/'); await wait(1500);
-const control = await open('https://testsafebrowsing.appspot.com/'); await wait(4000);
-await get('CONTROL Google test file', () => control.run(`(() => { const a = document.createElement('a'); a.href = 'https://testsafebrowsing.appspot.com/s/content.exe'; document.body.append(a); a.click(); })()`, true));
-for (let i = 0; i < files.length; i++) await get(files[i], () => page.run(`document.getElementById('f${i}').click()`, true));
-for (const url of (process.env.DIRECT || '').split(' ').filter(Boolean)) await get('DIRECT ' + new URL(url).host, () => page.run(`(() => { const a = document.createElement('a'); a.href = ${JSON.stringify(url)}; document.body.append(a); a.click(); })()`, true));
+const click = url => () => page.run(`(() => { const a = document.createElement('a'); a.href = ${JSON.stringify(url)}; document.body.append(a); a.click(); })()`, true);
+await get('CONTROL Google test file', click('http://testsafebrowsing.appspot.com/s/content.exe'));
+for (const line of fs.readFileSync(path.join(folder, 'urls.txt'), 'utf8').split(/\r?\n/).filter(Boolean)) { const [label, url] = line.split(' '); await get(`${label} from ${new URL(url).host}`, click(url)); }
 await wait(3000);
 const text = await sb.run(`(() => { const out = []; for (const id of ['sent-client-download-requests-list', 'received-client-download-response-list']) { const e = document.getElementById(id); out.push('#### ' + id + '\\n' + (e ? e.textContent : 'missing')); } return out.join('\\n'); })()`);
 fs.writeFileSync('safe-browsing.txt', text || 'nothing'); console.log('log size', (text || '').length);

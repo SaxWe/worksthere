@@ -20,18 +20,42 @@ jobs:
           $in = (New-Item C:\in -ItemType Directory).FullName; $set = (New-Item C:\set -ItemType Directory).FullName
           function Get-Zip($id, $name) { curl.exe -sSL -H "Authorization: Bearer $env:GH_TOKEN" -o "$in\$name.zip" "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$id/zip"; New-Item "$in\$name" -ItemType Directory | Out-Null; tar.exe -xf "$in\$name.zip" -C "$in\$name" }
           Get-Zip 17785529602 'v040'; Get-Zip 17795956157 'v041a'; Get-Zip 17798210546 'v041b'
-          Copy-Item "$in\v040.zip" "$set\01-0.4.0.zip"; Copy-Item "$in\v041a.zip" "$set\02-0.4.1-first.zip"; Copy-Item "$in\v041b.zip" "$set\03-0.4.1-flagged.zip"
-          function Pack($name, [scriptblock]$change, $from = 'v041b') { $w = "$in\work"; if (Test-Path $w) { Remove-Item $w -Recurse -Force }; Copy-Item "$in\$from" $w -Recurse; Push-Location $w; & $change; tar.exe -a -cf "$set\$name.zip" *; Pop-Location }
-          Pack '04-flagged-repacked' { }
-          Pack '05-without-smart-app-script' { Remove-Item sandbox\allow-test-version.ps1 }
-          Pack '06-without-any-scripts' { Get-ChildItem -Recurse -Include *.ps1, *.cmd | Remove-Item }
-          Pack '07-without-installer' { Remove-Item '*Installer.exe' }
-          Pack '08-only-installer' { Get-ChildItem | Where-Object Name -notlike '*Installer.exe' | Remove-Item -Recurse }
-          Pack '09-only-smart-app-script' { Move-Item sandbox\allow-test-version.ps1 .; Get-ChildItem | Where-Object Name -ne 'allow-test-version.ps1' | Remove-Item -Recurse }
-          Pack '10-without-practice-update-and-viewer' { Remove-Item sandbox\practice-update, sandbox\viewer -Recurse }
-          Pack '11-0.4.0-repacked' { } 'v040'
-          Copy-Item "$in\v040\*Installer.exe" "$set\12-0.4.0-installer.exe"; Copy-Item "$in\v041b\*Installer.exe" "$set\13-0.4.1-installer.exe"
-          Copy-Item "$in\v041b\sandbox\allow-test-version.ps1" "$set\14-script.ps1"
-          $env:DIRECT = (17785529602, 17795956157, 17798210546 | ForEach-Object { ((curl.exe -sS -o NUL -D - -H "Authorization: Bearer $env:GH_TOKEN" "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$_/zip") -match '^location:') -replace '^location:\s*', '' }) -join ' '
-          node .github\chrome-check\run.mjs $set "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
-          Get-Content safe-browsing.txt -Raw | ForEach-Object { $_.Substring(0, [Math]::Min(60000, $_.Length)) }
+          function Pack($name, [scriptblock]$change, $from = 'v041b') { $w = "$set\$name"; Copy-Item "$in\$from" $w -Recurse; Push-Location $w; & $change; Pop-Location }
+          Pack 'a-flagged-again' { Add-Content 'READ ME FIRST.txt' 'x' }
+          Pack 'b-without-smart-app-script' { Remove-Item sandbox\allow-test-version.ps1 }
+          Pack 'c-without-any-scripts' { Get-ChildItem -Recurse -Include *.ps1, *.cmd | Remove-Item }
+          Pack 'd-without-installer' { Remove-Item '*Installer.exe' }
+          Pack 'e-only-installer' { Get-ChildItem | Where-Object Name -notlike '*Installer.exe' | Remove-Item -Recurse }
+          Pack 'f-only-smart-app-script' { Move-Item sandbox\allow-test-version.ps1 .; Get-ChildItem | Where-Object Name -ne 'allow-test-version.ps1' | Remove-Item -Recurse }
+          Pack 'g-0.4.0-again' { Add-Content 'READ ME FIRST.txt' 'x' } 'v040'
+          Pack 'h-0.4.0-with-smart-app-script' { Copy-Item "$in\v041b\sandbox\allow-test-version.ps1" sandbox } 'v040'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: a-flagged-again, path: 'C:\set\a-flagged-again', retention-days: 1 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: b-without-smart-app-script, path: 'C:\set\b-without-smart-app-script', retention-days: 1 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: c-without-any-scripts, path: 'C:\set\c-without-any-scripts', retention-days: 1 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: d-without-installer, path: 'C:\set\d-without-installer', retention-days: 1 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: e-only-installer, path: 'C:\set\e-only-installer', retention-days: 1 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: f-only-smart-app-script, path: 'C:\set\f-only-smart-app-script', retention-days: 1 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: g-0.4.0-again, path: 'C:\set\g-0.4.0-again', retention-days: 1 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: h-0.4.0-with-smart-app-script, path: 'C:\set\h-0.4.0-with-smart-app-script', retention-days: 1 }
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          function Url($label, $path, $accept) { $line = curl.exe -sS -o NUL -D - -H "Authorization: Bearer $env:GH_TOKEN" -H "Accept: $accept" "https://api.github.com/repos/$env:GITHUB_REPOSITORY/$path" | Where-Object { $_ -match '^location:' }; "$label $($line -replace '^location:\s*', '')".Trim() | Add-Content C:\in\urls.txt }
+          $json = 'application/vnd.github+json'
+          Url '0.4.0-original' 'actions/artifacts/17785529602/zip' $json
+          Url '0.4.1-first-original' 'actions/artifacts/17795956157/zip' $json
+          foreach ($a in (gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID/artifacts" | ConvertFrom-Json).artifacts | Sort-Object name) { Url $a.name "actions/artifacts/$($a.id)/zip" $json }
+          Url '0.4.1-final-build' 'actions/artifacts/17805886533/zip' $json
+          Url 'flagged-original' 'actions/artifacts/17798210546/zip' $json
+          Url 'flagged-from-releases' 'releases/assets/937012985' 'application/octet-stream'
+          node .github\chrome-check\run.mjs C:\in "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
+          Get-Content safe-browsing.txt -Raw | ForEach-Object { ($_ -replace 'sig=[^&"\s]+', 'sig=x') } | ForEach-Object { $_.Substring(0, [Math]::Min(90000, $_.Length)) }
