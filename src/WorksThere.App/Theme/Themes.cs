@@ -27,8 +27,9 @@ public enum ThemeMode
 
 public enum ThemeColor
 {
-    Green,
+    /// <summary>The main color, which the icon has too.</summary>
     Blue,
+    Green,
     Purple,
     Pink,
     Red,
@@ -43,8 +44,8 @@ public static class Themes
 {
     private static readonly Dictionary<ThemeColor, (string Light, string Dark)> Accents = new()
     {
-        [ThemeColor.Green] = ("#0F6B5C", "#5CC4AE"),
         [ThemeColor.Blue] = ("#1F5FBF", "#7DB0FF"),
+        [ThemeColor.Green] = ("#0F6B5C", "#5CC4AE"),
         [ThemeColor.Purple] = ("#7040B8", "#C0A0FF"),
         [ThemeColor.Pink] = ("#B82C78", "#FF94C7"),
         [ThemeColor.Red] = ("#B83232", "#FF9088"),

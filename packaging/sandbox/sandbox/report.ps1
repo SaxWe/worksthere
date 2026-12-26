@@ -21,7 +21,7 @@ $page = @"
 body { font: 15px/1.45 "Segoe UI", sans-serif; margin: 32px auto; max-width: 1000px; padding: 0 20px; color: #1b2422; background: #fff }
 h1 { margin-bottom: 4px } h2 { margin-top: 32px; font-size: 18px }
 table { border-collapse: collapse; width: 100% } td { border-top: 1px solid #d6dedb; padding: 7px 10px 7px 0; vertical-align: top; overflow-wrap: anywhere }
-td:first-child { width: 92px; font-weight: 600; color: #0f6b5c } td:nth-child(2) { width: 300px } td:last-child { width: 60px; text-align: right }
+td:first-child { width: 92px; font-weight: 600; color: #1f5fbf } td:nth-child(2) { width: 300px } td:last-child { width: 60px; text-align: right }
 .failed td:first-child { color: #a82e1a } .nottested td:first-child { color: #55606a }
 img { max-width: 420px; margin-top: 8px; border: 1px solid #d6dedb } .looks img { width: 300px; margin: 0 8px 8px 0 }
 </style></head><body>
