@@ -24,6 +24,8 @@ Free and open source, for Windows 10 and 11
 An iPhone photo that won't open, a video that's too big for Discord, a form that only takes JPG: drop the file in, pick where
 it's going, and press Convert. You don't have to know which format or size it needs.
 
+<img src="docs/images/demo.gif" alt="An iPhone photo and a video are dropped into WorksThere, Discord is picked, and both are converted to fit">
+
 **This is still a test version.**
 
 ## Pick where it's going
