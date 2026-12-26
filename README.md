@@ -1,11 +1,32 @@
+<div align="center">
+
+<img src="docs/images/icon.png" width="96" alt="">
+
 # WorksThere
 
-Convert files by choosing where they're going, not which format they need.
+**Tell it where your file is going, and it makes it work there. Nothing gets uploaded.**
 
-WorksThere runs entirely on your PC. It never uploads anything, never changes your originals, and
-has no accounts, ads or tracking.
+<a href="https://github.com/SaxWe/worksthere/releases"><img src="docs/images/download.png" width="320" alt="Download for Windows"></a>
 
-**This is an early test version for Windows 10 and 11. It converts photos, videos, sound, PDFs, spreadsheets, text, ebooks, and Word and PowerPoint files.**
+Free and open source, for Windows 10 and 11
+
+</div>
+
+> **Your files never leave your PC.** WorksThere converts everything on your own computer. It has no accounts, ads or
+> tracking, and it never changes your originals. The only thing it goes online for is to check for a new version, and you can
+> turn that off.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-dark.png">
+  <img src="docs/images/window-light.png" alt="WorksThere with four files in the list, getting them ready for Discord">
+</picture>
+
+An iPhone photo that won't open, a video that's too big for Discord, a form that only takes JPG: drop the file in, pick where
+it's going, and press Convert. You don't have to know which format or size it needs.
+
+**This is still a test version.**
+
+## Pick where it's going
 
 | Going to | What you get |
 | --- | --- |
@@ -14,6 +35,28 @@ has no accounts, ads or tracking.
 | Attach to an Email | Under 14 MB altogether, in one zip if you want |
 | Format/Resize | JPG, PNG, WebP, AVIF, TIFF or BMP photos. MP4, MOV, MKV, WebM or GIF videos, with H.264, H.265 or AV1. Or only the sound as MP3, M4A, WAV or FLAC. With a size limit, width or height if you want. Other files are in the list below |
 
+## See it before you save it
+
+| Before and after, side by side | Trim videos and sound |
+| --- | --- |
+| ![A photo before and after converting, with both sizes](docs/images/preview.png) | ![Two handles over a strip of video frames](docs/images/trim.png) |
+
+- The list shows each file's size and about how large it will be.
+- When X or Instagram would cut off a photo, you can crop it or add borders. Nothing is cropped unless you ask.
+- "Remove Metadata" takes out hidden details, such as where a photo was taken.
+- Discord can turn videos into GIFs, and Telegram can make stickers.
+
+## Make it yours
+
+Light, dark or black with any accent color you like, or one of eight full themes. Six of them are below: Midnight, Forest, Retro,
+Candy, Sunset and Blueprint. The other two are Terminal and Paper.
+
+![Six of the themes](docs/images/themes.png)
+
+## What it opens
+
+It opens HEIC, AVIF, JPG, PNG, WebP, TIFF, BMP, MP4, MOV, MKV, WebM, AVI, WMV, GIF, MPEG, 3GP and FLV, and these:
+
 | Files | What Format/Resize makes |
 | --- | --- |
 | Photos and PDFs | Photos become PDFs, on their own or combined into one with other PDFs. PDF pages become pictures |
@@ -21,6 +64,11 @@ has no accounts, ads or tracking.
 | Spreadsheets: Excel, CSV and TSV | Excel or CSV. Only the values are kept, not colors, charts or formulas |
 | Markdown, HTML, EPUB and plain text | Any of the four |
 | Word, PowerPoint and OpenDocument | PDF. This needs Microsoft Office or [LibreOffice](https://www.libreoffice.org) on your PC, because only they know how those files should look |
+
+## The details
+
+<details>
+<summary>Settings, file names, what is left out for safety, and updates</summary>
 
 The cog on each one changes its settings, such as a size limit or the photo quality. Each social media site has
 its own, such as your Discord plan. Reddit doesn't publish a limit for photos, so none is applied there. The limits and where
@@ -31,9 +79,9 @@ the list offers to crop it or add borders. Nothing is cropped unless you ask. Yo
 ratio and a resolution yourself, for photos and videos. Nothing is enlarged past its original size. A crop can be moved and resized on the picture.
 Videos can be trimmed by dragging two handles over a strip of frames, or by typing the times. **Preview** shows a file before and after converting, side by side, without saving anything.
 
-The list shows each file's size and about how large it will be. The estimate comes from small parts of the file.
+The estimated size in the list comes from converting small parts of the file.
 
-It opens HEIC, AVIF, JPG, PNG, WebP, TIFF, BMP, MP4, MOV, MKV, WebM, AVI, WMV, GIF, MPEG, 3GP and FLV, and the files in the list above. Files that already work at the destination are
+Files that already work at the destination are
 left alone. New files keep details such as the date and place unless you tick
 "Remove Metadata". Its advanced options choose which details go. Older files such as .xls, .doc and .ppt
 become .xlsx, .docx and .pptx for that, with Microsoft Office or LibreOffice. Without them, .xls files keep only their values.
@@ -58,6 +106,8 @@ colors, font and background: Midnight, Forest, Retro, Terminal, Sunset, Paper, C
 
 WorksThere looks for a new version on GitHub when it opens, and installs it after you close it. That's the only thing
 it goes online for, and you can turn it off in Settings.
+
+</details>
 
 ## Trying a test version safely
 
