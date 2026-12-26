@@ -11,7 +11,7 @@ http.createServer((q, s) => {
 const profile = path.resolve('chrome-profile'), target = path.resolve('chrome-downloads');
 fs.mkdirSync(path.join(profile, 'Default'), { recursive: true }); fs.mkdirSync(target, { recursive: true });
 fs.writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify({ download: { default_directory: target, prompt_for_download: false }, safebrowsing: { enabled: true, enhanced: false }, profile: { default_content_setting_values: { automatic_downloads: 1 } } }));
-spawn(chrome, [`--user-data-dir=${profile}`, '--remote-debugging-port=9333', '--no-first-run', '--no-default-browser-check', 'chrome://safe-browsing/'], { detached: true, stdio: 'ignore' }).unref();
+spawn(chrome, [`--user-data-dir=${profile}`, '--remote-debugging-port=9333', '--no-first-run', '--no-default-browser-check', 'about:blank'], { detached: true, stdio: 'ignore' }).unref();
 await wait(8000);
 const list = async () => (await fetch('http://127.0.0.1:9333/json')).json();
 async function open(url) {
@@ -26,8 +26,10 @@ async function attach(t) {
   return { send, run: async (e, g) => (await send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true, userGesture: !!g })).result?.result?.value };
 }
 console.log((await (await fetch('http://127.0.0.1:9333/json/version')).json()).Browser);
-const sb = await attach((await list()).find(t => t.url.startsWith('chrome://safe-browsing')));
-const downloads = await open('chrome://downloads/');
+async function inside(url) { const p = await open('about:blank'); await p.send('Page.navigate', { url }); await wait(3000); console.log(url, await p.run('location.href + " " + document.title')); return p; }
+const sb = await inside('chrome://safe-browsing/');
+const downloads = await inside('chrome://downloads/');
+console.log(await sb.run(`[...document.querySelectorAll('[id]')].map(e => e.id).join(' ')`));
 await wait(60000); // Chrome fetches its lists first.
 const status = `(() => { const m = document.querySelector('downloads-manager'); return JSON.stringify([...m.shadowRoot.querySelectorAll('downloads-item')].map(i => { const d = i.data || {}; return { name: d.fileName, state: d.state, danger: d.dangerType, percent: d.percent, text: i.shadowRoot.querySelector('.description:not([hidden])')?.innerText || i.shadowRoot.querySelector('#description')?.innerText }; })); })()`;
 async function get(label, act) {
