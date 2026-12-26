@@ -4,12 +4,20 @@ using CommunityToolkit.Mvvm.Input;
 namespace WorksThere.App.ViewModels;
 
 /// <summary>Looks for new versions, if that's on, and says when one is ready.</summary>
-public sealed partial class UpdatesViewModel(AppSettings settings, IUpdates? updates = null) : ObservableObject
+public sealed partial class UpdatesViewModel(AppSettings settings, IUpdates? updates = null, bool isFromStore = false) : ObservableObject
 {
     private bool _opensAgain;
 
     /// <summary>Asks the window to close, so the new version can be installed.</summary>
     public event Action? CloseRequested;
+
+    /// <summary>Whether the app updates itself. If not, the Microsoft Store does.</summary>
+    public bool UpdatesItself => !isFromStore;
+
+    /// <summary>When the app goes online, for the About page.</summary>
+    public string OnlineNote => UpdatesItself
+        ? "This app only goes online to check for updates, which can be turned off in Settings."
+        : "This app never goes online. The Microsoft Store updates it.";
 
     /// <summary>What's happening, in a full sentence.</summary>
     [ObservableProperty]

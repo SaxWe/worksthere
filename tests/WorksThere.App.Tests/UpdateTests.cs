@@ -91,4 +91,19 @@ public sealed class UpdateTests
         Assert.Contains("can't update itself", page.Status);
         Assert.Equal(0, updates.Checks);
     }
+
+    [Fact]
+    public void The_store_version_leaves_updates_to_the_store()
+    {
+        Assert.True(new UpdatesViewModel(new()).UpdatesItself);
+        var page = new UpdatesViewModel(new(), isFromStore: true);
+        Assert.False(page.UpdatesItself);
+        Assert.Contains("never goes online", page.OnlineNote);
+    }
+
+    [Theory]
+    [InlineData(@"SaxWe.WorksThere_1.0.0.0_x64__8wekyb3d8bbwe", "SaxWe.WorksThere_8wekyb3d8bbwe")]
+    [InlineData("current", null)]
+    public void The_store_package_is_recognized_by_its_folder(string folder, string? family) =>
+        Assert.Equal(family, Menu.StoreMenu.FamilyOf(Path.Combine(Path.GetTempPath(), folder) + Path.DirectorySeparatorChar));
 }

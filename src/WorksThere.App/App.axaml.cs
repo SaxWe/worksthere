@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using WorksThere.App.Theme;
 using WorksThere.App.ViewModels;
 using WorksThere.App.Views;
+using WorksThere.Menu;
 
 namespace WorksThere.App;
 
@@ -46,7 +47,7 @@ public sealed class App : Application
             var test = desktop.Args is [FeatureTest.Argument, var samples, var results] ? (Samples: samples, Results: results, Work: FeatureTest.CreateWorkFolder()) : default;
             var settings = AppSettings.Load(test.Work is null ? AppSettings.DefaultPath : Path.Combine(test.Work, "settings.json"));
             var model = new MainViewModel(
-                settings, SetExplorerMenu, picturesFolder: test.Work is null ? null : Path.Combine(test.Work, "Pictures"), updates: OperatingSystem.IsWindows() ? new ReleaseUpdates() : null, setMainMenu: SetMainMenuAsync);
+                settings, SetExplorerMenu, picturesFolder: test.Work is null ? null : Path.Combine(test.Work, "Pictures"), updates: OperatingSystem.IsWindows() && !Program.IsFromStore ? new ReleaseUpdates() : null, setMainMenu: SetMainMenuAsync, isFromStore: Program.IsFromStore);
             var window = new MainWindow { DataContext = model };
             Follow(model.Appearance, window);
             model.Updates.CloseRequested += window.Close;
@@ -82,13 +83,17 @@ public sealed class App : Application
     }
 
     private static bool SetExplorerMenu(bool on) =>
-        OperatingSystem.IsWindows() && ExplorerMenu.Set(on, Environment.ProcessPath!);
+        Program.IsFromStore
+            ? StoreMenu.Set(on)
+            : OperatingSystem.IsWindows() && ExplorerMenu.Set(on, Environment.ProcessPath!);
 
     /// <summary>The entry is in one of the two menus, never in both.</summary>
     private static async Task<bool> SetMainMenuAsync(bool on)
     {
         if (!OperatingSystem.IsWindows())
             return false;
+        if (Program.IsFromStore)
+            return StoreMenu.Set(on) && on;
         if (!on)
         {
             await MainMenu.RemoveAsync();
