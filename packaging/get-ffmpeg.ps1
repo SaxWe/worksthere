@@ -1,12 +1,15 @@
 # Downloads the FFmpeg that WorksThere ships, and stops if it isn't exactly the expected file.
-# To update it, change the version and copy the new checksum from https://www.gyan.dev/ffmpeg/builds/
+# To update it, change the version and the checksum. The builds are at https://github.com/GyanD/codexffmpeg/releases
+# This one is newer than 9.1, because 9.1 has flaws in how it reads H.265. Go back to a normal version once one has the
+# fixes "avcodec/hevc/ps: reject layer_id_in_nuh[1] equal to 0" and "avcodec/hevc/mvs: index the motion field of the
+# collocated picture with the layout of its own SPS".
 # Returns the folder with ffmpeg.exe, LICENSE and README.txt.
 [CmdletBinding()]
 param()
 
 $ErrorActionPreference = 'Stop'
-$version = '9.1'
-$checksum = '835b9a733445ba7a56a37a26cf7bde84e2f3ce7da2a8ec984276bb2abb1b922c'
+$version = '2026-12-24-git-2e805fa820'
+$checksum = 'e4032f7fa3f376b913e6736f744bfcf8064c1e70f4fd91830f6842698fb0a537'
 $name = "ffmpeg-$version-essentials_build"
 
 $cache = Join-Path (Split-Path $PSScriptRoot) 'obj/ffmpeg'

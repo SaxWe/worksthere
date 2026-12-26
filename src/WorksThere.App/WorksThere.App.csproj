@@ -8,6 +8,10 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
+  <!-- For the version everyone downloads. See packaging/pack.ps1. -->
+  <PropertyGroup Condition="'$(PublicVersion)' == 'true'">
+    <DefineConstants>$(DefineConstants);PUBLIC_VERSION</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.2.2" />
     <PackageReference Include="Avalonia.Controls.ColorPicker" Version="12.2.2" />

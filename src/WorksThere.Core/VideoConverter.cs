@@ -306,6 +306,9 @@ public static class VideoConverter
             {
                 if (text.Contains("No space left on device") || text.Contains("not enough space"))
                     throw new ConversionFailedException("There isn't enough free space to save this video.");
+                if (VideoTool.IsRareKind(text))
+                    throw new ConversionFailedException(
+                        $"This {(Video.IsSound ? "sound" : "video")} is of a rare kind that WorksThere doesn't open.", VideoProblem.Details(Input, text, 1));
                 throw new ConversionFailedException(
                     $"This {(Video.IsSound ? "sound" : "video")} couldn't be converted. It may be damaged or incomplete.", VideoProblem.Details(Input, text, 1));
             }
@@ -384,7 +387,8 @@ public static class VideoConverter
             var videoRate = available - soundRate;
             for (var attempt = 0; attempt < 4; attempt++)
             {
-                if (videoRate < SmallestVideoRate)
+                // Encoders can use twice what they were asked for in a short video, so later tries may ask for less.
+                if (videoRate < (attempt == 0 ? SmallestVideoRate : SmallestVideoRate / 2))
                     break;
                 if (!isWish)
                     size = SizeFor(videoRate, size, job.Video.FramesPerSecond);
@@ -394,8 +398,8 @@ public static class VideoConverter
                 string[] second = [];
                 if (encoding == VideoEncoding.H264)
                 {
-                    job.Run(["-map", "0:V:0", .. picture, "-passlogfile", notes, "-pass", "1", "-f", "null", "-"], 0, 0.4);
-                    second = ["-passlogfile", notes, "-pass", "2"];
+                    job.Run(["-map", "0:V:0", .. picture, "-passlogfile:v", notes, "-pass:v", "1", "-f", "null", "-"], 0, 0.4);
+                    second = ["-passlogfile:v", notes, "-pass:v", "2"];
                 }
                 if (sound.Length > 0)
                     sound[^1] = Whole(soundRate);

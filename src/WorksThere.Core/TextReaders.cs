@@ -13,6 +13,8 @@ internal static partial class TextReaders
     private const long LargestText = 50 * Destination.Megabyte;
     private const long LargestPicture = 50 * Destination.Megabyte;
 
+    private const int DeepestIndent = 400;
+
     // Everything common except diagrams and formulas, which need scripts to show.
     private static readonly MarkdownPipeline Markdown = new MarkdownPipelineBuilder()
         .UseYamlFrontMatter().UsePipeTables().UseGridTables().UseEmphasisExtras().UseTaskLists().UseAutoLinks()
@@ -53,6 +55,9 @@ internal static partial class TextReaders
                     ? note.Groups[1].Value : null;
                 (title, author, language) = (Note("title"), Note("author"), Note("lang(?:uage)?"));
             }
+            // Lists inside lists take longer and longer to read.
+            if (text.Split('\n').Count(l => l.Length > DeepestIndent && string.IsNullOrWhiteSpace(l[..DeepestIndent])) > DeepestIndent)
+                throw new DocumentException("This file is too complicated to convert.");
             page = Parse(Markdig.Markdown.ToHtml(text, Markdown));
         }
 

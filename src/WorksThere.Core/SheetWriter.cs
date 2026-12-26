@@ -19,8 +19,10 @@ internal static partial class SheetWriter
     private static readonly CultureInfo Plain = CultureInfo.InvariantCulture;
 
     /// <summary>Saves each sheet that has something in it.</summary>
-    public static void ToCsvs(string path, string folder, CancellationToken cancel)
+    /// <returns>What the person should know, or null.</returns>
+    public static string? ToCsvs(string path, string folder, CancellationToken cancel)
     {
+        string? note = null;
         var names = SheetReader.NamesOf(path, cancel);
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < names.Count; i++)
@@ -29,16 +31,26 @@ internal static partial class SheetWriter
             // Windows keeps some names, such as CON, for itself.
             if (name.Length == 0 || ReservedName().IsMatch(name))
                 name = $"Sheet {name}".Trim();
-            ToCsv(path, i, Path.Combine(folder, Unique(name, 200, used) + ".csv"), cancel);
+            note = ToCsv(path, i, Path.Combine(folder, Unique(name, 200, used) + ".csv"), cancel) ?? note;
         }
+        return note;
     }
 
     /// <param name="index">Which of the sheets that have something in them.</param>
-    public static void ToCsv(string path, int index, string output, CancellationToken cancel)
+    /// <returns>What the person should know, or null.</returns>
+    public static string? ToCsv(string path, int index, string output, CancellationToken cancel)
     {
-        using var reader = SheetReader.Open(path);
+        using var reader = SheetReader.Open(path, cancel);
         // Excel needs the mark at the start to show accents properly.
         using var writer = new StreamWriter(output, append: false, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true)) { NewLine = "\r\n" };
+        var marked = false;
+        string Text(object? cell)
+        {
+            if (cell is not string text || !StartsFormula(text))
+                return TextOf(cell);
+            marked = true;
+            return "'" + text;
+        }
         do
         {
             var found = false;
@@ -47,13 +59,21 @@ internal static partial class SheetWriter
                 found = true;
                 if (index > 0)
                     break;
-                writer.WriteLine(string.Join(',', row.Select(c => Quote(TextOf(c)))));
+                writer.WriteLine(string.Join(',', row.Select(c => Quote(Text(c)))));
             }
             if (found && index-- == 0)
-                return;
+                break;
         }
         while (reader.NextResult());
+        return marked ? "Text that a spreadsheet app would run as a formula has a ' in front." : null;
     }
+
+    /// <summary>
+    /// True for text that Excel would run as a formula when it opens a CSV, which can send what's in other cells to
+    /// a website. Numbers and phone numbers such as +1 555 0100 are fine.
+    /// </summary>
+    internal static bool StartsFormula(string text) =>
+        text.TrimStart() is [('=' or '@' or '+' or '-'), ..] start && !HarmlessSign().IsMatch(start);
 
     private static string Quote(string text) =>
         text.AsSpan().IndexOfAny(",\"\r\n") >= 0 || text != text.Trim() ? $"\"{text.Replace("\"", "\"\"")}\"" : text;
@@ -73,7 +93,7 @@ internal static partial class SheetWriter
 
     public static void ToExcel(string path, string output, CancellationToken cancel)
     {
-        using var reader = SheetReader.Open(path);
+        using var reader = SheetReader.Open(path, cancel);
         var isText = Path.GetExtension(path).ToLowerInvariant() is ".csv" or ".tsv";
         using var file = File.Create(output);
         using var zip = new ZipArchive(file, ZipArchiveMode.Create);
@@ -262,6 +282,9 @@ internal static partial class SheetWriter
 
     [GeneratedRegex(@"^-?(0|[1-9]\d*)(\.\d+)?$")]
     private static partial Regex Number();
+
+    [GeneratedRegex(@"^[+-][\d\s().,/-]*%?$|^[@=]$")]
+    private static partial Regex HarmlessSign();
 
     [GeneratedRegex(@"^\d{4}-\d\d-\d\d$")]
     private static partial Regex Day();

@@ -43,17 +43,22 @@ internal static class DocumentConverter
         }
     }
 
-    private static ConversionResult Make(string path, string extension, DocumentRecipe recipe, CancellationToken cancel) => FileKinds.Of(path) switch
+    private static ConversionResult Make(string path, string extension, DocumentRecipe recipe, CancellationToken cancel)
     {
-        FileKind.Office when extension == PdfFormat.Extension => MakePdf(path, recipe, cancel),
-        FileKind.Office => MakeNewer(path, extension, recipe, cancel),
-        FileKind.Sheet when extension == ".csv" && SheetReader.NamesOf(path, cancel) is { Count: > 1 } names =>
-            SaveFolder(path, recipe, " sheets", $"{names.Count} CSV files, one for each sheet.", folder => SheetWriter.ToCsvs(path, folder, cancel), cancel),
-        FileKind.Sheet when extension == ".csv" => Save(path, extension, recipe, note: (string?)null, to => SheetWriter.ToCsv(path, 0, to, cancel), cancel),
-        FileKind.Sheet when DocumentFormats.NewerKindOf(path) == extension && OfficeApp.CanRead(path) => MakeNewer(path, extension, recipe, cancel),
-        FileKind.Sheet => MakeSheet(path, extension, recipe, cancel),
-        _ => MakeText(path, extension, recipe, cancel),
-    };
+        string? csvNote = null;
+        return FileKinds.Of(path) switch
+        {
+            FileKind.Office when extension == PdfFormat.Extension => MakePdf(path, recipe, cancel),
+            FileKind.Office => MakeNewer(path, extension, recipe, cancel),
+            FileKind.Sheet when extension == ".csv" && SheetReader.NamesOf(path, cancel) is { Count: > 1 } names =>
+                SaveFolder(path, recipe, " sheets", () => $"{names.Count} CSV files, one for each sheet. {csvNote}".TrimEnd(),
+                    folder => csvNote = SheetWriter.ToCsvs(path, folder, cancel), cancel),
+            FileKind.Sheet when extension == ".csv" => Save(path, extension, recipe, () => csvNote, to => csvNote = SheetWriter.ToCsv(path, 0, to, cancel), cancel),
+            FileKind.Sheet when DocumentFormats.NewerKindOf(path) == extension && OfficeApp.CanRead(path) => MakeNewer(path, extension, recipe, cancel),
+            FileKind.Sheet => MakeSheet(path, extension, recipe, cancel),
+            _ => MakeText(path, extension, recipe, cancel),
+        };
+    }
 
     private static ConversionResult MakeSheet(string path, string extension, DocumentRecipe recipe, CancellationToken cancel) =>
         Save(
@@ -82,7 +87,7 @@ internal static class DocumentConverter
         return Save(path, extension, recipe, () => note, to =>
         {
             if (recipe.RemovesNames)
-                note = DocumentCleaner.Clean(newer, to);
+                note = DocumentCleaner.Clean(newer, to, cancel);
             else
                 File.Copy(newer, to, overwrite: true);
         }, cancel);
@@ -94,7 +99,7 @@ internal static class DocumentConverter
         if (recipe.RemovesNames)
             (text.Author, text.RemovesDate) = (null, true);
         if (extension == ".md" && text.HasPictures)
-            return SaveFolder(path, recipe, "", "The pictures are beside the text.", folder =>
+            return SaveFolder(path, recipe, "", () => "The pictures are beside the text.", folder =>
                 TextWriters.ToMarkdown(text, Path.Combine(folder, Path.GetFileNameWithoutExtension(path) + ".md"), Path.Combine(folder, "pictures")), cancel);
         return Save(path, extension, recipe, extension == ".txt" && text.HasPictures ? "Plain text can't have pictures." : null, to =>
         {
@@ -138,7 +143,7 @@ internal static class DocumentConverter
         if (!recipe.RemovesNames || !DocumentCleaner.CanHaveDetails(path))
             return new(Outcome.AlreadyWorks, path, length, "Already works there, so no copy was needed.");
         string? note = null;
-        return Save(path, Path.GetExtension(path), recipe, () => note, to => note = DocumentCleaner.Clean(path, to), cancel);
+        return Save(path, Path.GetExtension(path), recipe, () => note, to => note = DocumentCleaner.Clean(path, to, cancel), cancel);
     }
 
     private static ConversionResult Save(string path, string extension, DocumentRecipe recipe, string? note, Action<string> write, CancellationToken cancel) =>
@@ -158,7 +163,7 @@ internal static class DocumentConverter
     }
 
     private static ConversionResult SaveFolder(
-        string path, DocumentRecipe recipe, string ending, string note, Action<string> fill, CancellationToken cancel)
+        string path, DocumentRecipe recipe, string ending, Func<string?> note, Action<string> fill, CancellationToken cancel)
     {
         long bytes = 0;
         var named = recipe with { Endings = recipe.Endings with { Metadata = recipe.Endings.Metadata + ending } };
@@ -168,7 +173,7 @@ internal static class DocumentConverter
             bytes = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length);
             return bytes <= (recipe.MaxBytes ?? long.MaxValue);
         }, cancel);
-        return Finish(saved, bytes, note);
+        return Finish(saved, bytes, note());
     }
 
     private static SaveOptions Place(DocumentRecipe recipe, string extension) =>

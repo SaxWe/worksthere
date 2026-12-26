@@ -757,10 +757,11 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
+        // The full path, or Windows could start another explorer.exe that is in the folder the app was opened from.
         // Explorer needs quotes around the path only, so this can't use ArgumentList.
         // Windows doesn't allow quotes in file names.
         using var _ = OperatingSystem.IsWindows()
-            ? Process.Start("explorer.exe", $"/select,\"{path}\"")
+            ? Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"/select,\"{path}\"")
             : Process.Start(new ProcessStartInfo(Path.GetDirectoryName(path)!) { UseShellExecute = true });
     }
 }

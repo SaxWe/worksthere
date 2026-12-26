@@ -38,6 +38,7 @@ if ((Test-Path (Join-Path $OfficeFolder '*.msi')) -or (Test-Path (Join-Path $Pac
 }
 
 $folder = Join-Path $env:LOCALAPPDATA 'WorksThere'
+Step 'Installing' 'Windows allows a test version that is not signed' { & (Join-Path $PSScriptRoot 'allow-test-version.ps1') }
 Step 'Installing' 'The installer' {
     $script:app = & (Join-Path $PSScriptRoot 'install.ps1') -Package $Package -Silent
     (Get-Item (Join-Path $Package 'WorksThere * Installer.exe')).BaseName

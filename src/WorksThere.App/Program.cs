@@ -18,6 +18,11 @@ internal static class Program
             installer.OnBeforeUninstallFastCallback(_ => Uninstall());
         installer.Run();
 
+        args = [.. args.Where(a => a.Length > 0).Select(a => a == FeatureTest.Argument ? a : Path.GetFullPath(a))];
+        // Windows can start the app inside the folder of a file, and looks there for programs and libraries.
+        if (OperatingSystem.IsWindows())
+            Environment.CurrentDirectory = Environment.SystemDirectory;
+
         using var instance = new SingleInstance();
         if (!instance.Start(args is [FeatureTest.Argument, ..] ? [] : args))
             return;

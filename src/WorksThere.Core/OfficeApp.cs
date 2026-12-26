@@ -21,7 +21,14 @@ internal static class OfficeApp
     /// <summary>Makes the kind of file that the output's ending says. Returns false if that didn't work.</summary>
     internal delegate bool Maker(string input, string output, CancellationToken cancel);
 
-    public static void Make(string path, string output, CancellationToken cancel) => Make(path, output, Find(path), cancel);
+    public static void Make(string path, string output, CancellationToken cancel)
+    {
+        var makers = Find(path);
+        // LibreOffice is told not to get anything. Word can't be, so it doesn't get such a file.
+        if (OfficeLinks.AreIn(path) && FindLibreOffice() is null && makers.Count > 0)
+            throw new DocumentException("This older file gets a picture or text from the internet or another PC, so it wasn't opened. Save it as .docx in Word, then convert that.");
+        Make(path, output, makers, cancel);
+    }
 
     internal static void Make(string path, string output, IReadOnlyList<Maker> makers, CancellationToken cancel)
     {
@@ -42,6 +49,7 @@ internal static class OfficeApp
         var copy = Path.Combine(scratch.Path, "document" + extension);
         File.Copy(path, copy);
         File.SetAttributes(copy, FileAttributes.Normal);
+        OfficeLinks.Remove(copy, cancel);
         foreach (var make in makers)
         {
             if (make(copy, output, cancel) && File.Exists(output) && new FileInfo(output).Length > 0)
@@ -60,7 +68,7 @@ internal static class OfficeApp
     private static IReadOnlyList<Maker> Find(string path)
     {
         List<Maker> makers = [];
-        if (OperatingSystem.IsWindows() && MicrosoftMaker(path) is { } microsoft)
+        if (OperatingSystem.IsWindows() && !(OfficeLinks.AreIn(path) && FindLibreOffice() is not null) && MicrosoftMaker(path) is { } microsoft)
             makers.Add(microsoft);
         if (FindLibreOffice() is { } program)
             makers.Add((input, output, cancel) => RunLibreOffice(program, input, output, cancel));

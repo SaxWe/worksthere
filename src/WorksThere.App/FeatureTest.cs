@@ -631,7 +631,7 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
         _group = "Updates";
         await Check("A new version is found and downloaded", async () =>
         {
-            if (Environment.GetEnvironmentVariable(ReleaseUpdates.FolderVariable) is not { Length: > 0 })
+            if (ReleaseUpdates.PracticeFolder is null)
                 throw new NotTested("There is no practice update here");
             await model.Updates.CheckCommand.ExecuteAsync(null);
             Expect(model.Updates.Ready is not null, model.Updates.Status ?? "");

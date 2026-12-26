@@ -26,7 +26,7 @@ internal sealed class Zipper : IDisposable
         {
             var saved = FileSaver.Save(
                 firstInput,
-                new(endings with { Metadata = endings.Metadata + more }, ".zip", folder, null, KeepsDate: false),
+                new(endings with { Metadata = endings.Metadata + more }, ".zip", folder, null, KeepsDate: false, IsFromInternet: _files.Any(InternetMark.Has)),
                 temporary =>
                 {
                     File.Delete(temporary);

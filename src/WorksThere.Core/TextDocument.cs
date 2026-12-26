@@ -96,6 +96,20 @@ internal sealed class TextDocument(IHtmlDocument page, string title) : IDisposab
                 element.RemoveAttribute("href");
             if (name != "img")
                 element.RemoveAttribute("src");
+            else if (element.GetAttribute("src")?.Trim() is { } online && IsOnline(online))
+            {
+                // Showing it would tell that website when the new file is opened, so it becomes a link.
+                var text = element.GetAttribute("alt") is { Length: > 0 } words ? words : online;
+                if (element.Closest("a") is not null)
+                {
+                    element.Replace(body.Owner!.CreateTextNode(text));
+                    continue;
+                }
+                var toPicture = body.Owner!.CreateElement("a");
+                toPicture.SetAttribute("href", online);
+                toPicture.TextContent = text;
+                element.Replace(toPicture);
+            }
             else if (Picture(element.GetAttribute("src"), findPicture) is { } picture)
                 element.SetAttribute("src", picture);
             else if (element.GetAttribute("alt") is { Length: > 0 } alt)
@@ -111,14 +125,15 @@ internal sealed class TextDocument(IHtmlDocument page, string title) : IDisposab
         !Uri.TryCreate(string.Concat(link.Where(c => c > ' ')), UriKind.Absolute, out var address)
         || address.Scheme is "http" or "https" or "mailto" or "tel";
 
-    /// <summary>The picture as part of the page. One on the internet keeps its address, because the app never goes online.</summary>
+    private static bool IsOnline(string source) =>
+        source.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || source.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The picture as part of the page.</summary>
     private static string? Picture(string? source, Func<string, byte[]?> find)
     {
         source = source?.Trim();
         if (string.IsNullOrEmpty(source))
             return null;
-        if (source.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || source.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-            return source;
         if (source.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
             return PictureData.Parse(source) is { } inside ? PictureData.ToText(inside) : null;
         return find(source) is { } bytes ? PictureData.ToText(bytes) : null;
