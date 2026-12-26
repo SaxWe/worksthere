@@ -41,7 +41,6 @@ async function get(label, act) {
 }
 const page = await open('http://localhost:8123/'); await wait(1500);
 const click = url => () => page.run(`(() => { const a = document.createElement('a'); a.href = ${JSON.stringify(url)}; document.body.append(a); a.click(); })()`, true);
-await get('CONTROL Google test file', click('http://testsafebrowsing.appspot.com/s/content.exe'));
 for (const line of fs.readFileSync(path.join(folder, 'urls.txt'), 'utf8').split(/\r?\n/).filter(Boolean)) { const [label, url] = line.split(' '); await get(`${label} from ${new URL(url).host}`, click(url)); }
 await wait(3000);
 const text = await sb.run(`(() => { const out = []; for (const id of ['sent-client-download-requests-list', 'received-client-download-response-list']) { const e = document.getElementById(id); out.push('#### ' + id + '\\n' + (e ? e.textContent : 'missing')); } return out.join('\\n'); })()`);

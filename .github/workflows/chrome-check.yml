@@ -1,10 +1,10 @@
-# Temporary: finds out what Chrome's download check says about the test downloads. Nothing is published.
+# Temporary: puts the final 0.4.1 build on this private repository's Releases page and checks it with Defender and Chrome.
 name: Chrome check
 on:
   push:
     branches: [claude/project-thread-vd3p9e]
 permissions:
-  contents: read
+  contents: write
   actions: read
 jobs:
   chrome:
@@ -16,46 +16,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $ErrorActionPreference = 'Stop'
-          $in = (New-Item C:\in -ItemType Directory).FullName; $set = (New-Item C:\set -ItemType Directory).FullName
-          function Get-Zip($id, $name) { curl.exe -sSL -H "Authorization: Bearer $env:GH_TOKEN" -o "$in\$name.zip" "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$id/zip"; New-Item "$in\$name" -ItemType Directory | Out-Null; tar.exe -xf "$in\$name.zip" -C "$in\$name" }
-          Get-Zip 17785529602 'v040'; Get-Zip 17795956157 'v041a'; Get-Zip 17798210546 'v041b'
-          function Pack($name, [scriptblock]$change, $from = 'v041b') { $w = "$set\$name"; Copy-Item "$in\$from" $w -Recurse; Push-Location $w; & $change; Pop-Location }
-          Pack 'a-flagged-again' { Add-Content 'READ ME FIRST.txt' 'x' }
-          Pack 'b-without-smart-app-script' { Remove-Item sandbox\allow-test-version.ps1 }
-          Pack 'c-without-any-scripts' { Get-ChildItem -Recurse -Include *.ps1, *.cmd | Remove-Item }
-          Pack 'd-without-installer' { Remove-Item '*Installer.exe' }
-          Pack 'e-only-installer' { Get-ChildItem | Where-Object Name -notlike '*Installer.exe' | Remove-Item -Recurse }
-          Pack 'f-only-smart-app-script' { Move-Item sandbox\allow-test-version.ps1 .; Get-ChildItem | Where-Object Name -ne 'allow-test-version.ps1' | Remove-Item -Recurse }
-          Pack 'g-0.4.0-again' { Add-Content 'READ ME FIRST.txt' 'x' } 'v040'
-          Pack 'h-0.4.0-with-smart-app-script' { Copy-Item "$in\v041b\sandbox\allow-test-version.ps1" sandbox } 'v040'
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: a-flagged-again, path: 'C:\set\a-flagged-again', retention-days: 1 }
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: b-without-smart-app-script, path: 'C:\set\b-without-smart-app-script', retention-days: 1 }
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: c-without-any-scripts, path: 'C:\set\c-without-any-scripts', retention-days: 1 }
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: d-without-installer, path: 'C:\set\d-without-installer', retention-days: 1 }
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: e-only-installer, path: 'C:\set\e-only-installer', retention-days: 1 }
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: f-only-smart-app-script, path: 'C:\set\f-only-smart-app-script', retention-days: 1 }
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: g-0.4.0-again, path: 'C:\set\g-0.4.0-again', retention-days: 1 }
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: h-0.4.0-with-smart-app-script, path: 'C:\set\h-0.4.0-with-smart-app-script', retention-days: 1 }
-      - shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
+          New-Item C:\in -ItemType Directory | Out-Null
+          $zip = 'C:\in\WorksThere-0.4.1-test-2.zip'
+          curl.exe -sSL -H "Authorization: Bearer $env:GH_TOKEN" -o $zip "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts/17805886533/zip"
+          (Get-FileHash $zip).Hash; (Get-Item $zip).Length
+          foreach ($path in @((Get-MpPreference).ExclusionPath)) { if ($path) { Remove-MpPreference -ExclusionPath $path } }
+          Start-Service WinDefend; Set-MpPreference -DisableRealtimeMonitoring $false -MAPSReporting Advanced -SubmitSamplesConsent NeverSend -CloudBlockLevel High
+          $tool = (Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" | Sort-Object FullName | Select-Object -Last 1).FullName
+          & $tool -SignatureUpdate | Out-Null; (Get-MpComputerStatus).AntivirusSignatureVersion
+          tar.exe -xf $zip -C (New-Item C:\in\x -ItemType Directory).FullName
+          & $tool -Scan -ScanType 3 -File C:\in -DisableRemediation; "SCAN exit $LASTEXITCODE"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          gh release create test-0.4.1-2 $zip --prerelease --target 3ee3a01fcb1b7133b2362116eea3aa5e22c4c08a --title 'Test version 0.4.1 (second download)' --notes 'For testing in Windows Sandbox. Extract the zip and read READ ME FIRST.'
+          $new = (gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/test-0.4.1-2" | ConvertFrom-Json).assets[0].id
           function Url($label, $path, $accept) { $line = curl.exe -sS -o NUL -D - -H "Authorization: Bearer $env:GH_TOKEN" -H "Accept: $accept" "https://api.github.com/repos/$env:GITHUB_REPOSITORY/$path" | Where-Object { $_ -match '^location:' }; "$label $($line -replace '^location:\s*', '')".Trim() | Add-Content C:\in\urls.txt }
-          $json = 'application/vnd.github+json'
-          Url '0.4.0-original' 'actions/artifacts/17785529602/zip' $json
-          Url '0.4.1-first-original' 'actions/artifacts/17795956157/zip' $json
-          foreach ($a in (gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID/artifacts" | ConvertFrom-Json).artifacts | Sort-Object name) { Url $a.name "actions/artifacts/$($a.id)/zip" $json }
-          Url '0.4.1-final-build' 'actions/artifacts/17805886533/zip' $json
+          $file = 'application/octet-stream'; $json = 'application/vnd.github+json'
+          Url 'flagged-from-releases' 'releases/assets/937012985' $file
+          Url 'new-from-releases' "releases/assets/$new" $file
           Url 'flagged-original' 'actions/artifacts/17798210546/zip' $json
-          Url 'flagged-from-releases' 'releases/assets/937012985' 'application/octet-stream'
+          Url 'flagged-from-releases-again' 'releases/assets/937012985' $file
+          Url 'new-from-releases-again' "releases/assets/$new" $file
           node .github\chrome-check\run.mjs C:\in "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
-          Get-Content safe-browsing.txt -Raw | ForEach-Object { ($_ -replace 'sig=[^&"\s]+', 'sig=x') } | ForEach-Object { $_.Substring(0, [Math]::Min(90000, $_.Length)) }
+          [regex]::Matches((Get-Content safe-browsing.txt -Raw), '"verdict": "\w+"') | ForEach-Object Value
