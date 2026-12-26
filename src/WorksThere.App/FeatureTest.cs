@@ -631,6 +631,8 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
         _group = "Updates";
         await Check("A new version is found and downloaded", async () =>
         {
+            if (Program.IsFromStore)
+                throw new NotTested("The Microsoft Store updates this version");
             if (ReleaseUpdates.PracticeFolder is null)
                 throw new NotTested("There is no practice update here");
             await model.Updates.CheckCommand.ExecuteAsync(null);

@@ -79,6 +79,7 @@ dotnet test                      # all tests (needs FFmpeg on the PATH, or its p
 dotnet run --project src/WorksThere.App
 pwsh packaging/pack.ps1          # the installer and the test package, in artifacts/ (on Windows, with the Windows SDK)
 pwsh packaging/pack.ps1 -Public  # the same for a public release, which only takes updates from GitHub
+pwsh packaging/pack.ps1 -Store   # the package for the Microsoft Store, which updates the app itself
 ```
 
 - `src/WorksThere.Core` converts photos. Destinations and their limits are in `Destination.cs`.

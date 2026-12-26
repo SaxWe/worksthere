@@ -5,12 +5,14 @@
 # Add -Public for the version everyone downloads. It only takes updates from GitHub, so the practice update in the test
 # package doesn't work with it.
 #
+# Add -Store for the Microsoft Store's package instead, in artifacts/store. See store/build.ps1.
+#
 # To sign, put the signing command in WORKSTHERE_SIGN, with {{file}} where the file's path goes, and the
 # certificate's subject in WORKSTHERE_SIGN_PUBLISHER. Without them Windows warns people who open the
 # installer, the right-click entry isn't in the main menu of Windows 11, and PCs with Smart App Control on refuse to
 # install it at all.
 [CmdletBinding()]
-param([switch]$Public)
+param([switch]$Public, [switch]$Store)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
@@ -22,15 +24,15 @@ $app = Join-Path $artifacts 'app'
 $release = Join-Path $artifacts 'release'
 $sandbox = Join-Path $package 'sandbox'
 
-foreach ($old in $app, $release, $package, (Join-Path $artifacts 'practice'), (Join-Path $artifacts 'viewer')) {
+foreach ($old in $app, $release, $package, (Join-Path $artifacts 'practice'), (Join-Path $artifacts 'viewer'), (Join-Path $artifacts 'store')) {
     if (Test-Path $old) { Remove-Item $old -Recurse -Force }
 }
 New-Item $package -ItemType Directory | Out-Null
 Copy-Item (Join-Path $PSScriptRoot 'sandbox/*') $package -Recurse
-dotnet publish (Join-Path $root 'src/WorksThere.App') -c Release -r win-x64 --self-contained -o $app "-p:PublicVersion=$($Public.IsPresent)"
+dotnet publish (Join-Path $root 'src/WorksThere.App') -c Release -r win-x64 --self-contained -o $app "-p:PublicVersion=$($Public.IsPresent)" "-p:StoreVersion=$($Store.IsPresent)"
 if ($LASTEXITCODE -ne 0) { throw 'The build failed.' }
 Get-ChildItem $app -Filter *.pdb | Remove-Item
-& (Join-Path $PSScriptRoot 'menu/build.ps1') -Target (Join-Path $app 'menu') -Version $version -TestCertificate (Join-Path $sandbox 'test-certificate.cer')
+if (-not $Store) { & (Join-Path $PSScriptRoot 'menu/build.ps1') -Target (Join-Path $app 'menu') -Version $version -TestCertificate (Join-Path $sandbox 'test-certificate.cer') }
 
 # Licenses. Every library in the build gets a folder, and the script stops if one has no license.
 $licenses = Join-Path $app 'licenses'
@@ -88,6 +90,11 @@ $summary | Set-Content (Join-Path $licenses 'Libraries.txt')
 # Limits agreed for the finished app: 150 MB to download and 400 MB installed.
 $size = (Get-ChildItem $app -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
 if ($size -gt 400) { throw "The app takes $([Math]::Round($size)) MB, which is more than 400 MB." }
+
+if ($Store) {
+    & (Join-Path $PSScriptRoot 'store/build.ps1') -App $app -Target (Join-Path $artifacts 'store') -Version $version
+    return
+}
 
 function New-Release($number, $folder) {
     $options = @(

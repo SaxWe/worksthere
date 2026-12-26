@@ -46,7 +46,10 @@ internal sealed partial class OpenCommand : IExplorerCommand
 
     public int GetState(IShellItemArray? items, bool canBeSlow, out int state)
     {
-        state = 0; // Always on. The manifest lists the file types it's shown for.
+        const int shown = 0, hidden = 2;
+        // The manifest lists the file types it's shown for. The Store's package is always registered, so there the
+        // choice in Settings hides the entry instead.
+        state = Library.IsFromStore && !StoreMenu.IsOn(Library.Package) ? hidden : shown;
         return Ok;
     }
 
@@ -116,8 +119,13 @@ internal static unsafe partial class Library
 {
     private static readonly StrategyBasedComWrappers Wrappers = new();
 
-    /// <summary>The app. This library is in "right-click-menu\(name)" next to the app's "current" folder.</summary>
-    public static string App { get; } = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(OwnPath())!, @"..\..\current\WorksThere.exe"));
+    /// <summary>The folder above this library's own. In the Store's package, that's the app's folder.</summary>
+    public static string Package { get; } = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(OwnPath())!, ".."));
+
+    public static bool IsFromStore { get; } = File.Exists(Path.Combine(Package, "WorksThere.exe"));
+
+    /// <summary>The app. Its installer puts this library in "right-click-menu\(name)" next to the "current" folder.</summary>
+    public static string App { get; } = Path.GetFullPath(Path.Combine(Package, IsFromStore ? "WorksThere.exe" : @"..\current\WorksThere.exe"));
 
     public static int Give(object thing, in Guid id, out nint instance)
     {

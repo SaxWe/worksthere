@@ -96,15 +96,16 @@ public sealed partial class MainViewModel : ObservableObject
     /// <param name="setExplorerMenu">Adds or removes the right-click entry and says if that worked. Null hides the choice.</param>
     /// <param name="setMainMenu">Moves the entry to the main menu of Windows 11, or takes it away, and says if it's there now.</param>
     /// <param name="updates">Null hides the choices about updates.</param>
+    /// <param name="isFromStore">Whether the Microsoft Store takes care of updates.</param>
     /// <param name="picturesFolder">Used instead of Pictures\WorksThere by the tests.</param>
     public MainViewModel(
         AppSettings settings, Func<bool, bool>? setExplorerMenu = null, string? picturesFolder = null, IUpdates? updates = null,
-        Func<bool, Task<bool>>? setMainMenu = null)
+        Func<bool, Task<bool>>? setMainMenu = null, bool isFromStore = false)
     {
         _picturesFolder = picturesFolder ?? FileSaver.PicturesFolder;
         _settings = settings;
         Appearance = new(settings);
-        Updates = new(settings, updates);
+        Updates = new(settings, updates, isFromStore);
         Version = "Version " + (updates?.Version ?? Assembly.GetExecutingAssembly().GetName().Version!.ToString(3));
         Destinations = [.. Destination.All.Select(d => new DestinationCard(d, settings, DestinationSettingsChanged))];
         RemoveLocation = settings.MetadataKinds.HasFlag(MetadataKinds.Location);

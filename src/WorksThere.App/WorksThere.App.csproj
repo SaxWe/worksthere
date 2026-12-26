@@ -12,6 +12,10 @@
   <PropertyGroup Condition="'$(PublicVersion)' == 'true'">
     <DefineConstants>$(DefineConstants);PUBLIC_VERSION</DefineConstants>
   </PropertyGroup>
+  <!-- For the Microsoft Store, which installs and updates the app itself. See packaging/store/build.ps1. -->
+  <PropertyGroup Condition="'$(StoreVersion)' == 'true'">
+    <DefineConstants>$(DefineConstants);STORE_VERSION</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.2.2" />
     <PackageReference Include="Avalonia.Controls.ColorPicker" Version="12.2.2" />
@@ -21,6 +25,7 @@
     <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../WorksThere.Menu/StoreMenu.cs" />
     <ProjectReference Include="../WorksThere.Core/WorksThere.Core.csproj" />
     <AvaloniaResource Include="Assets/**" />
   </ItemGroup>

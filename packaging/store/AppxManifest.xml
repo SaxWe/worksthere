@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The whole app as one package, for the Microsoft Store. build.ps1 fills in the name, publisher and version, and
+     copies the right-click menu entry from ../menu/AppxManifest.xml. -->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+         xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+         xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
+         IgnorableNamespaces="uap rescap com desktop4 desktop5">
+  <Identity Name="" Publisher="" Version="0.0.0.0" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>WorksThere</DisplayName>
+    <PublisherDisplayName>SaxWe</PublisherDisplayName>
+    <Logo>assets\logo-50.png</Logo>
+  </Properties>
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+  <Applications>
+    <Application Id="WorksThere" Executable="WorksThere.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="WorksThere" Description="Convert files by choosing where they're going"
+                          BackgroundColor="transparent" Square150x150Logo="assets\logo-150.png" Square44x44Logo="assets\logo-44.png" />
+    </Application>
+  </Applications>
+</Package>
