@@ -6,3 +6,4 @@
 *.png binary
 packaging/samples/** -text
 *.zip binary
+*.gif binary
