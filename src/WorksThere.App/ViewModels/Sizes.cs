@@ -9,7 +9,9 @@ public static class Sizes
 
     public const uint LongestSide = 50_000;
 
-    public static string Describe(long bytes) => bytes >= 1_000_000
+    public static string Describe(long bytes) => bytes >= 1_000_000_000
+        ? (bytes / 1_000_000_000.0).ToString("0.##", CultureInfo.CurrentCulture) + " GB"
+        : bytes >= 1_000_000
         ? (bytes / 1_000_000.0).ToString("0.#", CultureInfo.CurrentCulture) + " MB"
         : Math.Max(1, bytes / 1000).ToString(CultureInfo.CurrentCulture) + " KB";
 

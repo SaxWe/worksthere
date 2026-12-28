@@ -133,7 +133,7 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
 
     private async Task Social()
     {
-        _group = "Send on Social Media";
+        _group = "Ready for Social Media";
         foreach (var site in SocialSite.All)
         {
             await Check(site.Name, async () =>

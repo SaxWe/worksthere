@@ -206,7 +206,7 @@ public sealed class MainWindowTests : IDisposable
         sites.SelectedItem = "Instagram";
         Dispatcher.UIThread.RunJobs();
         Assert.Same(social, model.SelectedDestination);
-        Assert.Equal(("Instagram Settings", "Photo Width", "Under 8 MB each"), (social.SettingsName, social.ChoiceTitle, social.Description));
+        Assert.Equal(("Instagram Settings", "Photo Width", "Photos under 8 MB, videos under 300 MB"), (social.SettingsName, social.ChoiceTitle, social.Description));
         cog.Flyout.ShowAt(cog);
         Dispatcher.UIThread.RunJobs();
         Assert.Equal("Up to 1440 Pixels", choices.SelectedItem);
@@ -222,7 +222,7 @@ public sealed class MainWindowTests : IDisposable
         cog.Flyout.ShowAt(cog);
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(("X Account", "Free"), (social.ChoiceTitle, social.Choice));
-        Assert.Equal(("High", "Under 5 MB each"), (social.Quality, social.Description));
+        Assert.Equal(("High", "Photos under 5 MB, videos under 512 MB"), (social.Quality, social.Description));
         Capture(window, "card-X");
         cog.Flyout.Hide();
 
@@ -237,6 +237,33 @@ public sealed class MainWindowTests : IDisposable
         Assert.Equal(("Up to 1080 Pixels", "Highest"), (social.Choice, social.Quality));
         social.Site = "Discord";
         Assert.Equal("Nitro Basic (50 MB)", social.Choice);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Discord", "Nitro (1 GB)", "Under 990 MB each")]
+    [InlineData("Telegram", "Photo or Video", "Photos under 10 MB, videos under 2 GB")]
+    [InlineData("Telegram", "File (Full Size)", "Videos under 2 GB")]
+    [InlineData("Telegram", "Sticker", "Stickers under 512 KB, videos under 256 KB")]
+    [InlineData("Facebook", null, "Photos under 10 MB")]
+    [InlineData("X (formerly Twitter)", "Free", "Photos under 5 MB, videos under 512 MB")]
+    [InlineData("X (formerly Twitter)", "Premium", "Photos under 5 MB, videos under 15.9 GB")]
+    [InlineData("WhatsApp", null, "Photos under 5 MB, videos under 64 MB")]
+    [InlineData("Reddit", null, "Photos under 20 MB, videos under 990 MB")]
+    [InlineData("Bluesky", null, "Photos under 2 MB, videos under 300 MB")]
+    [InlineData("TikTok", null, "Photos under 20 MB, videos under 4 GB")]
+    [InlineData("Snapchat", null, "Videos under 990 MB")]
+    [InlineData("LinkedIn", null, "Photos under 5 MB, videos under 4.99 GB")]
+    public void The_card_says_how_large_photos_and_videos_can_be(string site, string? choice, string limits)
+    {
+        var (window, model) = Open();
+        var social = Get(model, DestinationKind.Social);
+        social.Site = site;
+        if (choice is not null)
+            social.Choice = choice;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(limits, social.Description);
+        Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == limits);
+        Capture(window, $"limits-{site.Split(' ')[0]}-{choice?.Split(' ')[0]}");
     }
 
     [AvaloniaFact]

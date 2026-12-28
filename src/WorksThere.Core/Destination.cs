@@ -67,7 +67,7 @@ public sealed record Destination(
             Set(PhotoFormat.Jpeg, PhotoFormat.Png), KeepsGifs: true, TakesDocuments: true, TakesSound: true),
 
         // The limits depend on the site. They are in SocialSite.
-        new(DestinationKind.Social, "Send on Social Media",
+        new(DestinationKind.Social, "Ready for Social Media",
             Set(PhotoFormat.Jpeg)),
 
         // Mail services often allow 20 to 25 MB, and sending adds about a third.
