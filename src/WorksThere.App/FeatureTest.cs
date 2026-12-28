@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
@@ -21,7 +23,7 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
 {
     public const string Argument = "--test-everything";
 
-    private sealed record Row(string Group, string Name, string Result, string Note, double Seconds, string? Picture);
+    internal sealed record Row(string Group, string Name, string Result, string Note, double Seconds, string? Picture);
 
     private sealed class Problem(string message) : Exception(message);
 
@@ -624,6 +626,33 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
             await model.MainMenuWork;
             return note + " Then it was removed again.";
         });
+        await Check("Other programs can be controlled, the way Microsoft Office is", async () =>
+        {
+            // Most test PCs have no Office. This is a part of Windows that is used in the same way.
+            var file = Path.Combine(work, "controlled.txt");
+            await Task.Run(() => ControlOtherProgram(file));
+            Expect(await File.ReadAllTextAsync(file) == "It works", "The file is wrong.");
+            return "";
+        });
+    }
+
+    // The packaged app keeps all of what this uses. See WorksThere.App.csproj.
+    [UnconditionalSuppressMessage("Trimming", "IL2026")]
+    [UnconditionalSuppressMessage("Trimming", "IL2072")]
+    private static void ControlOtherProgram(string file)
+    {
+        if (!OperatingSystem.IsWindows())
+            throw new NotTested("Only on Windows");
+        dynamic files = Activator.CreateInstance(Type.GetTypeFromProgID("Scripting.FileSystemObject", throwOnError: true)!)!;
+        dynamic text = files.CreateTextFile(FileName: file, Overwrite: true);
+        text.Write("It works");
+        text.Close();
+        dynamic words = Activator.CreateInstance(Type.GetTypeFromProgID("Scripting.Dictionary", throwOnError: true)!)!;
+        words.CompareMode = 1;
+        words.Add("Word", 1);
+        Expect(words.CompareMode == 1 && words.Count == 1 && words.Exists("WORD"), "A setting wasn't changed.");
+        Marshal.FinalReleaseComObject(words);
+        Marshal.FinalReleaseComObject(files);
     }
 
     private async Task Updates()
@@ -670,7 +699,7 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
         _undo?.Invoke();
         _undo = null;
         var row = new Row(_group, name, result, note, Math.Round(clock.Elapsed.TotalSeconds, 1), picture);
-        File.AppendAllText(Path.Combine(results, "results.jsonl"), JsonSerializer.Serialize(row) + "\n");
+        File.AppendAllText(Path.Combine(results, "results.jsonl"), JsonSerializer.Serialize(row, PlainJson.Default.Row) + "\n");
     }
 
     private static void Expect(bool isRight, string problem)

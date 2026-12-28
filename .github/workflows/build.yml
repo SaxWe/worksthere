@@ -75,7 +75,7 @@ jobs:
           # A name with spaces, as people have.
           $photo = "$env:RUNNER_TEMP\my test photo.heic"
           Copy-Item "$env:PACKAGE\test-photos\sample.heic" $photo
-          & "$env:PACKAGE\sandbox\photo-viewer.ps1" -App artifacts\app -Viewer "$env:PACKAGE\sandbox\viewer" -Target "$env:RUNNER_TEMP\PhotoViewer"
+          & "$env:PACKAGE\sandbox\photo-viewer.ps1" -Viewer "$env:PACKAGE\sandbox\viewer" -Target "$env:RUNNER_TEMP\PhotoViewer"
           & packaging\check-app.ps1 -App "$env:RUNNER_TEMP\PhotoViewer\PhotoViewer.exe" -Open $photo -Title 'my test photo.heic - Photo Viewer'
 
           foreach ($extension in '.mp4', '.mov', '.webm', '.gif', '.mp3', '.m4a', '.wav', '.flac', '.pdf', '.html') {

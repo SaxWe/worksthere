@@ -4,6 +4,9 @@
     <OutputType>WinExe</OutputType>
     <Product>Photo Viewer for WorksThere tests</Product>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Leaves out the parts of .NET that it doesn't use, so the test package stays small. -->
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.2.2" />

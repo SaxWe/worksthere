@@ -8,6 +8,30 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
+  <!-- Keeps the packaged app small: the parts of .NET that nothing uses are left out. The rest is compiled ahead, so the
+       app also opens faster. These only change "dotnet publish". -->
+  <PropertyGroup>
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <!-- Word, Excel and PowerPoint are controlled through this. -->
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <!-- That line always gives one warning, about .NET itself. Warnings about the app's own code still stop the build,
+         because the compiler gives them too. -->
+    <ILLinkTreatWarningsAsErrors>false</ILLinkTreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- It finds the parts of Word, Excel and PowerPoint by name while running, which can't be seen while building. -->
+    <TrimmerRootAssembly Include="Microsoft.CSharp" />
+    <TrimmerRootAssembly Include="System.Linq.Expressions" />
+  </ItemGroup>
+  <!-- Leaves out the tools for looking into a crashed or running .NET program, and two other memory managers that are only
+       used when asked for. The app never starts any of them. -->
+  <Target Name="LeaveOutTools" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(Filename)%(Extension)', '^(createdump\.exe|mscordbi\.dll|mscordaccore.*\.dll|Microsoft\.DiaSymReader\.Native\.amd64\.dll|clrgc(exp)?\.dll)$'))" />
+    </ItemGroup>
+  </Target>
   <!-- For the version everyone downloads. See packaging/pack.ps1. -->
   <PropertyGroup Condition="'$(PublicVersion)' == 'true'">
     <DefineConstants>$(DefineConstants);PUBLIC_VERSION</DefineConstants>

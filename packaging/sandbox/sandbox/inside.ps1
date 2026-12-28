@@ -6,7 +6,7 @@ Copy-Item (Join-Path $shared 'test-photos') $photos -Recurse
 Get-ChildItem $photos -Recurse -File | Unblock-File
 
 $app = & (Join-Path $PSScriptRoot 'install.ps1') -Package $shared
-& (Join-Path $PSScriptRoot 'photo-viewer.ps1') -App (Split-Path $app) -Viewer (Join-Path $shared 'sandbox\viewer') -Target 'C:\PhotoViewer'
+& (Join-Path $PSScriptRoot 'photo-viewer.ps1') -Viewer (Join-Path $shared 'sandbox\viewer') -Target 'C:\PhotoViewer'
 
 Start-Process explorer.exe -ArgumentList "`"$photos`""
 Start-Process 'C:\PhotoViewer\PhotoViewer.exe' -ArgumentList "`"$photos`""

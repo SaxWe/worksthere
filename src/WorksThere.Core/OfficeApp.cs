@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -11,6 +12,9 @@ namespace WorksThere.Core;
 /// Has Word, PowerPoint, Excel or LibreOffice save a file as a PDF or as the newer kind of file. They come with the PC, not with
 /// WorksThere, because only they know how these files should look, and they are very large.
 /// </summary>
+// The packaged app keeps all of what "dynamic" uses. See WorksThere.App.csproj.
+[UnconditionalSuppressMessage("Trimming", "IL2026")]
+[UnconditionalSuppressMessage("Trimming", "IL2067")]
 internal static class OfficeApp
 {
     public const string Link = "https://www.libreoffice.org/download/download-libreoffice/";
