@@ -3,13 +3,13 @@
 param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][string]$Samples, [Parameter(Mandatory)][string]$Results)
 
 $ErrorActionPreference = 'Stop'
-$name = 'SaxWe.WorksThere.StoreTest'
+$name = 'SaxWe.WorksThere'
 Import-Certificate (Join-Path $Folder 'test-certificate.cer') -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
 Add-AppxPackage (Get-Item (Join-Path $Folder '*-store-test.msix')).FullName
 $package = Get-AppxPackage $name
 $start = "shell:AppsFolder\$($package.PackageFamilyName)!WorksThere"
 $data = Join-Path $env:LOCALAPPDATA "Packages\$($package.PackageFamilyName)"
-Write-Host "Installed $($package.PackageFullName)"
+Write-Host "Installed $($package.PackageFullName), family $($package.PackageFamilyName)"
 
 function Wait-App([scriptblock]$Done, [string]$Problem) {
     for ($i = 0; $i -lt 120; $i++) {
