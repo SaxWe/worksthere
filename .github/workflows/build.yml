@@ -1,26 +1,266 @@
 name: Build and test
+
 on:
   pull_request:
+  push:
+    branches: [main]
+
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_NOLOGO: 1
+
 jobs:
-  look:
+  tests:
     runs-on: windows-latest
-    timeout-minutes: 12
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+
+      # Stops if any package differs from its recorded checksum.
+      - run: dotnet restore --locked-mode
+      # Stops if the video converter differs from its recorded checksum.
       - shell: pwsh
+        run: '"WORKSTHERE_FFMPEG=$(./packaging/get-ffmpeg.ps1)\ffmpeg.exe" >> $env:GITHUB_ENV'
+      # Word and PowerPoint files need it. The tests for them are skipped without it.
+      - run: choco install libreoffice-fresh --no-progress --limit-output -y
+      - run: dotnet test --no-restore
+
+  # Has no LibreOffice, like most PCs, so the app has to explain what Word files need.
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - run: dotnet restore --locked-mode
+
+      - name: Build the test package
+        shell: pwsh
         run: |
-          $kinds = [ordered]@{
-            plain = @(); r2r = @('-p:PublishReadyToRun=true')
-            trim = @('-p:PublishTrimmed=true'); trimr2r = @('-p:PublishTrimmed=true', '-p:PublishReadyToRun=true')
-            trimcore = @('-p:PublishTrimmed=true', '-p:RootCore=true')
-            trimcorer2r = @('-p:PublishTrimmed=true', '-p:RootCore=true', '-p:PublishReadyToRun=true') }
-          foreach ($k in $kinds.Keys) {
-            $o = $kinds[$k]
-            dotnet publish tools/ComCheck -c Release -r win-x64 --self-contained -o "$env:RUNNER_TEMP/$k" @o 2>&1 | Select-Object -Last 2 | Out-Host
-            foreach ($a in @(), @('sta')) { Write-Host "=== $k $a"; & "$env:RUNNER_TEMP/$k/ComCheck.exe" @a 2>&1 | Out-Host; Write-Host "exit $LASTEXITCODE" }
+          ./packaging/pack.ps1
+          $package = Get-Item artifacts/*-test
+          "PACKAGE=$($package.FullName)" >> $env:GITHUB_ENV
+          "NAME=$($package.Name)" >> $env:GITHUB_ENV
+
+      - name: Check that the app opens
+        shell: pwsh
+        run: ./packaging/check-app.ps1 -App artifacts/app/WorksThere.exe -Screenshot "$env:RUNNER_TEMP/window.png"
+
+      - name: Check the sandbox settings
+        shell: powershell # The older PowerShell that every Windows PC has.
+        run: |
+          & "$env:PACKAGE\sandbox\start.ps1" -SettingsFile "$env:RUNNER_TEMP\test.wsb" -NoLaunch
+          [xml]$settings = Get-Content "$env:RUNNER_TEMP\test.wsb"
+          if ($settings.Configuration.Networking -ne 'Disable') { throw 'The internet must be off.' }
+          if ($settings.Configuration.MappedFolders.MappedFolder.HostFolder -ne $env:PACKAGE) { throw 'Wrong folder.' }
+          & "$env:PACKAGE\sandbox\start.ps1" -SettingsFile "$env:RUNNER_TEMP\test-all.wsb" -NoLaunch -TestEverything
+          [xml]$settings = Get-Content "$env:RUNNER_TEMP\test-all.wsb"
+          if ($settings.Configuration.Networking -ne 'Disable') { throw 'The internet must be off.' }
+          $folders = @($settings.Configuration.MappedFolders.MappedFolder)
+          if ($folders.Count -ne 2 -or $folders[0].ReadOnly -ne 'true' -or $folders[1].HostFolder -notlike "$env:PACKAGE\test-results\*") { throw 'Wrong folders.' }
+          & "$env:PACKAGE\sandbox\start.ps1" -SettingsFile "$env:RUNNER_TEMP\test-office.wsb" -NoLaunch -OfficeFolder 'C:\Some & folder'
+          [xml]$settings = Get-Content "$env:RUNNER_TEMP\test-office.wsb"
+          $folders = @($settings.Configuration.MappedFolders.MappedFolder)
+          if ($folders.Count -ne 2 -or $folders[1].HostFolder -ne 'C:\Some & folder' -or $folders[1].ReadOnly -ne 'true') { throw 'Wrong LibreOffice folder.' }
+          Remove-Item "$env:PACKAGE\test-results" -Recurse
+
+          # A name with spaces, as people have.
+          $photo = "$env:RUNNER_TEMP\my test photo.heic"
+          Copy-Item "$env:PACKAGE\test-photos\sample.heic" $photo
+          & "$env:PACKAGE\sandbox\photo-viewer.ps1" -Viewer "$env:PACKAGE\sandbox\viewer" -Target "$env:RUNNER_TEMP\PhotoViewer"
+          & packaging\check-app.ps1 -App "$env:RUNNER_TEMP\PhotoViewer\PhotoViewer.exe" -Open $photo -Title 'my test photo.heic - Photo Viewer'
+
+          foreach ($extension in '.mp4', '.mov', '.webm', '.gif', '.mp3', '.m4a', '.wav', '.flac', '.pdf', '.html') {
+              $type = [Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey($extension).GetValue('')
+              $command = [Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey("$type\shell\open\command").GetValue('')
+              if ($command -notlike '*msedge.exe" "%1"') { throw "$extension opens with: $command" }
           }
-          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = '.NET Runtime' } -MaxEvents 2 -ErrorAction SilentlyContinue | ForEach-Object Message
-          exit 0
+          foreach ($extension in '.heic', '.jpg', '.png', '.webp') {
+              $type = [Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey($extension).GetValue('')
+              $command = [Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey("$type\shell\open\command").GetValue('')
+              if ($command -notlike '*PhotoViewer.exe" "%1"') { throw "$extension opens with: $command" }
+          }
+
+      - name: Check the right-click menu
+        shell: powershell
+        run: |
+          # Turn it on the way the app remembers it, then open the app so it adds the entry.
+          New-Item "$env:APPDATA\WorksThere" -ItemType Directory -Force | Out-Null
+          '{"ExplorerMenu":true}' | Set-Content "$env:APPDATA\WorksThere\settings.json"
+          & packaging\check-app.ps1 -App artifacts\app\WorksThere.exe
+
+          $folder = (New-Item "$env:RUNNER_TEMP\right click" -ItemType Directory).FullName
+          foreach ($name in 'one.heic', 'two.jpg', 'three.mp4') { Copy-Item "$env:PACKAGE\test-photos\sample.heic" "$folder\$name" }
+          Set-Content "$folder\notes.ini" 'text'
+          $items = (New-Object -ComObject Shell.Application).Namespace($folder)
+          function Find-Entry($name) { @($items.ParseName($name).Verbs() | Where-Object Name -EQ 'Open in WorksThere') }
+
+          if (Find-Entry 'notes.ini') { throw 'The entry must only be on files the app opens.' }
+          foreach ($name in 'one.heic', 'two.jpg', 'three.mp4') {
+              $entry = @(Find-Entry $name)
+              if ($entry.Count -ne 1) { throw "$name has $($entry.Count) entries." }
+              $entry[0].DoIt()
+          }
+
+          # All three files must arrive in one window.
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          for ($i = 0; $i -lt 40; $i++) {
+              Start-Sleep -Milliseconds 500
+              $apps = @(Get-Process WorksThere -ErrorAction SilentlyContinue)
+              if ($apps.Count -ne 1 -or $apps[0].MainWindowHandle -eq 0) { continue }
+              $window = [Windows.Automation.AutomationElement]::FromHandle($apps[0].MainWindowHandle)
+              $button = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), 'Convert 3 Files'
+              if ($window.FindFirst('Descendants', $button)) { $found = $true; break }
+          }
+          Write-Host "Windows open: $($apps.Count)"
+          $apps | Stop-Process
+          if (-not $found) { throw 'The three files did not arrive in one window.' }
+          Write-Host 'Three right-clicked files opened in one window.'
+          Remove-Item "$env:APPDATA\WorksThere" -Recurse
+
+      # What the sandbox launchers do when the answer is yes.
+      - name: Download LibreOffice
+        shell: powershell
+        run: |
+          $folder = & "$env:PACKAGE\sandbox\get-libreoffice.ps1" -Yes
+          $file = Get-Item "$folder\LibreOffice_*.msi"
+          Write-Host "$($file.Name), $($file.Length) bytes"
+          "OFFICE=$folder" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
+      # The same as "Test Every Feature in Windows Sandbox".
+      - name: Install the app and test every feature
+        shell: powershell
+        timeout-minutes: 30
+        run: |
+          & "$env:PACKAGE\sandbox\test-everything.ps1" -Package $env:PACKAGE -Results "$env:RUNNER_TEMP\results" -OfficeFolder $env:OFFICE -NoOpen
+          $rows = Get-Content "$env:RUNNER_TEMP\results\results.jsonl" -Encoding UTF8 | ForEach-Object { $_ | ConvertFrom-Json }
+          $rows | Where-Object Result -NE 'Passed' | Format-List Group, Name, Result, Note
+          if ($rows | Where-Object Result -EQ 'Failed') { throw 'Some features failed.' }
+          if ($rows | Where-Object Result -EQ 'Not Tested') { throw 'Some features were not tested.' }
+          if (@($rows).Count -lt 100) { throw "Only $(@($rows).Count) steps ran." }
+
+      - name: Check the main right-click menu
+        shell: powershell
+        run: |
+          $app = & "$env:PACKAGE\sandbox\install.ps1" -Package $env:PACKAGE -Silent
+          New-Item "$env:APPDATA\WorksThere" -ItemType Directory -Force | Out-Null
+          '{"ExplorerMenu":true}' | Set-Content "$env:APPDATA\WorksThere\settings.json"
+          $process = Start-Process $app -PassThru
+          for ($i = 0; $i -lt 90 -and -not (Get-AppxPackage SaxWe.WorksThere.Menu); $i++) { Start-Sleep 1 }
+          Get-AppxPackage SaxWe.WorksThere.Menu | Format-List PackageFullName, SignatureKind, Status
+          Start-Sleep 5
+          Stop-Process $process
+          if (Test-Path 'HKCU:\Software\Classes\SystemFileAssociations\.heic\shell\WorksThere.Open') { throw 'The entry is in both menus.' }
+
+          $photo = "$env:RUNNER_TEMP\right click\one.heic"
+          & packaging\check-main-menu.ps1 -File $photo
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          for ($i = 0; $i -lt 40 -and -not $found; $i++) {
+              Start-Sleep -Milliseconds 500
+              $process = @(Get-Process WorksThere -ErrorAction SilentlyContinue)
+              if ($process.Count -ne 1 -or $process[0].MainWindowHandle -eq 0) { continue }
+              $window = [Windows.Automation.AutomationElement]::FromHandle($process[0].MainWindowHandle)
+              $button = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), 'Convert 1 File'
+              $found = $window.FindFirst('Descendants', $button)
+          }
+          $process | Stop-Process
+          if (-not $found) { throw 'The file did not arrive in the app.' }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: feature-test-results
+          path: ${{ runner.temp }}/results
+          retention-days: 14
+
+      # Over 100 MB, and storage is limited. Versions from main stay on the Releases page.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.NAME }}
+          path: ${{ env.PACKAGE }}
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: window-screenshot
+          path: ${{ runner.temp }}/window.png
+          retention-days: 14
+
+  # The version for the Microsoft Store: one package that Windows installs, updates and removes.
+  store:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - run: dotnet restore --locked-mode
+      - shell: pwsh
+        run: ./packaging/pack.ps1 -Store
+      - name: Install the package and test every feature
+        shell: powershell
+        run: ./packaging/store/check.ps1 -Folder artifacts/store -Samples "$PWD\packaging\samples" -Results "$env:RUNNER_TEMP\results"
+
+      # Microsoft's own check, which the Store runs too.
+      - name: Windows App Certification Kit
+        shell: powershell
+        run: |
+          $kit = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"
+          $report = "$env:RUNNER_TEMP\results\certification.xml"
+          & $kit reset | Out-Host
+          & $kit test -appxpackagepath (Get-Item artifacts\store\*-store-test.msix).FullName -reportoutputpath $report | Out-Host
+          [xml]$result = Get-Content $report
+          $result.SelectNodes('//TEST') | ForEach-Object { Write-Host "$($_.RESULT.InnerText): $($_.NAME)" }
+          Write-Host "Overall: $($result.REPORT.OVERALL_RESULT)"
+          $failed = $result.SelectNodes('//TEST') | Where-Object { $_.RESULT.InnerText -eq 'FAIL' -and $_.OPTIONAL -ne 'TRUE' }
+          $failed | ForEach-Object { Write-Host $_.OuterXml }
+          if ($failed) { throw 'The Store would refuse this package.' }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: store-test-results
+          path: ${{ runner.temp }}/results
+          retention-days: 14
+
+      # The file to upload in Partner Center.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
+        with:
+          name: store-package
+          path: artifacts/store/*-store.msix
+          if-no-files-found: error
+          retention-days: 1
+
+  # Every change that reaches main becomes a test version on the Releases page.
+  test-version:
+    if: github.event_name == 'push'
+    needs: [tests, package, store]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: test-${{ github.run_number }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: WorksThere-*
+          path: package
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: store-package
+          path: store
+      - run: |
+          (cd package && zip -qr "../WorksThere-$TAG.zip" .)
+          gh release create "$TAG" "WorksThere-$TAG.zip" store/*.msix --prerelease --target "$GITHUB_SHA" \
+            --title "Test version ${{ github.run_number }}" --generate-notes

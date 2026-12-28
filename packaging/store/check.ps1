@@ -72,6 +72,8 @@ if ($quiet -ge 300) { throw 'The feature test stopped responding.' }
 $rows = @(Get-Content $lines -Encoding UTF8 | ForEach-Object { $_ | ConvertFrom-Json })
 if ($rows | Where-Object Result -EQ 'Failed') { throw 'Some features failed.' }
 if ($rows.Count -lt 90) { throw "Only $($rows.Count) steps ran." }
+# The last step. Without it, the app crashed on the way.
+if (-not ($rows | Where-Object Group -EQ 'Updates')) { throw "The app closed after the step: $($rows[-1].Name)" }
 
 # Nothing stays behind.
 Remove-AppxPackage $package.PackageFullName

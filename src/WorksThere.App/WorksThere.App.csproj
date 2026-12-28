@@ -24,6 +24,7 @@
     <!-- It finds the parts of Word, Excel and PowerPoint by name while running, which can't be seen while building. -->
     <TrimmerRootAssembly Include="Microsoft.CSharp" />
     <TrimmerRootAssembly Include="System.Linq.Expressions" />
+    <TrimmerRootDescriptor Include="KeepForOffice.xml" />
   </ItemGroup>
   <!-- Leaves out the tools for looking into a crashed or running .NET program, and two other memory managers that are only
        used when asked for. The app never starts any of them. -->

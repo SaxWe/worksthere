@@ -1,0 +1,7 @@
+<!-- Parts of .NET that must stay whole when the app is packaged, for controlling Word, Excel and PowerPoint. Windows finds
+     the functions of these by their position. If one that isn't used is left out, all after it are wrong and the app crashes. -->
+<linker>
+  <assembly fullname="System.Private.CoreLib">
+    <type fullname="System.Runtime.InteropServices.ComTypes.*" preserve="all" />
+  </assembly>
+</linker>
