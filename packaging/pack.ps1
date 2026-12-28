@@ -18,6 +18,8 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 [xml]$props = Get-Content (Join-Path $root 'Directory.Build.props')
 $version = $props.SelectSingleNode('//Version').InnerText
+# The Store doesn't take versions that start with 0. Until 1.0, its package can still be tried under that number.
+if ($Store -and ([Version]$version).Major -eq 0) { $version = '1.0.0' }
 $artifacts = Join-Path $root 'artifacts'
 $package = Join-Path $artifacts "WorksThere-$version-test"
 $app = Join-Path $artifacts 'app'
@@ -29,7 +31,7 @@ foreach ($old in $app, $release, $package, (Join-Path $artifacts 'practice'), (J
 }
 New-Item $package -ItemType Directory | Out-Null
 Copy-Item (Join-Path $PSScriptRoot 'sandbox/*') $package -Recurse
-dotnet publish (Join-Path $root 'src/WorksThere.App') -c Release -r win-x64 --self-contained -o $app "-p:PublicVersion=$($Public.IsPresent)" "-p:StoreVersion=$($Store.IsPresent)"
+dotnet publish (Join-Path $root 'src/WorksThere.App') -c Release -r win-x64 --self-contained -o $app "-p:PublicVersion=$($Public.IsPresent)" "-p:StoreVersion=$($Store.IsPresent)" "-p:Version=$version"
 if ($LASTEXITCODE -ne 0) { throw 'The build failed.' }
 Get-ChildItem $app -Filter *.pdb | Remove-Item
 if (-not $Store) { & (Join-Path $PSScriptRoot 'menu/build.ps1') -Target (Join-Path $app 'menu') -Version $version -TestCertificate (Join-Path $sandbox 'test-certificate.cer') }
