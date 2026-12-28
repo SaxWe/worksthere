@@ -12,7 +12,8 @@ namespace WorksThere.Core;
 /// Has Word, PowerPoint, Excel or LibreOffice save a file as a PDF or as the newer kind of file. They come with the PC, not with
 /// WorksThere, because only they know how these files should look, and they are very large.
 /// </summary>
-// The packaged app keeps all of what "dynamic" uses. See WorksThere.App.csproj.
+// The packaged app keeps all of what "dynamic" uses. See WorksThere.App.csproj. A "dynamic" passed to a method of .NET has
+// to be cast first. Otherwise the method is looked up while running, and may have been left out.
 [UnconditionalSuppressMessage("Trimming", "IL2026")]
 [UnconditionalSuppressMessage("Trimming", "IL2067")]
 internal static class OfficeApp
@@ -212,7 +213,7 @@ internal static class OfficeApp
         finally
         {
             word.Quit(SaveChanges: 0);
-            Marshal.FinalReleaseComObject(word);
+            Marshal.FinalReleaseComObject((object)word);
         }
     }
 
@@ -232,7 +233,7 @@ internal static class OfficeApp
         finally
         {
             excel.Quit();
-            Marshal.FinalReleaseComObject(excel);
+            Marshal.FinalReleaseComObject((object)excel);
         }
     }
 
@@ -254,7 +255,7 @@ internal static class OfficeApp
                 powerPoint.AutomationSecurity = security;
             else
                 powerPoint.Quit();
-            Marshal.FinalReleaseComObject(powerPoint);
+            Marshal.FinalReleaseComObject((object)powerPoint);
         }
     }
 

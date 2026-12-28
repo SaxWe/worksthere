@@ -651,8 +651,8 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
         words.CompareMode = 1;
         words.Add("Word", 1);
         Expect(words.CompareMode == 1 && words.Count == 1 && words.Exists("WORD"), "A setting wasn't changed.");
-        Marshal.FinalReleaseComObject(words);
-        Marshal.FinalReleaseComObject(files);
+        Marshal.FinalReleaseComObject((object)words);
+        Marshal.FinalReleaseComObject((object)files);
     }
 
     private async Task Updates()
