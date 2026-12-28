@@ -542,18 +542,45 @@ public sealed class MainWindowTests : IDisposable
         var path = Path.Combine(_folder, "settings.json");
         var allowed = false;
         var model = new MainViewModel(AppSettings.Load(path), _ => allowed);
-        Assert.False(model.UsesExplorerMenu);
+        Assert.True(model.UsesExplorerMenu);
 
-        model.UsesExplorerMenu = true;
+        model.UsesExplorerMenu = false;
         Assert.True(model.ExplorerMenuFailed);
-        Assert.False(model.UsesExplorerMenu);
+        Assert.True(model.UsesExplorerMenu);
 
         allowed = true;
-        model.UsesExplorerMenu = true;
-        Assert.False(model.ExplorerMenuFailed);
-        Assert.True(AppSettings.Load(path).ExplorerMenu);
         model.UsesExplorerMenu = false;
+        Assert.False(model.ExplorerMenuFailed);
         Assert.False(AppSettings.Load(path).ExplorerMenu);
+        model.UsesExplorerMenu = true;
+        Assert.True(AppSettings.Load(path).ExplorerMenu);
+    }
+
+    [AvaloniaFact]
+    public async Task Right_click_entry_is_added_at_first_and_stays_off_once_turned_off()
+    {
+        var path = Path.Combine(_folder, "settings.json");
+        // Up to version 1.0.0, "off" was saved along with any other choice.
+        File.WriteAllText(path, """{ "ExplorerMenu": false, "SaveToPictures": true }""");
+        var added = new List<bool>();
+        MainViewModel Open() => new(AppSettings.Load(path), _ => true, setMainMenu: on =>
+        {
+            added.Add(on);
+            return Task.FromResult(on);
+        });
+
+        var model = Open();
+        await model.MainMenuWork;
+        Assert.True(model.SavesToPictures);
+        Assert.True(model.UsesExplorerMenu);
+        Assert.Equal([true], added);
+
+        model.UsesExplorerMenu = false;
+        await model.MainMenuWork;
+        model = Open();
+        await model.MainMenuWork;
+        Assert.False(model.UsesExplorerMenu);
+        Assert.Equal([true, false], added);
     }
 
     [Fact]
@@ -1141,12 +1168,12 @@ public sealed class MainWindowTests : IDisposable
         Assert.Equal(DestinationKind.Email, model.SelectedDestination.Kind);
         Assert.Equal((true, true, false), (model.RemoveMetadata, model.RemoveLocation, model.RemoveDate));
         model.ResetsWhenClosed = true;
-        model.UsesExplorerMenu = true;
+        model.UsesExplorerMenu = false;
         Assert.True(model.UsesShortNames); // Nothing changes until the app closes.
 
         model = Reopen();
         Assert.Equal(DestinationKind.Everywhere, model.SelectedDestination.Kind);
-        Assert.Equal((false, true, true), (model.RemoveMetadata, model.UsesFullNames, model.UsesExplorerMenu));
+        Assert.Equal((false, true, false), (model.RemoveMetadata, model.UsesFullNames, model.UsesExplorerMenu));
         Assert.True(model.ResetsWhenClosed);
     }
 

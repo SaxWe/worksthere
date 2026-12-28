@@ -91,9 +91,9 @@ if ($script:app) {
         }
     }
     Step 'Uninstalling' 'Everything is removed' {
-        # With the right-click entry on, to see that it goes too.
+        # The right-click entry is on at first. This is to see that it goes too.
         New-Item "$env:APPDATA\WorksThere" -ItemType Directory -Force | Out-Null
-        '{"ExplorerMenu":true}' | Set-Content "$env:APPDATA\WorksThere\settings.json"
+        '{"RightClickMenu":true}' | Set-Content "$env:APPDATA\WorksThere\settings.json"
         $process = Start-Process $script:app -PassThru
         $entry = 'HKCU:\Software\Classes\SystemFileAssociations\.heic\shell\WorksThere.Open'
         Wait-Until { (Get-AppxPackage SaxWe.WorksThere.Menu) -or (Test-Path $entry) } 90 'The right-click entry was not added.'

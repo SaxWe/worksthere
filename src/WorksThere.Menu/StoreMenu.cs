@@ -2,12 +2,12 @@ namespace WorksThere.Menu;
 
 /// <summary>
 /// Whether "Open in WorksThere" is shown, for the version from the Microsoft Store. Its package always has the entry,
-/// so the app leaves a file for the entry to find. The file is in the package's own data folder, which Windows removes
+/// so the app leaves a file for the entry to find when it's turned off. It shows without opening the app first. The file is in the package's own data folder, which Windows removes
 /// with the app. Both the app and the menu library use this.
 /// </summary>
 public static class StoreMenu
 {
-    private const string OnFile = "right-click-menu-on.txt";
+    private const string OffFile = "right-click-menu-off.txt";
 
     public static bool Set(bool on)
     {
@@ -17,18 +17,18 @@ public static class StoreMenu
         {
             if (on)
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-                File.WriteAllText(file, "");
+                File.Delete(file);
             }
             else
             {
-                File.Delete(file);
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                File.WriteAllText(file, "");
             }
             return true;
         }
         catch (DirectoryNotFoundException)
         {
-            return !on; // It was never on.
+            return on; // It was never off.
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -37,10 +37,10 @@ public static class StoreMenu
     }
 
     /// <param name="package">The folder that the package is installed in.</param>
-    public static bool IsOn(string package) => PathFor(package) is { } file && File.Exists(file);
+    public static bool IsOn(string package) => PathFor(package) is not { } file || !File.Exists(file);
 
     private static string? PathFor(string package) => FamilyOf(package) is { } family
-        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages", family, "LocalState", OnFile)
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages", family, "LocalState", OffFile)
         : null;
 
     /// <summary>Windows calls the folder "Name_1.0.0.0_x64__publisher", and the data folder "Name_publisher".</summary>
