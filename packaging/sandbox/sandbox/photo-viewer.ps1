@@ -1,11 +1,9 @@
 # Sets up the test photo viewer, and Edge for videos. Windows Sandbox has no app for opening photos, so without
 # this a double-click tries to print them. Only for the sandbox: it changes how the
 # current user's Windows opens photos.
-param([Parameter(Mandatory)][string]$App, [Parameter(Mandatory)][string]$Viewer, [Parameter(Mandatory)][string]$Target)
+param([Parameter(Mandatory)][string]$Viewer, [Parameter(Mandatory)][string]$Target)
 
-# The viewer shares the app's libraries, so it's put together from both folders.
-Copy-Item $App $Target -Recurse
-Copy-Item (Join-Path $Viewer '*') $Target
+Copy-Item $Viewer $Target -Recurse
 Get-ChildItem $Target -Recurse -File | Unblock-File
 
 # Stops Windows from asking which app to use, where it allows that.

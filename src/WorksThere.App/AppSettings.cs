@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using WorksThere.App.Theme;
 using WorksThere.App.ViewModels;
 using WorksThere.Core;
@@ -9,12 +8,6 @@ namespace WorksThere.App;
 /// <summary>Choices the app remembers, kept in a small file on this PC.</summary>
 public sealed class AppSettings
 {
-    private static readonly JsonSerializerOptions Json = new()
-    {
-        WriteIndented = true,
-        Converters = { new JsonStringEnumConverter() },
-    };
-
     private string? _path;
 
     public NameStyle NameStyle { get; set; } = NameStyle.Full;
@@ -102,8 +95,8 @@ public sealed class AppSettings
         try
         {
             // Medium was called Smaller, and Works Everywhere was Any PC, until version 0.1.3.
-            settings = JsonSerializer.Deserialize<AppSettings>(
-                File.ReadAllText(path).Replace("\"Smaller\"", "\"Medium\"").Replace("\"AnyPcQuality\"", "\"EverywhereQuality\""), Json);
+            settings = JsonSerializer.Deserialize(
+                File.ReadAllText(path).Replace("\"Smaller\"", "\"Medium\"").Replace("\"AnyPcQuality\"", "\"EverywhereQuality\""), SettingsJson.Default.AppSettings);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -178,7 +171,7 @@ public sealed class AppSettings
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            File.WriteAllText(_path, JsonSerializer.Serialize(this, Json));
+            File.WriteAllText(_path, JsonSerializer.Serialize(this, SettingsJson.Default.AppSettings));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

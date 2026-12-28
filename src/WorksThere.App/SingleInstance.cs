@@ -70,7 +70,7 @@ public sealed class SingleInstance : IDisposable
             {
                 using var pipe = new NamedPipeClientStream(".", _name, PipeDirection.InOut, PipeOptions.CurrentUserOnly);
                 pipe.Connect(1_000);
-                pipe.Write(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(paths) + "\n"));
+                pipe.Write(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(paths, PlainJson.Default.StringArray) + "\n"));
                 if (pipe.ReadByte() == Confirmed)
                     return true;
             }
@@ -98,7 +98,7 @@ public sealed class SingleInstance : IDisposable
                 await pipe.WaitForConnectionAsync(_stop.Token);
                 using var reader = new StreamReader(pipe, Encoding.UTF8, leaveOpen: true);
                 if (await reader.ReadLineAsync(_stop.Token) is { } line
-                    && JsonSerializer.Deserialize<string[]>(line) is { } paths)
+                    && JsonSerializer.Deserialize(line, PlainJson.Default.StringArray) is { } paths)
                 {
                     Deliver(paths);
                     pipe.WriteByte(Confirmed);
