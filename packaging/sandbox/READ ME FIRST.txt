@@ -36,8 +36,9 @@ TRY IT YOURSELF
 4. A practice update is included. WorksThere says that a new version is ready soon after it
    opens. Press "Restart Now", or close the app and open it again from the desktop.
    Settings, About shows the new version number. Nothing else is different in it.
-5. For the right-click menu, open Settings, System and tick "Open in WorksThere". It takes a few
-   seconds to appear. On Windows 11 it's in the main menu, not under "Show more options".
+5. Right-click a photo and pick "Open in WorksThere". It takes a few seconds to appear after the app
+   first opens. On Windows 11 it's in the main menu, not under "Show more options". To turn it off,
+   open Settings, System.
 6. Close the sandbox when you are done. Everything inside it is deleted.
 
 

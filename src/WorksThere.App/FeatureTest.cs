@@ -617,14 +617,18 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
         {
             if (Program.Instance is null || !model.HasExplorerMenu || !OperatingSystem.IsWindows())
                 throw new NotTested("Only in the real app");
-            model.UsesExplorerMenu = true;
-            Expect(!model.ExplorerMenuFailed, "Windows didn't allow it.");
+            Expect(model.UsesExplorerMenu, "It should be on at first.");
             await model.MainMenuWork;
             Expect(model.IsInMainMenu || !MainMenu.IsPossible, "It's only under “Show more options”.");
             var note = model.ExplorerMenuNote;
             model.UsesExplorerMenu = false;
+            Expect(!model.ExplorerMenuFailed, "Windows didn't allow turning it off.");
             await model.MainMenuWork;
-            return note + " Then it was removed again.";
+            // On again, which is how people have it.
+            model.UsesExplorerMenu = true;
+            Expect(!model.ExplorerMenuFailed, "Windows didn't allow turning it on.");
+            await model.MainMenuWork;
+            return note + " It can be turned off and on.";
         });
         await Check("Other programs can be controlled, the way Microsoft Office is", async () =>
         {

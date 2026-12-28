@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using WorksThere.App.Theme;
 using WorksThere.App.ViewModels;
 using WorksThere.Core;
@@ -82,8 +83,12 @@ public sealed class AppSettings
     /// <summary>Whether everything goes back to the defaults when the app closes.</summary>
     public bool ResetWhenClosed { get; set; }
 
-    /// <summary>Whether File Explorer's right-click menu has "Open in WorksThere".</summary>
-    public bool ExplorerMenu { get; set; }
+    /// <summary>
+    /// Whether File Explorer's right-click menu has "Open in WorksThere". It has a new name in the file because it was off
+    /// at first until version 1.0.0, and that was saved with every other choice. An old "off" doesn't mean someone chose it.
+    /// </summary>
+    [JsonPropertyName("RightClickMenu")]
+    public bool ExplorerMenu { get; set; } = true;
 
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WorksThere", "settings.json");

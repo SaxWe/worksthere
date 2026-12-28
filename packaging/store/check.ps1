@@ -24,30 +24,30 @@ function Close-App($App) {
     if (-not $App.WaitForExit(20000)) { $App.Kill(); throw 'The app did not close.' }
 }
 
+# The right-click entry is there right after installing, before the app was ever opened.
+$photo = Join-Path $env:TEMP 'right click store.heic'
+Copy-Item (Get-ChildItem $Samples -Recurse -Filter *.heic)[0].FullName $photo
+$check = Join-Path $PSScriptRoot '..\check-main-menu.ps1'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$button = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), 'Convert 1 File'
+& $check -File $photo
+$app = Wait-App { param($a) [Windows.Automation.AutomationElement]::FromHandle($a.MainWindowHandle).FindFirst('Descendants', $button) } 'The file did not arrive in the app.'
+Close-App $app
+
 # It opens, and keeps its settings where Windows removes them with the app.
 Start-Process $start
 $app = Wait-App { param($a) $a.MainWindowTitle -eq 'WorksThere' } 'No window appeared.'
 if ($app.Path -notlike "$($package.InstallLocation)\*") { throw "Another copy opened: $($app.Path)" }
 Close-App $app
 
-# The right-click entry is hidden until it's turned on.
-$photo = Join-Path $env:TEMP 'right click store.heic'
-Copy-Item (Get-ChildItem $Samples -Recurse -Filter *.heic)[0].FullName $photo
-$check = Join-Path $PSScriptRoot '..\check-main-menu.ps1'
+# This file is what the switch in Settings leaves when it's turned off.
+$off = Join-Path $data 'LocalState\right-click-menu-off.txt'
+Set-Content $off $null
 $message = ''
 try { & $check -File $photo } catch { $message = $_.Exception.Message }
-if ($message -notlike '*hidden or off: 2*') { throw "The entry should be hidden at first. $message" }
-
-$settings = Join-Path $data 'LocalCache\Roaming\WorksThere'
-New-Item $settings -ItemType Directory -Force | Out-Null
-'{"ExplorerMenu":true}' | Set-Content (Join-Path $settings 'settings.json')
+if ($message -notlike '*hidden or off: 2*') { throw "The entry should be hidden when it's off. $message" }
 Start-Process $start
-$app = Wait-App { Test-Path (Join-Path $data 'LocalState\right-click-menu-on.txt') } 'The entry was not turned on.'
-Close-App $app
-& $check -File $photo
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-$button = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), 'Convert 1 File'
-$app = Wait-App { param($a) [Windows.Automation.AutomationElement]::FromHandle($a.MainWindowHandle).FindFirst('Descendants', $button) } 'The file did not arrive in the app.'
+$app = Wait-App { -not (Test-Path $off) } 'The entry was not turned on again.'
 Close-App $app
 
 # Every feature, by itself.
@@ -76,8 +76,9 @@ if ($rows.Count -lt 90) { throw "Only $($rows.Count) steps ran." }
 if (-not ($rows | Where-Object Group -EQ 'Updates')) { throw "The app closed after the step: $($rows[-1].Name)" }
 
 # Nothing stays behind.
+Set-Content $off $null
 Remove-AppxPackage $package.PackageFullName
 if (Get-AppxPackage $name) { throw 'The app is still there.' }
 if (Test-Path "$env:APPDATA\WorksThere") { throw 'Settings were left behind.' }
-if (Test-Path (Join-Path $data 'LocalState\right-click-menu-on.txt')) { throw 'The app data is still there.' }
+if (Test-Path $off) { throw 'The app data is still there.' }
 Write-Host 'The Store package installs, works and uninstalls.'

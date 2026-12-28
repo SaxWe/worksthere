@@ -98,8 +98,8 @@ Some things are left out on purpose, because a harmful file could use them. Rare
 endless spreadsheets aren't opened. Pictures that a document would get from the internet become links or are left out. In a CSV,
 text that a spreadsheet app would run as a formula gets a ' in front. Documents that Windows marks as downloaded from the internet keep that mark.
 
-Settings can also add "Open in WorksThere" to File Explorer's right-click menu for the files it opens. It's off
-until you turn it on. On Windows 11 it's in the main menu if the version is signed, and under "Show more options"
+File Explorer's right-click menu has "Open in WorksThere" for the files it opens. You can turn that off in
+Settings, under System. On Windows 11 it's in the main menu if the version is signed, and under "Show more options"
 otherwise. Uninstalling WorksThere removes it.
 
 Settings has an Appearance page. The Standard theme has a light, dark and black mode and any accent color you

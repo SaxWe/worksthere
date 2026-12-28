@@ -92,9 +92,7 @@ jobs:
       - name: Check the right-click menu
         shell: powershell
         run: |
-          # Turn it on the way the app remembers it, then open the app so it adds the entry.
-          New-Item "$env:APPDATA\WorksThere" -ItemType Directory -Force | Out-Null
-          '{"ExplorerMenu":true}' | Set-Content "$env:APPDATA\WorksThere\settings.json"
+          # It's on at first, so the app adds the entry when it opens.
           & packaging\check-app.ps1 -App artifacts\app\WorksThere.exe
 
           $folder = (New-Item "$env:RUNNER_TEMP\right click" -ItemType Directory).FullName
@@ -124,7 +122,7 @@ jobs:
           $apps | Stop-Process
           if (-not $found) { throw 'The three files did not arrive in one window.' }
           Write-Host 'Three right-clicked files opened in one window.'
-          Remove-Item "$env:APPDATA\WorksThere" -Recurse
+          if (Test-Path "$env:APPDATA\WorksThere") { Remove-Item "$env:APPDATA\WorksThere" -Recurse }
 
       # What the sandbox launchers do when the answer is yes.
       - name: Download LibreOffice
@@ -151,8 +149,6 @@ jobs:
         shell: powershell
         run: |
           $app = & "$env:PACKAGE\sandbox\install.ps1" -Package $env:PACKAGE -Silent
-          New-Item "$env:APPDATA\WorksThere" -ItemType Directory -Force | Out-Null
-          '{"ExplorerMenu":true}' | Set-Content "$env:APPDATA\WorksThere\settings.json"
           $process = Start-Process $app -PassThru
           for ($i = 0; $i -lt 90 -and -not (Get-AppxPackage SaxWe.WorksThere.Menu); $i++) { Start-Sleep 1 }
           Get-AppxPackage SaxWe.WorksThere.Menu | Format-List PackageFullName, SignatureKind, Status
