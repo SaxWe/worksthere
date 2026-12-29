@@ -100,7 +100,7 @@ internal static class DocumentConverter
             (text.Author, text.RemovesDate) = (null, true);
         if (extension == ".md" && text.HasPictures)
             return SaveFolder(path, recipe, "", () => "The pictures are beside the text.", folder =>
-                TextWriters.ToMarkdown(text, Path.Combine(folder, Path.GetFileNameWithoutExtension(path) + ".md"), Path.Combine(folder, "pictures")), cancel);
+                TextWriters.ToMarkdown(text, Path.Combine(folder, recipe.Endings.StartFrom(path) + ".md"), Path.Combine(folder, "pictures")), cancel);
         return Save(path, extension, recipe, extension == ".txt" && text.HasPictures ? "Plain text can't have pictures." : null, to =>
         {
             switch (extension)

@@ -92,6 +92,9 @@ Names say what was done: `photo.heic` becomes `photo.jpg`, `photo_discord.jpg`, 
 `photo_converted.jpg`. With Format/Resize it's `photo_resized.jpg` when the width or height of a photo or video changed. Every social media site has its own ending. `_nometa` is added when all metadata is removed, and `_lessmeta` when only some is. Settings can
 make these shorter or turn them off.
 
+Click a name in the file list to type your own for the new file. It's used exactly as typed, without those endings.
+If the name is taken, a number is added. The original keeps its name.
+
 New files go next to the originals, or to a WorksThere folder in Pictures if you choose that in Settings.
 
 Some things are left out on purpose, because a harmful file could use them. Rare old video formats, enormous pictures and

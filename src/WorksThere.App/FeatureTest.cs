@@ -83,6 +83,18 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
             Expect(model.Files.Count == 0 && model.Notice is not null, "It wasn't skipped.");
             return model.Notice!;
         });
+        await Check("A name can be typed for the new file", async () =>
+        {
+            Pick(DestinationKind.Social).Site = "Discord";
+            await AddAsync(Sample("Photos", "HEIC photo.heic"));
+            var file = model.Files[0];
+            model.RenameCommand.Execute(file);
+            file.TypedName = "My holiday: day 1";
+            await model.ConvertCommand.ExecuteAsync(null);
+            Expect(Path.GetFileName(file.OutputPath) == "My holiday day 1.jpg", $"It's called {Path.GetFileName(file.OutputPath)}.");
+            Expect(File.Exists(file.Path), "The original is gone.");
+            return "My holiday day 1.jpg";
+        });
         await Check("Files can be removed, and the list cleared", async () =>
         {
             await AddAsync(Sample("Photos", "HEIC photo.heic"), Sample("Photos", "JPG photo.jpg"));

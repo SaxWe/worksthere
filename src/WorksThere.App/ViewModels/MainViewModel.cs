@@ -56,7 +56,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIdle))]
-    [NotifyCanExecuteChangedFor(nameof(ConvertCommand), nameof(CancelCommand), nameof(ClearCommand), nameof(RemoveCommand), nameof(MoveUpCommand), nameof(MoveDownCommand), nameof(OpenTrimCommand), nameof(OpenCropCommand), nameof(CropAnywayCommand), nameof(OpenPreviewCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConvertCommand), nameof(CancelCommand), nameof(ClearCommand), nameof(RemoveCommand), nameof(MoveUpCommand), nameof(MoveDownCommand), nameof(OpenTrimCommand), nameof(OpenCropCommand), nameof(CropAnywayCommand), nameof(OpenPreviewCommand), nameof(RenameCommand))]
     public partial bool IsWorking { get; private set; }
 
     [ObservableProperty]
@@ -452,6 +452,26 @@ public sealed partial class MainViewModel : ObservableObject
         RefreshConvert();
     }
 
+    private void NameChanged()
+    {
+        Notice = null;
+        RefreshConvert();
+    }
+
+    [RelayCommand(CanExecute = nameof(IsIdle))]
+    private void Rename(FileItem file)
+    {
+        FinishNaming();
+        file.StartNaming();
+    }
+
+    /// <summary>Keeps a name that is still being typed.</summary>
+    public void FinishNaming()
+    {
+        foreach (var file in Files.Where(f => f.IsNaming).ToList())
+            file.FinishNaming();
+    }
+
     /// <summary>Adds photos sent from File Explorer. During a conversion they wait for it to finish.</summary>
     public async Task OpenPathsAsync(IReadOnlyList<string> paths)
     {
@@ -478,7 +498,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         var known = Files.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var file in found.Where(known.Add))
-            Files.Add(new FileItem(file, ResetFiles, OpenCrop));
+            Files.Add(new FileItem(file, ResetFiles, OpenCrop, NameChanged));
 
         Notice = skipped switch
         {
@@ -514,6 +534,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanConvert))]
     private async Task ConvertAsync()
     {
+        FinishNaming();
         var batch = NextBatch();
         var options = Options;
         foreach (var file in batch)
@@ -530,6 +551,7 @@ public sealed partial class MainViewModel : ObservableObject
             var fixes = batch.Select(f => f.Sample is null ? SelectedDestination.PickedFix : f.Fix).ToList();
             var trims = batch.Select(f => f.Trim).ToList();
             var crops = batch.Select(f => f.Crop).ToList();
+            var names = batch.Select(f => f.NewName).ToList();
 
             // Large files take longer, so they count for more of the total.
             var work = batch.Select(f => f.Length is > 0 and { } length ? (double)length : 1).ToList();
@@ -556,7 +578,8 @@ public sealed partial class MainViewModel : ObservableObject
                 }),
                 fixes,
                 trims,
-                crops));
+                crops,
+                names));
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 Notice = Summarize(batch, zip);

@@ -124,7 +124,8 @@ public static class BatchConverter
 {
     /// <summary>
     /// Converts files in order. <paramref name="fixes"/>,
-    /// <paramref name="trims"/> and <paramref name="crops"/> have one for each path. One failure doesn't stop the rest.
+    /// <paramref name="trims"/>, <paramref name="crops"/> and <paramref name="names"/> have one for each path.
+    /// A name is used exactly as it is, from <see cref="FileNames.Clean"/>, and null means the usual one. One failure doesn't stop the rest.
     /// </summary>
     /// <returns>The zip or combined PDF if one was asked for and there was something to put in it.</returns>
     public static ConversionResult? Run(
@@ -136,7 +137,8 @@ public static class BatchConverter
         Action<int, double>? progress = null,
         IReadOnlyList<ShapeFix>? fixes = null,
         IReadOnlyList<Trim?>? trims = null,
-        IReadOnlyList<CropPlace?>? crops = null)
+        IReadOnlyList<CropPlace?>? crops = null,
+        IReadOnlyList<string?>? names = null)
     {
         var destination = options.Destination;
         var limit = options.PhotoLimit;
@@ -154,8 +156,9 @@ public static class BatchConverter
         var compressed = options.Compresses && destination.Kind is DestinationKind.Everywhere or DestinationKind.FormatResize
             ? NameEndings.For(destination with { Ending = "_compressed", ShortEnding = "_cm" }, options.Remove, options.NameStyle)
             : endings;
-        NameEndings EndingsFor(string path, string extension) =>
-            Path.GetExtension(path).Equals(extension, StringComparison.OrdinalIgnoreCase) ? compressed : endings;
+        NameEndings Named(int i, NameEndings usual) => names?[i] is { } name ? NameEndings.Exactly(name) : usual;
+        NameEndings EndingsFor(int i, string extension) =>
+            Named(i, Path.GetExtension(paths[i]).Equals(extension, StringComparison.OrdinalIgnoreCase) ? compressed : endings);
 
         // Videos and sound need far more room than photos, so a shared limit is divided by size when there are any.
         var hasLarge = paths.Any(p => FileKinds.Of(p) is not (null or FileKind.Photo));
@@ -182,6 +185,9 @@ public static class BatchConverter
                 _ when options.Pdf is { } alone => PdfConverter.FromPhoto(paths[i], RecipeFor(i, maxBytes), alone.Paper, cancel),
                 _ => PhotoConverter.Convert(paths[i], RecipeFor(i, maxBytes), cancel),
             };
+            // A file that already works needs no copy, unless it should get another name.
+            if (result.Outcome == Outcome.AlreadyWorks && names?[i] is { } typed)
+                result = FileSaver.Copy(paths[i], NameEndings.Exactly(typed), saveFolder, cancel);
             if (destination.LimitCoversAllFiles)
                 left -= result.OutputBytes;
             if (zipper is not null && result.OutputPath is { } output)
@@ -195,9 +201,9 @@ public static class BatchConverter
         {
             var together = options.NameStyle == NameStyle.Original ? NameEndings.None
                 : new(options.NameStyle == NameStyle.Short ? "_cb" : "_combined", "");
-            return maker.Save(RecipeFor(0, limit) with { Endings = together }, cancel);
+            return maker.Save(RecipeFor(0, limit) with { Endings = maker.First is { } first ? Named(paths.ToList().IndexOf(first), together) : together }, cancel);
         }
-        return paths.Count == 0 ? null : zipper?.Save(paths[0], endings, options.SaveFolder, cancel);
+        return paths.Count == 0 ? null : zipper?.Save(paths[0], Named(0, endings), options.SaveFolder, cancel);
 
         ConversionResult ConvertPdf(int i, long? maxBytes)
         {
@@ -205,7 +211,7 @@ public static class BatchConverter
                 return ConversionResult.Fail("A PDF can't become a sticker.");
             if (!options.KeepsPdfs)
                 return PdfConverter.ToPictures(paths[i], RecipeFor(i, maxBytes), share => progress?.Invoke(i, share), cancel);
-            var endings = EndingsFor(paths[i], PdfFormat.Extension);
+            var endings = EndingsFor(i, PdfFormat.Extension);
             return PdfConverter.Keep(
                 paths[i], RecipeFor(i, destination.LimitCoversAllFiles ? maxBytes : options.DocumentLimit) with { Endings = endings }, cancel);
         }
@@ -218,7 +224,7 @@ public static class BatchConverter
                 return ConversionResult.Fail(FileKinds.Of(paths[i]) == FileKind.Office
                     ? $"{destination.Title} doesn't take this kind of file. Save it as a PDF with Format/Resize first, and add that."
                     : $"{destination.Title} doesn't take this kind of file.");
-            return DocumentConverter.Convert(paths[i], new(options.DocumentExtensionFor(paths[i]), maxBytes, options.Remove, endings, saveFolder), cancel);
+            return DocumentConverter.Convert(paths[i], new(options.DocumentExtensionFor(paths[i]), maxBytes, options.Remove, Named(i, endings), saveFolder), cancel);
         }
 
         PhotoRecipe RecipeFor(int i, long? maxBytes) => new(
@@ -227,7 +233,7 @@ public static class BatchConverter
                 maxBytes,
                 options.Remove,
                 picked && resizes, // Upload forms often ignore the tag that turns a photo upright.
-                EndingsFor(paths[i], PhotoFormats.ExtensionFor(options.PhotoFormatInUse)),
+                EndingsFor(i, PhotoFormats.ExtensionFor(options.PhotoFormatInUse)),
                 saveFolder,
                 options.Quality,
                 MaxPicture: maxPicture,
@@ -245,7 +251,7 @@ public static class BatchConverter
             options.RecipeFor(
                 paths[i], maxBytes, fixes?[i] ?? ShapeFix.LeaveAsIs, trims?[i], crops?[i]) with
             {
-                Endings = EndingsFor(paths[i], VideoFormats.ExtensionFor(options.VideoFormatFor(paths[i]))),
+                Endings = EndingsFor(i, VideoFormats.ExtensionFor(options.VideoFormatFor(paths[i]))),
                 SaveFolder = saveFolder,
             },
             share => progress?.Invoke(i, share),

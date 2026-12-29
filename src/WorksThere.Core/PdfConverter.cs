@@ -74,7 +74,8 @@ internal static class PdfConverter
         try
         {
             string? problem = null;
-            var name = Path.GetFileNameWithoutExtension(path);
+            var endings = recipe.Endings ?? NameEndings.None;
+            var name = endings.StartFrom(path);
             long bytes = 0;
             bool Convert(int page, string pageName, string folder)
             {
@@ -96,7 +97,6 @@ internal static class PdfConverter
                 return problem is null;
             }
 
-            var endings = recipe.Endings ?? NameEndings.None;
             (string? Path, string? Note) saved;
             if (pdf.Pages == 1)
             {
@@ -196,6 +196,9 @@ internal sealed class PdfMaker(PdfOptions options, long? maxBytes) : IDisposable
 {
     private readonly PdfFile _pdf = PdfFile.Create();
     private string? _first;
+
+    /// <summary>The first file in the PDF, which gives it its name.</summary>
+    public string? First => _first;
 
     /// <summary>What is still free for photos. PDFs keep the size they have.</summary>
     private double? _left = maxBytes - 5_000;
