@@ -114,7 +114,7 @@ public static class FileSaver
     private static (string? Path, string? Note, bool IsReplaced) Save(
         string inputPath, SaveOptions options, bool isFolder, Func<string, bool> write, CancellationToken cancel)
     {
-        string Name(bool isResized) => options.Endings.After(resizing: isResized).AddTo(Path.GetFileNameWithoutExtension(inputPath));
+        string Name(bool isResized) => options.Endings.After(resizing: isResized).AddTo(options.Endings.StartFrom(inputPath));
         if (Math.Max(Name(false).Length, Name(true).Length) + options.Extension.Length > LongestName)
             throw new PathTooLongException();
 
@@ -157,7 +157,8 @@ public static class FileSaver
             if (replaces?.Remove() is { } problem)
                 note = $"The original is still there, because {problem}.";
             else if (replaces is not null)
-                (path, isReplaced) = (TakePlace(path, name, replaces, options.Extension), true);
+                (path, isReplaced) = (options.Endings.Name is { } typed
+                    ? TakeTypedName(path, typed, replaces, options.Extension) : TakePlace(path, name, replaces, options.Extension), true);
             return (path, note, isReplaced);
         }
         finally
@@ -166,6 +167,34 @@ public static class FileSaver
                 File.Delete(temporary);
             else if (Directory.Exists(temporary))
                 Directory.Delete(temporary, recursive: true);
+        }
+    }
+
+    /// <summary>Saves a copy under another name, for a file that needs no converting.</summary>
+    internal static ConversionResult Copy(string inputPath, NameEndings name, string? folder, CancellationToken cancel, OriginalFile? replaces = null)
+    {
+        try
+        {
+            long bytes = 0;
+            var saved = Save(inputPath, new(name, Path.GetExtension(inputPath), folder, null, KeepsDate: true, Replaces: replaces), temporary =>
+            {
+                using (var from = File.OpenRead(inputPath))
+                using (var to = File.Create(temporary))
+                    from.CopyToAsync(to, cancel).GetAwaiter().GetResult(); // A large video can still be cancelled.
+                bytes = new FileInfo(temporary).Length;
+                return true;
+            }, cancel);
+            return saved.Path is { } output
+                ? new(Outcome.Converted, output, bytes, "Already works there, so only the name is new." + (saved.Note is { } note ? " " + note : "")) { ReplacedOriginal = saved.IsReplaced }
+                : ConversionResult.Fail(saved.Note!);
+        }
+        catch (PathTooLongException)
+        {
+            return ConversionResult.Fail("The new file name is too long for Windows. Type a shorter one.");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return ConversionResult.Fail($"The file couldn't be copied. {e.Message}");
         }
     }
 
@@ -189,6 +218,17 @@ public static class FileSaver
             ending = Path.GetExtension(original.Path);
         else if (given == name)
             return path; // It has the best free name already.
+        return Rename(path, name, ending);
+    }
+
+    /// <summary>A typed name is right already, unless the original was in its way, as when only capitals change.</summary>
+    private static string TakeTypedName(string path, string typed, OriginalFile original, string extension) =>
+        Path.GetFileName(original.Path).Equals(typed + extension, StringComparison.OrdinalIgnoreCase)
+        && !Path.GetFileName(path).Equals(typed + extension, StringComparison.Ordinal)
+            ? Rename(path, typed, extension) : path;
+
+    private static string Rename(string path, string name, string ending)
+    {
         for (var tries = 1; ; tries++)
         {
             try

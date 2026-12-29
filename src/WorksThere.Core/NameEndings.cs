@@ -18,7 +18,16 @@ public sealed record NameEndings(string Place, string Metadata)
     /// <summary>Replaces <see cref="Place"/> when the picture's width or height changed, or null if that makes no difference.</summary>
     public string? PlaceWhenResized { get; init; }
 
+    /// <summary>Takes the place of the original's name when the person typed one.</summary>
+    public string? Name { get; init; }
+
     public static NameEndings None { get; } = new("", "");
+
+    /// <summary>A name the person typed, which gets no endings.</summary>
+    public static NameEndings Exactly(string name) => None with { Name = name };
+
+    /// <summary>What the new file is called before any endings.</summary>
+    internal string StartFrom(string path) => Name ?? Path.GetFileNameWithoutExtension(path);
 
     public static NameEndings For(Destination destination, MetadataKinds removed, NameStyle style)
     {
