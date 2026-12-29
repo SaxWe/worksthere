@@ -73,13 +73,13 @@ public sealed class ReplaceTests : IDisposable
         return At(name);
     }
 
-    private void AssertReplaced(ConversionResult result, string original, byte[] before, string name)
+    private void AssertReplaced(ConversionResult result, string original, byte[] before, string name, bool keepsDetails = false)
     {
         Assert.True(result.ReplacedOriginal, result.Message);
         Assert.Equal((Outcome.Converted, At(name)), (result.Outcome, result.OutputPath));
         Assert.Equal([name], Names);
         Assert.Equal(before, File.ReadAllBytes(InBin(original)));
-        Assert.DoesNotContain("Secret", File.ReadAllText(At(name)));
+        Assert.Equal(keepsDetails, File.ReadAllText(At(name)).Contains("Secret"));
     }
 
     private void AssertKept(ConversionResult result, string original, byte[] before, string reason)
@@ -101,6 +101,14 @@ public sealed class ReplaceTests : IDisposable
         var path = Photo(name, name.EndsWith("webp") ? MagickFormat.WebP : MagickFormat.Jpeg);
         var before = File.ReadAllBytes(path);
         AssertReplaced(Run(To(DestinationKind.Everywhere), path), path, before, expected);
+    }
+
+    [Fact]
+    public void A_photo_can_be_replaced_and_keep_its_details()
+    {
+        var path = Photo("beach.webp", MagickFormat.WebP);
+        var before = File.ReadAllBytes(path);
+        AssertReplaced(Run(To(DestinationKind.Everywhere, MetadataKinds.None), path), path, before, "beach.jpg", keepsDetails: true);
     }
 
     [Fact]
@@ -264,8 +272,8 @@ public sealed class ReplaceTests : IDisposable
         Assert.Equal(["beach.mp4"], Names);
         Assert.Equal(before, File.ReadAllBytes(video));
 
-        // It says nothing about metadata, or the new file is inside another one.
-        Assert.False(Run(To(DestinationKind.FormatResize, MetadataKinds.None), video).ReplacedOriginal);
+        // The video already works as it is, and the photo's new file is inside another one.
+        Assert.Equal((Outcome.AlreadyWorks, false), Run(To(DestinationKind.FormatResize, MetadataKinds.None), video) is var same ? (same.Outcome, same.ReplacedOriginal) : default);
         var photo = Photo("photo.jpg");
         Run(To(DestinationKind.Email) with { Zip = true }, photo);
         Run(To(DestinationKind.FormatResize) with { Pdf = new(Combine: true) }, photo);

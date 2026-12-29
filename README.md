@@ -72,7 +72,7 @@ It opens HEIC, AVIF, JPG, PNG, WebP, TIFF, BMP, MP4, MOV, MKV, WebM, AVI, WMV, G
 <details>
 <summary>Settings, file names, what is left out for safety, and updates</summary>
 
-The cog on each one changes its settings, such as a size limit or the photo quality. Each social media site has
+Format/Resize shows a list of formats for each kind of file you added. The cog on each destination changes its settings, such as a size limit or the photo quality. Each social media site has
 its own, such as your Discord plan. Reddit doesn't publish a limit for photos, so none is applied there. The limits and where
 they come from are in [`SocialSite.cs`](src/WorksThere.Core/SocialSite.cs).
 
@@ -97,9 +97,9 @@ If the name is taken, a number is added. The original keeps its name, unless you
 
 New files go next to the originals, or to a WorksThere folder in Pictures if you choose that in Settings.
 
-"Replace the Original", under "Remove Metadata", moves the original to the Recycle Bin and gives the new file its name. `beach.mov`
+"Replace the Original" moves the original to the Recycle Bin and gives the new file its name. `beach.mov`
 becomes `beach.mp4`, with nothing added. It's off until you tick it. The original stays, with a note that says why, when the drive has no Recycle Bin
-or when something besides the metadata would be lost, such as the picture of a video that becomes an MP3, or the other pages of a TIFF.
+or when something would be lost, such as the picture of a video that becomes an MP3, or the other pages of a TIFF.
 
 Some things are left out on purpose, because a harmful file could use them. Rare old video formats, enormous pictures and
 endless spreadsheets aren't opened. Pictures that a document would get from the internet become links or are left out. In a CSV,

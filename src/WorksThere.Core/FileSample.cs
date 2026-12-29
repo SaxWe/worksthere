@@ -24,6 +24,7 @@ public sealed class FileSample
     private PhotoFormat? _photo;
     private int? _pages; // Only for PDFs.
     private bool _isDocument; // Spreadsheets, text and office files.
+    private string? _missingApp; // What to install before an office file can be opened.
     private readonly Dictionary<(PhotoFormat, PhotoQuality), double> _bytesPerPixel = [];
     private VideoInfo? _video;
     private bool _isTransparent;
@@ -51,6 +52,7 @@ public sealed class FileSample
             {
                 FileKind.Video or FileKind.Sound => TakeVideo(path, cancel),
                 FileKind.Pdf => TakePdf(path),
+                FileKind.Office when !OfficeApp.CanRead(path) => new(path, 0, 0) { _isDocument = true, _missingApp = OfficeApp.Missing(path) },
                 FileKind.Sheet or FileKind.Text or FileKind.Office => new(path, 0, 0) { _isDocument = true },
                 _ => TakePhoto(path),
             };
@@ -135,6 +137,13 @@ public sealed class FileSample
             ? PhotoFormat.Png
             : options.Pdf is not null && _pages is null ? PhotoFormat.Jpeg // The only kind a PDF keeps as it is.
             : options.PhotoFormatInUse;
+
+    /// <summary>True when an app was missing when this file was looked at. It may have been installed since.</summary>
+    public bool MissesApp => _missingApp is not null;
+
+    /// <summary>What to install before this file can become what the choices ask for, with a page that helps, or null.</summary>
+    public (string Message, string Link)? MissingAppFor(BatchOptions options) =>
+        _missingApp is { } message && options.NeedsOffice(_path) ? (message, OfficeApp.Link) : null;
 
     /// <summary>True when an estimate for these choices needs <see cref="Measure(BatchOptions, CancellationToken)"/> first.</summary>
     public bool NeedsMeasuring(BatchOptions options)

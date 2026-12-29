@@ -133,6 +133,8 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
             Pick(DestinationKind.Everywhere);
             var hasOffice = await Task.Run(FileFacts.CanReadOfficeFiles);
             await AddAsync(Sample("Documents", "Word letter.docx"), Sample("Documents", "PowerPoint slides.pptx"));
+            if (!hasOffice)
+                await Until(() => model.Files.All(f => f.HasProblem && f.Link is not null), 60, "The list should say what they need before converting.");
             await model.ConvertCommand.ExecuteAsync(null);
             if (hasOffice)
             {
@@ -518,6 +520,17 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
             return Outcome();
         });
         model.RemoveMetadata = false;
+        await Check("The original is replaced without removing its details", async () =>
+        {
+            _undo = () => model.ReplaceOriginals = false;
+            model.ReplaceOriginals = true;
+            await AddAsync(Sample("Photos", "HEIC photo.heic"));
+            await model.ConvertCommand.ExecuteAsync(null);
+            Expect(model.Files[0].State == FileState.Done && model.Files[0].Name == "HEIC photo.jpg", Outcome());
+            Expect(FileFacts.Read(model.Files[0].Path).HasDetails, "The new file lost them.");
+            Expect(Directory.GetFiles(Path.GetDirectoryName(model.Files[0].Path)!).Length == 1, "The original is still there.");
+            return Outcome();
+        });
         await Check("Details stay when it's off", async () =>
         {
             Expect((await ConvertAsync(Sample("Photos", "HEIC photo.heic")))[0].HasDetails, "The new file lost them.");

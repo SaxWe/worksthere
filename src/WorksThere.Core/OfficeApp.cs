@@ -47,7 +47,7 @@ internal static class OfficeApp
                 throw new DocumentException("This file has a password. Open it in the app it was made with and save a copy without one.");
         }
         if (makers.Count == 0)
-            throw new DocumentException($"This needs {(IsSlides(path) ? "Microsoft PowerPoint" : "Microsoft Word")} or LibreOffice on this PC. LibreOffice is free. Install it, then convert again.") { Link = Link };
+            throw new DocumentException(Missing(path)) { Link = Link };
 
         // They get a copy, so nothing happens to the original and no extra files appear beside it.
         using var scratch = new ScratchFolder();
@@ -63,6 +63,10 @@ internal static class OfficeApp
         }
         throw new DocumentException("This file couldn't be opened. It may be damaged, or have a password.");
     }
+
+    /// <summary>Says what to install when nothing on this PC can open the file.</summary>
+    internal static string Missing(string path) =>
+        $"This needs {(IsSlides(path) ? "Microsoft PowerPoint" : "Microsoft Word")} or LibreOffice on this PC. LibreOffice is free. Install it, then convert this file.";
 
     private static bool IsPdf(string path) => Path.GetExtension(path) == PdfFormat.Extension;
 
