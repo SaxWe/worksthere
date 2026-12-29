@@ -112,6 +112,72 @@ public sealed class MainWindowTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task A_name_in_the_list_can_be_clicked_and_changed()
+    {
+        var (window, model) = Open();
+        await model.AddPathsAsync([Sample("IMG_4021.HEIC"), Sample("IMG_4022.HEIC")]);
+        model.SelectedDestination = Get(model, DestinationKind.Social);
+        var file = model.Files[0];
+
+        T Part<T>(FileItem of) where T : Control
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            return window.GetVisualDescendants().OfType<T>().Single(c => c.Classes.Contains("name") && c.DataContext == of);
+        }
+        void Press(Control control, Point? at = null)
+        {
+            var point = control.TranslatePoint(at ?? new Point(8, 8), window)!.Value;
+            window.MouseDown(point, Avalonia.Input.MouseButton.Left);
+            window.MouseUp(point, Avalonia.Input.MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+        }
+        void Key(Avalonia.Input.Key key, Avalonia.Input.PhysicalKey physical)
+        {
+            window.KeyPress(key, Avalonia.Input.RawInputModifiers.None, physical, null);
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        // Clicking selects the whole name, so typing replaces it.
+        Press(Part<Button>(file));
+        Assert.True(file.IsNaming);
+        Assert.Equal("IMG_4021", file.TypedName);
+        Assert.True(Part<TextBox>(file).IsFocused);
+        window.KeyTextInput("Beach: day 1");
+        Assert.True(file.NameProblem);
+        Capture(window, "5-name-typing");
+        Key(Avalonia.Input.Key.Enter, Avalonia.Input.PhysicalKey.Enter);
+        Assert.Equal((false, "Beach day 1"), (file.IsNaming, file.ShownName));
+        Assert.True(Part<Button>(file).IsFocused);
+
+        // Escape keeps the name there was.
+        Press(Part<Button>(file));
+        window.KeyTextInput("Oops");
+        Key(Avalonia.Input.Key.Escape, Avalonia.Input.PhysicalKey.Escape);
+        Assert.Equal((false, "Beach day 1"), (file.IsNaming, file.ShownName));
+
+        await model.ConvertCommand.ExecuteAsync(null);
+        Assert.Equal(["Beach day 1.jpg", "IMG_4022_discord.jpg"], model.Files.Select(f => Path.GetFileName(f.OutputPath)));
+        Assert.True(File.Exists(Path.Combine(_folder, "IMG_4021.HEIC")));
+        Capture(window, "5-name-changed");
+
+        // A new name only needs that file again. Pressing an empty spot finishes it, also when Convert is off.
+        Press(Part<Button>(model.Files[1]));
+        window.KeyTextInput("Sunset.jpg");
+        Press(window.FindControl<Border>("DropArea")!, new Point(200, 400));
+        Assert.Equal("Sunset", model.Files[1].NewName);
+        Assert.Equal([FileState.Done, FileState.Waiting], model.Files.Select(f => f.State));
+
+        // Pressing Convert keeps what is in the box, and an empty box brings back the usual name.
+        model.RenameCommand.Execute(file);
+        file.TypedName = " ";
+        await model.ConvertCommand.ExecuteAsync(null);
+        Assert.False(file.IsRenamed);
+        Assert.Equal(["IMG_4021_discord.jpg", "Sunset.jpg"], model.Files.Select(f => Path.GetFileName(f.OutputPath)));
+        await model.FinishAsync();
+    }
+
+    [AvaloniaFact]
     public async Task Folders_are_searched_and_other_files_are_mentioned()
     {
         var (_, model) = Open();
@@ -1530,6 +1596,22 @@ public sealed class MainWindowTests : IDisposable
         for (var i = 0; i < 400 && model.Files[0].Sample is null; i++)
             await Task.Delay(20, TestContext.Current.CancellationToken);
         Assert.InRange(model.Files[0].Sample!.Duration!.Value.TotalSeconds, 1.9, 2.2);
+    }
+
+    [AvaloniaFact]
+    public async Task A_typed_name_and_replacing_work_together()
+    {
+        var (_, model) = Open(new AppSettings { RemoveMetadata = true, ReplaceOriginals = true });
+        await model.AddPathsAsync([Sample("photo.heic")]);
+        var file = model.Files[0];
+        model.RenameCommand.Execute(file);
+        file.TypedName = "Beach";
+        await model.ConvertCommand.ExecuteAsync(null);
+
+        Assert.Equal(["Beach.jpg"], Directory.GetFiles(_folder).Select(Path.GetFileName));
+        Assert.Equal(("Beach.jpg", "Beach.jpg", false, FileState.Done), (file.Name, file.ShownName, file.IsRenamed, file.State));
+        Assert.Contains("replaced the original", file.Status);
+        await model.FinishAsync();
     }
 
     [AvaloniaFact]

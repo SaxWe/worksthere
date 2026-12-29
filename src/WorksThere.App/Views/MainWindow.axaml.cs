@@ -5,6 +5,8 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using WorksThere.App.ViewModels;
 using WorksThere.Core;
 
@@ -18,6 +20,7 @@ public sealed partial class MainWindow : Window, IFeedbackWindow
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DragLeaveEvent, (_, _) => ShowDropping(false));
         AddHandler(DragDrop.DropEvent, OnDrop);
+        AddHandler(PointerPressedEvent, OnPressed, RoutingStrategies.Tunnel);
     }
 
     /// <summary>Closing during a conversion cancels it cleanly first.</summary>
@@ -85,6 +88,45 @@ public sealed partial class MainWindow : Window, IFeedbackWindow
     }
 
     private MainViewModel? Model => DataContext as MainViewModel;
+
+    // The box can only take the keyboard once it's on screen.
+    private void OnNameBoxChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == IsVisibleProperty && sender is TextBox { IsVisible: true } box)
+            Dispatcher.UIThread.Post(() =>
+            {
+                box.Focus();
+                box.SelectAll();
+            }, DispatcherPriority.Input);
+    }
+
+    private void OnNameKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Enter or Key.Escape) || (sender as Control)?.DataContext is not FileItem file)
+            return;
+        e.Handled = true;
+        if (e.Key == Key.Enter)
+            file.FinishNaming();
+        else
+            file.CancelNaming();
+        // Back to the name, so the keyboard doesn't lose its place in the list.
+        var name = (sender as Control)?.GetVisualParent()?.GetVisualChildren().OfType<Button>().FirstOrDefault(b => b.Classes.Contains("name"));
+        Dispatcher.UIThread.Post(() => name?.Focus(), DispatcherPriority.Input);
+    }
+
+    private void OnNameLeft(object? sender, RoutedEventArgs e)
+    {
+        // A right-click menu, or another window, takes the keyboard only for a moment.
+        if (sender is TextBox { DataContext: FileItem file, ContextFlyout: not { IsOpen: true } } && IsActive)
+            file.FinishNaming();
+    }
+
+    // A press on an empty spot doesn't move the keyboard away from the box, but it does mean the name is finished.
+    private void OnPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if ((e.Source as Visual)?.FindAncestorOfType<TextBox>(includeSelf: true) is not { } box || !box.Classes.Contains("name"))
+            Model?.FinishNaming();
+    }
 
     // The panel scrolls when it's taller than the window, so every choice can be reached on a small screen.
     private void OnCardSettingsOpening(object? sender, EventArgs e)

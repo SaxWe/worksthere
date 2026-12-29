@@ -3,6 +3,7 @@
         xmlns:vm="using:WorksThere.App.ViewModels"
         xmlns:views="using:WorksThere.App.Views"
         xmlns:theme="using:WorksThere.App.Theme"
+        xmlns:core="using:WorksThere.Core"
         x:Class="WorksThere.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="WorksThere"
@@ -49,8 +50,25 @@
                   <DataTemplate x:DataType="vm:FileItem">
                     <Grid ColumnDefinitions="*,Auto,Auto" Margin="12,8,6,8">
                       <StackPanel Spacing="2" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"
-                                   ToolTip.Tip="{Binding Path}" />
+                        <Button Classes="name" IsVisible="{Binding !IsNaming}" ToolTip.Tip="{Binding NameTip}"
+                                AutomationProperties.Name="{Binding ShownName, StringFormat='Change Name, {0}'}"
+                                Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).RenameCommand}"
+                                CommandParameter="{Binding}">
+                          <TextBlock Text="{Binding ShownName}" TextTrimming="CharacterEllipsis" />
+                        </Button>
+                        <TextBox Classes="name" IsVisible="{Binding IsNaming}" Text="{Binding TypedName}"
+                                 MaxLength="{x:Static core:FileNames.LongestTyped}" AutomationProperties.Name="New File Name"
+                                 PropertyChanged="OnNameBoxChanged" KeyDown="OnNameKey" LostFocus="OnNameLeft" />
+                        <TextBlock Classes="quiet problem" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                                   Text="Windows doesn't allow \ / : * ? &quot; &lt; &gt; | in names, so they'll be left out.">
+                          <TextBlock.IsVisible>
+                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                              <Binding Path="IsNaming" />
+                              <Binding Path="NameProblem" />
+                            </MultiBinding>
+                          </TextBlock.IsVisible>
+                        </TextBlock>
+                        <TextBlock Classes="quiet" IsVisible="{Binding IsRenamed}" Text="{Binding RenamedFrom}" TextTrimming="CharacterEllipsis" />
                         <TextBlock Classes="quiet" Classes.problem="{Binding IsFailed}"
                                    Text="{Binding Status}" TextWrapping="Wrap" />
                         <ProgressBar Value="{Binding Progress}" IsVisible="{Binding IsWorking}"

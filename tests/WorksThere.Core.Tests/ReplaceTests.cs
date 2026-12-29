@@ -133,6 +133,56 @@ public sealed class ReplaceTests : IDisposable
     }
 
     [Theory]
+    [InlineData("a.webp", "Trip", "Trip.jpg")]
+    [InlineData("a.jpeg", "Trip", "Trip.jpg")]
+    [InlineData("beach.jpg", "Beach", "Beach.jpg")] // Windows sees one name here.
+    public void A_typed_name_wins_and_the_original_still_goes(string name, string typed, string expected)
+    {
+        var path = Photo(name, name.EndsWith("webp") ? MagickFormat.WebP : MagickFormat.Jpeg);
+        var before = File.ReadAllBytes(path);
+        AssertReplaced(RunNamed(name.EndsWith("webp") ? To(DestinationKind.Everywhere) : ToDiscord(), path, typed), path, before, expected);
+    }
+
+    [Fact]
+    public void A_typed_name_that_is_taken_gets_a_number()
+    {
+        var path = Photo("a.jpg");
+        File.WriteAllText(At("Trip.jpg"), "someone else's");
+        var result = RunNamed(To(DestinationKind.Everywhere), path, "Trip");
+        Assert.Equal((true, At("Trip (2).jpg")), (result.ReplacedOriginal, result.OutputPath));
+        Assert.Equal(["Trip (2).jpg", "Trip.jpg"], Names);
+        Assert.Equal("someone else's", File.ReadAllText(At("Trip.jpg")));
+    }
+
+    [Fact]
+    public void A_typed_name_keeps_an_original_that_cant_go_to_the_bin()
+    {
+        var path = Photo("usb a.jpg");
+        var before = File.ReadAllBytes(path);
+        var result = RunNamed(To(DestinationKind.Everywhere), path, "Trip");
+        AssertKept(result, path, before, "this drive has no Recycle Bin for it");
+        Assert.Equal(At("Trip.jpg"), result.OutputPath);
+    }
+
+    [Fact]
+    public void A_file_that_needs_no_converting_only_gets_the_typed_name()
+    {
+        var path = At("notes.txt");
+        File.WriteAllText(path, "Hello");
+        var before = File.ReadAllBytes(path);
+        var result = RunNamed(To(DestinationKind.Everywhere), path, "Trip");
+        AssertReplaced(result, path, before, "Trip.txt");
+        Assert.Equal(before, File.ReadAllBytes(result.OutputPath!));
+    }
+
+    private static ConversionResult RunNamed(BatchOptions options, string path, string name)
+    {
+        ConversionResult? result = null;
+        BatchConverter.Run([path], options, _ => { }, (_, r) => result = r, TestContext.Current.CancellationToken, names: [name]);
+        return result!;
+    }
+
+    [Theory]
     [InlineData("usb beach.jpg", "this drive has no Recycle Bin for it")]
     [InlineData("busy beach.jpg", "Windows couldn't move it to the Recycle Bin. Another program may be using it")]
     public void The_original_stays_when_it_cant_go_to_the_bin(string name, string reason)
