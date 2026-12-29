@@ -75,6 +75,40 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
 
     public void CancelNaming() => IsNaming = false;
 
+    /// <summary>The folder picked for this file's new file, or null for the usual one.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOwnFolder))]
+    public partial string? SaveFolder { get; private set; }
+
+    public bool HasOwnFolder => SaveFolder is not null;
+
+    /// <summary>False when the choice is off, or when this file goes in the zip or PDF of another one.</summary>
+    [ObservableProperty]
+    public partial bool ShowsFolder { get; private set; }
+
+    /// <summary>Where the new file goes.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FolderTip))]
+    public partial string FolderText { get; private set; } = "";
+
+    public string FolderTip => $"{FolderText}\nClick to choose another folder.";
+
+    /// <param name="usual">The folder from Settings, or null for the original's.</param>
+    public void ShowFolder(bool isShown, string? usual)
+    {
+        ShowsFolder = isShown;
+        FolderText = SaveFolder ?? usual ?? System.IO.Path.GetDirectoryName(Path) ?? "";
+    }
+
+    /// <summary>Saves this file somewhere else, or in the usual folder with null. A finished file needs saving again.</summary>
+    public void SaveIn(string? folder)
+    {
+        if (folder == SaveFolder)
+            return;
+        SaveFolder = folder;
+        Reset();
+    }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsFailed), nameof(HasProblem), nameof(CanPreview), nameof(IsWorking), nameof(CanShow), nameof(CanTrim))]
     public partial FileState State { get; private set; }
@@ -323,6 +357,7 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
         Name = System.IO.Path.GetFileName(path);
         Length = length;
         NewName = null; // It has that name now.
+        SaveFolder = null; // And it's in that folder.
         TrimStart = TrimEnd = "";
         Crop = null;
         (_ownFix, _wantsShape) = (null, false);

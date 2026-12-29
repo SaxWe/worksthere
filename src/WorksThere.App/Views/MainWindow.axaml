@@ -75,6 +75,23 @@
                         <TextBlock Classes="quiet" IsVisible="{Binding IsRenamed}" Text="{Binding RenamedFrom}" TextTrimming="CharacterEllipsis" />
                         <TextBlock Classes="quiet" Classes.problem="{Binding HasProblem}"
                                    Text="{Binding Status}" TextWrapping="Wrap" />
+                        <DockPanel IsVisible="{Binding ShowsFolder}" HorizontalAlignment="Left"
+                                   IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsIdle}">
+                          <Button DockPanel.Dock="Right" Classes="folder" Margin="2,-2,0,-2" IsVisible="{Binding HasOwnFolder}"
+                                  ToolTip.Tip="Saves this file in the usual folder again." AutomationProperties.Name="Use the Usual Folder"
+                                  Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).UseUsualFolderCommand}"
+                                  CommandParameter="{Binding}">
+                            <TextBlock Classes="quiet" Text="Undo" />
+                          </Button>
+                          <Button Classes="folder" ToolTip.Tip="{Binding FolderTip}" Click="OnChooseFolder"
+                                  AutomationProperties.Name="{Binding FolderText, StringFormat='Change Folder, {0}'}">
+                            <DockPanel>
+                              <PathIcon Data="{StaticResource FolderIcon}" Width="13" Height="13" Margin="0,0,7,0"
+                                        Foreground="{DynamicResource QuietInkBrush}" />
+                              <TextBlock Classes="quiet" Text="{Binding FolderText}" TextTrimming="PathSegmentEllipsis" />
+                            </DockPanel>
+                          </Button>
+                        </DockPanel>
                         <ProgressBar Value="{Binding Progress}" IsVisible="{Binding IsWorking}"
                                      IsIndeterminate="{Binding !HasLength}" Margin="0,4,12,2"
                                      AutomationProperties.Name="{Binding Name}" />

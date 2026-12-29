@@ -95,6 +95,20 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
             Expect(File.Exists(file.Path), "The original is gone.");
             return "My holiday day 1.jpg";
         });
+        await Check("One file can get its own folder", async () =>
+        {
+            _undo = () => model.ChoosesFolders = false;
+            model.ChoosesFolders = true;
+            Pick(DestinationKind.Everywhere);
+            await AddAsync(Sample("Photos", "HEIC photo.heic"), Sample("Photos", "HEIF photo.heif"));
+            var folder = Directory.CreateDirectory(Path.Combine(work, "My Own Folder")).FullName;
+            model.ChooseFolder(model.Files[0], folder);
+            Picture("own-folder");
+            await model.ConvertCommand.ExecuteAsync(null);
+            Expect(Path.GetDirectoryName(model.Files[0].OutputPath) == folder, "It was saved somewhere else.");
+            Expect(Path.GetDirectoryName(model.Files[1].OutputPath) == Path.GetDirectoryName(model.Files[1].Path), "The other file moved too.");
+            return Outcome();
+        });
         await Check("Files can be removed, and the list cleared", async () =>
         {
             await AddAsync(Sample("Photos", "HEIC photo.heic"), Sample("Photos", "JPG photo.jpg"));
