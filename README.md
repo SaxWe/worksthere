@@ -72,7 +72,7 @@ It opens HEIC, AVIF, JPG, PNG, WebP, TIFF, BMP, MP4, MOV, MKV, WebM, AVI, WMV, G
 <details>
 <summary>Settings, file names, what is left out for safety, and updates</summary>
 
-The cog on each one changes its settings, such as a size limit or the photo quality. Each social media site has
+Format/Resize shows a list of formats for each kind of file you added. The cog on each destination changes its settings, such as a size limit or the photo quality. Each social media site has
 its own, such as your Discord plan. Reddit doesn't publish a limit for photos, so none is applied there. The limits and where
 they come from are in [`SocialSite.cs`](src/WorksThere.Core/SocialSite.cs).
 

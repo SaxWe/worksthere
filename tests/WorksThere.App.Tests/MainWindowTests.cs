@@ -105,7 +105,7 @@ public sealed class MainWindowTests : IDisposable
 
         Assert.True(File.Exists(Path.Combine(_folder, "IMG_4021.jpg")));
         Assert.Equal([FileState.Done, FileState.Done, FileState.Failed], model.Files.Select(f => f.State));
-        Assert.Equal("2 files are ready. 1 couldn't be converted.", model.Notice);
+        Assert.Equal("2 files converted. 1 couldn't be converted.", model.Notice);
         Assert.True(model.IsIdle);
         Assert.Equal("Convert 1 File", model.ConvertLabel); // Only the failed one is left to try.
         Capture(window, "3-done");
@@ -201,7 +201,7 @@ public sealed class MainWindowTests : IDisposable
         await model.AddPathsAsync([Sample("id.heic")]);
         var card = Get(model, DestinationKind.FormatResize);
         window.GetVisualDescendants().OfType<ListBox>().Single().SelectedItem = card;
-        Assert.Equal("JPG, high quality", card.Description);
+        Assert.Equal("High quality", card.Description);
         Assert.False(card.SizeProblem || card.PixelProblem);
         await model.ConvertCommand.ExecuteAsync(null);
         Assert.True(File.Exists(Path.Combine(_folder, "id_converted.jpg")));
@@ -211,7 +211,7 @@ public sealed class MainWindowTests : IDisposable
         card.Resolution = "Custom";
         card.WidthText = "240";
         Assert.Equal((300_000, new PictureLimit(Width: 240)), (card.LimitBytes!.Value, card.PickedResolution));
-        Assert.Equal("JPG, high quality, under 300 KB each, up to 240 pixels wide", card.Description);
+        Assert.Equal("High quality, under 300 KB each, up to 240 pixels wide", card.Description);
         Assert.Equal(FileState.Waiting, model.Files[0].State); // The new limits need a new file.
         await model.ConvertCommand.ExecuteAsync(null);
         Assert.True(File.Exists(Path.Combine(_folder, "id_resized.jpg")));
@@ -246,11 +246,11 @@ public sealed class MainWindowTests : IDisposable
         Assert.Equal("Highest", Get(model, DestinationKind.Everywhere).Quality);
         Assert.Equal(7_500_000, Get(model, DestinationKind.Email).LimitBytes);
         var format = Get(model, DestinationKind.FormatResize);
-        Assert.Equal("WebP, low quality", format.Description);
+        Assert.Equal("Low quality", format.Description);
         format.Format = "PNG";
         Assert.True(format.AsksQuality); // For videos.
         Assert.Contains("PNG keeps every detail", format.Hint);
-        Assert.Equal("PNG", format.Description);
+        Assert.Equal("", format.Description); // PNG keeps every detail, and its name is in the list below.
         format.VideoKind = "GIF Without Sound";
         format.SoundKind = "WAV"; // Quality still matters for MP3.
         Assert.False(format.AsksQuality);
@@ -266,7 +266,7 @@ public sealed class MainWindowTests : IDisposable
         Assert.Contains("Telegram", social.SiteNames);
         Assert.Contains("X (formerly Twitter)", social.SiteNames);
         var cog = window.GetVisualDescendants().OfType<Button>().Single(b => b.Flyout is not null && b.DataContext == social);
-        var sites = window.GetVisualDescendants().OfType<ComboBox>().Single(c => c.IsVisible && c.DataContext == social);
+        var sites = window.GetVisualDescendants().OfType<ComboBox>().Single(c => c.IsEffectivelyVisible && c.DataContext == social);
 
         social.Choice = "Nitro Basic (50 MB)";
         Assert.Equal(49_000_000, social.LimitBytes);
@@ -391,7 +391,7 @@ public sealed class MainWindowTests : IDisposable
         }
         // Opening the panels must not change anything.
         Assert.Equal("Under 19 MB each", Get(model, DestinationKind.Social).Description);
-        Assert.Equal("JPG, high quality", Get(model, DestinationKind.FormatResize).Description);
+        Assert.Equal("High quality", Get(model, DestinationKind.FormatResize).Description);
     }
 
     [AvaloniaFact]
@@ -571,7 +571,7 @@ public sealed class MainWindowTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_folder, "notes_converted.epub")));
         Assert.Contains("password", model.Files[2].Status);
         Capture(window, "5-documents");
-        model.Files[2].Finish(ConversionResult.Fail("This needs Microsoft Word or LibreOffice on this PC. LibreOffice is free. Install it, then convert again.") with { Link = "https://www.libreoffice.org" });
+        model.Files[2].Finish(ConversionResult.Fail("This needs Microsoft Word or LibreOffice on this PC. LibreOffice is free. Install it, then convert this file.") with { Link = "https://www.libreoffice.org" });
         Capture(window, "5-office");
     }
 
@@ -923,7 +923,7 @@ public sealed class MainWindowTests : IDisposable
         Assert.True(social.AsksVideoKind);
         social.VideoKind = "GIF Without Sound";
         await model.ConvertCommand.ExecuteAsync(null);
-        Assert.Equal("2 files are ready.", model.Notice);
+        Assert.Equal("2 files converted.", model.Notice);
         Assert.True(File.Exists(Path.Combine(_folder, "a_discord.jpg")));
         Assert.True(File.Exists(Path.Combine(_folder, "clip_discord.gif")));
         Assert.Matches(@"^[\d.,]+ [KM]B → [\d.,]+ [KM]B, saved as clip_discord.gif", model.Files[1].Status);
@@ -948,7 +948,8 @@ public sealed class MainWindowTests : IDisposable
         for (var i = 0; i < 200 && model.Files.Any(f => f.Sample is null); i++)
             await Task.Delay(50, TestContext.Current.CancellationToken);
         Assert.Equal([false, true], model.Files.Select(f => f.NeedsFix));
-        Assert.EndsWith("already works there", model.Files[1].Status); // Nothing is cropped unasked.
+        Assert.EndsWith("right format and size", model.Files[1].Status); // Nothing is cropped unasked.
+        Assert.Equal("X would crop this.", model.Files[1].FixNote);
 
         model.Files[1].FixName = "Add Borders";
         Assert.Contains("→ about", model.Files[1].Status);
@@ -1534,10 +1535,111 @@ public sealed class MainWindowTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task The_format_card_lists_a_format_for_each_kind_of_file()
+    {
+        var (window, model) = Open();
+        var card = Get(model, DestinationKind.FormatResize);
+        string[] Lists()
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            return [.. Boxes().Select(b => Avalonia.Automation.AutomationProperties.GetName(b)!)];
+        }
+        IEnumerable<ComboBox> Boxes() => window.GetVisualDescendants().OfType<ComboBox>()
+            .Where(b => b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b)?.EndsWith(" Format") == true);
+        Assert.Equal(["Photos Format"], Lists()); // Where to pick one shows before there are any files.
+
+        string Empty(string name)
+        {
+            var path = Path.Combine(_folder, name);
+            File.WriteAllText(path, "x");
+            return path;
+        }
+        await model.AddPathsAsync([Empty("a.mp4"), Empty("b.mp3")]);
+        Assert.Equal(["Videos Format", "Sound Format"], Lists());
+        await model.AddPathsAsync([Empty("c.pdf"), Empty("d.csv"), Empty("e.md")]);
+        Assert.Equal(["Photos Format", "Videos Format", "Sound Format", "Sheets Format", "Text Format"], Lists());
+        Capture(window, "2-formats");
+
+        // Picking a format on the card picks the card too.
+        Assert.NotEqual(card, model.SelectedDestination);
+        Boxes().First().SelectedItem = "PNG";
+        Assert.Equal((card, PhotoFormat.Png), (model.SelectedDestination, card.PickedFormat));
+        model.ClearCommand.Execute(null);
+        Assert.Equal(["Photos Format"], Lists());
+    }
+
+    [AvaloniaFact]
+    public async Task Files_that_cant_go_there_say_so_before_converting()
+    {
+        var (window, model) = Open();
+        var song = Path.Combine(_folder, "song.mp3");
+        File.WriteAllText(song, "x");
+        await model.AddPathsAsync([Sample("a.heic"), song]);
+        var social = Get(model, DestinationKind.Social);
+        model.SelectedDestination = social;
+        social.Site = "Instagram";
+        Assert.Equal([false, true], model.Files.Select(f => f.HasProblem));
+        Assert.Equal("Instagram doesn't take sound files, only photos and videos.", model.Files[1].Status);
+        Capture(window, "2-problem");
+        social.Site = "Discord";
+        Assert.All(model.Files, f => Assert.False(f.HasProblem));
+        Assert.DoesNotContain("Instagram", model.Files[1].Status);
+
+        // Someone without Word sees the button for LibreOffice right away.
+        var file = model.Files[0];
+        file.Expect(null, false, "This needs Microsoft Word", "https://example.com");
+        Assert.Equal((true, false, "https://example.com"), (file.HasProblem, file.IsFailed, file.Link));
+        file.Reset();
+        Assert.Equal((false, null), (file.HasProblem, file.Link));
+    }
+
+    [AvaloniaFact]
+    public async Task The_message_says_which_files_have_no_new_one()
+    {
+        string Jpg(string name)
+        {
+            var path = Path.Combine(_folder, name);
+            using var image = new ImageMagick.MagickImage(ImageMagick.MagickColors.Teal, 600, 400);
+            image.Write(path);
+            return path;
+        }
+        var (_, model) = Open();
+        await model.AddPathsAsync([Jpg("a.jpg")]);
+        await model.ConvertCommand.ExecuteAsync(null);
+        Assert.Equal("This file already works, so use the original.", model.Notice);
+
+        await model.AddPathsAsync([Sample("b.heic")]);
+        model.SelectedDestination.Quality = "Highest"; // Everything starts over.
+        await model.ConvertCommand.ExecuteAsync(null);
+        Assert.Equal("1 file converted. 1 already works, so use the original.", model.Notice);
+
+        model.RemoveCommand.Execute(model.Files[1]);
+        await model.AddPathsAsync([Jpg("c.jpg")]);
+        model.SelectedDestination.Quality = "High";
+        await model.ConvertCommand.ExecuteAsync(null);
+        Assert.Equal("These 2 files already work, so use the originals.", model.Notice);
+    }
+
+    [AvaloniaFact]
+    public void The_window_fits_on_a_small_screen()
+    {
+        var window = new MainWindow();
+        window.FitIn(new(1280, 672)); // A full HD laptop at 150%, without the taskbar.
+        Assert.Equal((960, 632), (window.Width, window.Height));
+        window.FitIn(new(1093, 566)); // 1366 x 768 at 125%.
+        Assert.Equal((526, 526), (window.MinHeight, window.Height));
+        window = new MainWindow();
+        window.FitIn(new(2560, 1392));
+        Assert.Equal((960, 700, 600), (window.Width, window.Height, window.MinHeight));
+    }
+
+    [AvaloniaFact]
     public void Metadata_choices_stay_sensible()
     {
         var (window, model) = Open();
         Assert.False(model.RemoveMetadata);
+        Assert.Equal("Hidden details, such as where a photo was taken.", model.MetadataSummary);
         model.RemoveMetadata = true;
         Assert.Contains("every hidden detail", model.MetadataSummary);
 

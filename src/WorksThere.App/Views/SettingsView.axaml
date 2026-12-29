@@ -42,7 +42,7 @@
         </RadioButton>
 
         <TextBlock Classes="heading" Text="File Names" Margin="0,10,0,0" />
-        <TextBlock TextWrapping="Wrap" Text="Choose what a new file is called. The examples are for “example.heic” sent on Discord with its metadata removed." />
+        <TextBlock TextWrapping="Wrap" Text="Choose what a new file is called. The examples are for “example.heic” made for Discord with its metadata removed." />
         <RadioButton GroupName="Names" IsChecked="{Binding UsesFullNames}">
           <StackPanel Spacing="1">
             <TextBlock Text="Full Endings" />
@@ -61,7 +61,7 @@
             <TextBlock Classes="quiet" Text="example.jpg" />
           </StackPanel>
         </RadioButton>
-        <TextBlock Classes="quiet" TextWrapping="Wrap" Text="If a name is already taken, a number is added, such as “example (2).jpg”. Nothing is ever replaced." />
+        <TextBlock Classes="quiet" TextWrapping="Wrap" Text="If a name is already taken, a number is added, such as “example (2).jpg”. An original is only replaced if you tick Replace the Original." />
       </StackPanel>
     </ScrollViewer>
 

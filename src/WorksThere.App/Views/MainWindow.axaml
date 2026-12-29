@@ -54,7 +54,11 @@
                                 AutomationProperties.Name="{Binding ShownName, StringFormat='Change Name, {0}'}"
                                 Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).RenameCommand}"
                                 CommandParameter="{Binding}">
-                          <TextBlock Text="{Binding ShownName}" TextTrimming="CharacterEllipsis" />
+                          <DockPanel>
+                            <PathIcon DockPanel.Dock="Right" Data="{StaticResource PencilIcon}" Width="12" Height="12" Margin="7,0,0,0"
+                                      Foreground="{DynamicResource QuietInkBrush}" />
+                            <TextBlock Text="{Binding ShownName}" TextTrimming="CharacterEllipsis" />
+                          </DockPanel>
                         </Button>
                         <TextBox Classes="name" IsVisible="{Binding IsNaming}" Text="{Binding TypedName}"
                                  MaxLength="{x:Static core:FileNames.LongestTyped}" AutomationProperties.Name="New File Name"
@@ -69,13 +73,13 @@
                           </TextBlock.IsVisible>
                         </TextBlock>
                         <TextBlock Classes="quiet" IsVisible="{Binding IsRenamed}" Text="{Binding RenamedFrom}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Classes="quiet" Classes.problem="{Binding IsFailed}"
+                        <TextBlock Classes="quiet" Classes.problem="{Binding HasProblem}"
                                    Text="{Binding Status}" TextWrapping="Wrap" />
                         <ProgressBar Value="{Binding Progress}" IsVisible="{Binding IsWorking}"
                                      IsIndeterminate="{Binding !HasLength}" Margin="0,4,12,2"
                                      AutomationProperties.Name="{Binding Name}" />
                         <TextBlock Classes="quiet" IsVisible="{Binding IsTrimmed}" Text="{Binding TrimText}" />
-                        <StackPanel IsVisible="{Binding NeedsFix}" Orientation="Horizontal" Spacing="8" Margin="0,4,0,2"
+                        <WrapPanel IsVisible="{Binding NeedsFix}" ItemSpacing="8" LineSpacing="4" Margin="0,4,8,2"
                                     IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsIdle}">
                           <TextBlock Classes="quiet" Text="{Binding FixNote}" VerticalAlignment="Center" />
                           <ComboBox ItemsSource="{Binding FixNames}" SelectedItem="{Binding FixName}" IsVisible="{Binding ChoosesFix}"
@@ -83,7 +87,7 @@
                           <Button Classes="plain" Content="Adjust Crop" IsVisible="{Binding CanPlaceCrop}"
                                   Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenCropCommand}"
                                   CommandParameter="{Binding}" />
-                        </StackPanel>
+                        </WrapPanel>
                       </StackPanel>
                       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Classes="plain" Content="{Binding CopyText}" Click="OnCopyDetails"
@@ -151,11 +155,37 @@
                   <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Spacing="1">
                       <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
-                      <TextBlock Classes="quiet" Text="{Binding Description}" TextWrapping="Wrap" />
+                      <TextBlock Classes="quiet" Text="{Binding Description}" TextWrapping="Wrap"
+                                 IsVisible="{Binding Description, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                      <Grid ColumnDefinitions="64,*" IsVisible="{Binding ListsPhotos}" Margin="0,6,0,0">
+                        <TextBlock Text="Photos" VerticalAlignment="Center" />
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding FormatNames}" SelectedItem="{Binding Format}" DropDownOpened="OnCardListOpened"
+                                  HorizontalAlignment="Stretch" AutomationProperties.Name="Photos Format" />
+                      </Grid>
+                      <Grid ColumnDefinitions="64,*" IsVisible="{Binding ListsVideos}" Margin="0,6,0,0">
+                        <TextBlock Text="Videos" VerticalAlignment="Center" />
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding VideoKindNames}" SelectedItem="{Binding VideoKind}" DropDownOpened="OnCardListOpened"
+                                  HorizontalAlignment="Stretch" AutomationProperties.Name="Videos Format" />
+                      </Grid>
+                      <Grid ColumnDefinitions="64,*" IsVisible="{Binding ListsSound}" Margin="0,6,0,0">
+                        <TextBlock Text="Sound" VerticalAlignment="Center" />
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding SoundKindNames}" SelectedItem="{Binding SoundKind}" DropDownOpened="OnCardListOpened"
+                                  HorizontalAlignment="Stretch" AutomationProperties.Name="Sound Format" />
+                      </Grid>
+                      <Grid ColumnDefinitions="64,*" IsVisible="{Binding ListsSheets}" Margin="0,6,0,0">
+                        <TextBlock Text="Sheets" VerticalAlignment="Center" />
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding SheetKindNames}" SelectedItem="{Binding SheetKind}" DropDownOpened="OnCardListOpened"
+                                  HorizontalAlignment="Stretch" AutomationProperties.Name="Sheets Format" />
+                      </Grid>
+                      <Grid ColumnDefinitions="64,*" IsVisible="{Binding ListsText}" Margin="0,6,0,0">
+                        <TextBlock Text="Text" VerticalAlignment="Center" />
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding TextKindNames}" SelectedItem="{Binding TextKind}" DropDownOpened="OnCardListOpened"
+                                  HorizontalAlignment="Stretch" AutomationProperties.Name="Text Format" />
+                      </Grid>
                       <CheckBox IsVisible="{Binding AsksZip}" IsChecked="{Binding Zip}" Content="Zip Files" />
                       <CheckBox IsVisible="{Binding AsksCombine}" IsChecked="{Binding Combine}" Content="Combine into One PDF" />
                       <ComboBox IsVisible="{Binding AsksSite}" ItemsSource="{Binding SiteNames}"
-                                SelectedItem="{Binding Site}" DropDownOpened="OnSiteListOpened"
+                                SelectedItem="{Binding Site}" DropDownOpened="OnCardListOpened"
                                 HorizontalAlignment="Stretch" Margin="0,6,0,2"
                                 AutomationProperties.Name="Social Media Site" />
                     </StackPanel>
@@ -180,8 +210,7 @@
                 <Button Grid.Column="1" Classes="plain" Content="Advanced"
                         Command="{Binding ToggleMetadataOptionsCommand}" />
               </Grid>
-              <TextBlock Classes="quiet" Text="{Binding MetadataSummary}" TextWrapping="Wrap"
-                         IsVisible="{Binding RemoveMetadata}" />
+              <TextBlock Classes="quiet" Text="{Binding MetadataSummary}" TextWrapping="Wrap" />
               <StackPanel IsVisible="{Binding ShowsMetadataOptions}" IsEnabled="{Binding RemoveMetadata}"
                           Margin="28,0,0,0">
                 <CheckBox IsChecked="{Binding RemoveLocation}" Content="Location" />

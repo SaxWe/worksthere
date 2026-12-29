@@ -21,6 +21,21 @@ public sealed partial class MainWindow : Window, IFeedbackWindow
         AddHandler(DragDrop.DragLeaveEvent, (_, _) => ShowDropping(false));
         AddHandler(DragDrop.DropEvent, OnDrop);
         AddHandler(PointerPressedEvent, OnPressed, RoutingStrategies.Tunnel);
+        Activated += (_, _) => Model?.LookForApps();
+        if ((Screens.ScreenFromWindow(this) ?? Screens.Primary) is { } screen)
+            FitIn(screen.WorkingArea.Size.ToSize(screen.Scaling));
+    }
+
+    /// <summary>
+    /// Keeps the whole window on a small screen, or on one where Windows makes everything larger. Windows would
+    /// put the title bar above the screen otherwise.
+    /// </summary>
+    /// <param name="room">The screen without the taskbar.</param>
+    public void FitIn(Size room)
+    {
+        const double titleBar = 40; // With the edges, and a little to spare.
+        (MinWidth, MinHeight) = (Math.Min(MinWidth, room.Width), Math.Min(MinHeight, room.Height - titleBar));
+        (Width, Height) = (Math.Min(Width, room.Width), Math.Min(Height, room.Height - titleBar));
     }
 
     /// <summary>Closing during a conversion cancels it cleanly first.</summary>
@@ -138,8 +153,8 @@ public sealed partial class MainWindow : Window, IFeedbackWindow
     private void OnCardSettingsOpened(object? sender, EventArgs e) =>
         ((sender as Flyout)?.Target?.DataContext as DestinationCard)?.ShowSavedSize();
 
-    // A press on the list of sites doesn't reach the card behind it.
-    private void OnSiteListOpened(object? sender, EventArgs e)
+    // A press on a list doesn't reach the card behind it.
+    private void OnCardListOpened(object? sender, EventArgs e)
     {
         if (Model is { } model && (sender as Control)?.DataContext is DestinationCard card)
             model.SelectedDestination = card;

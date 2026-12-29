@@ -164,7 +164,41 @@ public sealed partial class DestinationCard : ObservableObject
         PickedVideoFormat == VideoFormat.Gif || PickedVideoFormat.IsLossless() || PickedVideoRate is not null;
 
     /// <summary>What the person gets with the current choices.</summary>
-    public string Description => string.Join(", ", [MainDescription, .. AsksPicture ? PictureParts() : []]);
+    public string Description
+    {
+        get
+        {
+            var text = string.Join(", ", ((string[])[MainDescription, .. AsksPicture ? PictureParts() : []]).Where(p => p.Length > 0));
+            return text.Length == 0 ? "" : char.ToUpperInvariant(text[0]) + text[1..];
+        }
+    }
+
+    // The kinds of files in the list. Photos when it's empty, so the card always shows where to pick a format.
+    private HashSet<FileKind> _kinds = [FileKind.Photo];
+
+    /// <summary>Shows a format list on the card for each kind of file in the list.</summary>
+    public void ShowFormatsFor(IEnumerable<string> paths)
+    {
+        // Pages of a PDF become pictures.
+        HashSet<FileKind> kinds = [.. paths.Select(FileKinds.Of).OfType<FileKind>().Select(k => k == FileKind.Pdf ? FileKind.Photo : k)];
+        if (kinds.Count == 0)
+            kinds.Add(FileKind.Photo);
+        if (!AsksFormat || kinds.SetEquals(_kinds))
+            return;
+        _kinds = kinds;
+        OnPropertyChanged(nameof(ListsPhotos));
+        OnPropertyChanged(nameof(ListsVideos));
+        OnPropertyChanged(nameof(ListsSound));
+        OnPropertyChanged(nameof(ListsSheets));
+        OnPropertyChanged(nameof(ListsText));
+        OnPropertyChanged(nameof(Description));
+    }
+
+    public bool ListsPhotos => AsksFormat && _kinds.Contains(FileKind.Photo);
+    public bool ListsVideos => AsksFormat && _kinds.Contains(FileKind.Video);
+    public bool ListsSound => AsksFormat && _kinds.Contains(FileKind.Sound);
+    public bool ListsSheets => AsksFormat && _kinds.Contains(FileKind.Sheet);
+    public bool ListsText => AsksFormat && _kinds.Contains(FileKind.Text);
 
     private string MainDescription => Kind switch
     {
@@ -186,8 +220,10 @@ public sealed partial class DestinationCard : ObservableObject
 
     private IEnumerable<string> FormatParts()
     {
-        yield return Combine ? "One PDF" : Format;
-        if (!PickedFormat.IsLossless())
+        // The formats themselves are in lists right below this.
+        if (Combine)
+            yield return "One PDF";
+        if ((ListsPhotos && !PickedFormat.IsLossless()) || (ListsVideos && !VideosIgnoreQuality) || (ListsSound && !PickedSoundFormat.IsLossless()))
             yield return Quality.ToLowerInvariant() + " quality";
         if (LimitBytes is { } limit)
             yield return $"under {Sizes.Describe(limit)} each";
@@ -281,7 +317,7 @@ public sealed partial class DestinationCard : ObservableObject
     public string FixNote(bool isCutOff, PictureShape? best) =>
         Shape == FreeCrop ? "Keep any part of this."
         : Shape != Recommended ? "This has another aspect ratio."
-        : isCutOff ? "The site would cut this off."
+        : isCutOff ? $"{PickedSite.Kind} would crop this."
         : NameOf(best) is { } name ? $"{name} fills the most of the screen."
         : "";
 

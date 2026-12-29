@@ -133,6 +133,8 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
             Pick(DestinationKind.Everywhere);
             var hasOffice = await Task.Run(FileFacts.CanReadOfficeFiles);
             await AddAsync(Sample("Documents", "Word letter.docx"), Sample("Documents", "PowerPoint slides.pptx"));
+            if (!hasOffice)
+                await Until(() => model.Files.All(f => f.HasProblem && f.Link is not null), 60, "The list should say what they need before converting.");
             await model.ConvertCommand.ExecuteAsync(null);
             if (hasOffice)
             {

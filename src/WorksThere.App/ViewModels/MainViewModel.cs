@@ -134,6 +134,8 @@ public sealed partial class MainViewModel : ObservableObject
         Files.CollectionChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(HasFiles));
+            foreach (var card in Destinations)
+                card.ShowFormatsFor(Files.Select(f => f.Path));
             ClearCommand.NotifyCanExecuteChanged();
             RefreshConvert();
         };
@@ -339,8 +341,20 @@ public sealed partial class MainViewModel : ObservableObject
             file.AskForFix(isCutOff, shape, SelectedDestination.PickedFix, SelectedDestination.FixNote(isCutOff, shape));
             file.Expect(
                 file.TrimProblem ? null : file.Sample?.EstimateFor(options, Files.Count, file.Fix, file.Trim, file.Crop),
-                isComing: !file.WasSampled || (file.Sample is not null && NeedsMeasuring(file, options)));
+                isComing: !file.WasSampled || (file.Sample is not null && NeedsMeasuring(file, options)),
+                options.ProblemWith(file.Path) ?? file.Sample?.MissingAppFor(options)?.Message,
+                file.Sample?.MissingAppFor(options)?.Link);
         }
+    }
+
+    /// <summary>Looks again at files that need another app, in case it was installed while this window was behind others.</summary>
+    public void LookForApps()
+    {
+        if (IsWorking || Files.Where(f => f is { State: FileState.Waiting, Sample.MissesApp: true }).ToList() is not { Count: > 0 } files)
+            return;
+        foreach (var file in files)
+            file.WasSampled = false;
+        _ = SampleFilesAsync();
     }
 
     private void RefreshConvert()
@@ -452,12 +466,12 @@ public sealed partial class MainViewModel : ObservableObject
         | (RemoveNames ? MetadataKinds.NamesAndNotes : 0);
 
     /// <summary>Says what goes, so a partial choice is clear while the options are closed.</summary>
-    public string? MetadataSummary
+    public string MetadataSummary
     {
         get
         {
             if (!RemoveMetadata)
-                return null;
+                return "Hidden details, such as where a photo was taken.";
             if (ChosenMetadata == MetadataKinds.All)
                 return "Removes every hidden detail, such as location, date and camera.";
             string[] parts =
@@ -654,16 +668,27 @@ public sealed partial class MainViewModel : ObservableObject
             return zip.Message!;
         var failed = batch.Count(f => f.IsFailed);
         var done = batch.Count - failed;
-        var ready = CountOf(done) + (done == 1 ? " is ready" : " are ready");
         // Videos don't go in a combined PDF.
         var apart = zip is null ? 0 : batch.Count(f => !f.IsFailed && f.OutputPath is not null);
+        var failures = failed == 0 ? "" : $" {failed} couldn't be converted.";
         if (zip is not null)
-            ready = CountOf(done - apart) + (done - apart == 1 ? " is ready" : " are ready") + $" in {Path.GetFileName(zip.OutputPath)}, {Sizes.Describe(zip.OutputBytes)}"
+            return CountOf(done - apart) + (done - apart == 1 ? " is ready" : " are ready") + $" in {Path.GetFileName(zip.OutputPath)}, {Sizes.Describe(zip.OutputBytes)}"
                 + (zip.Message is { } note ? ". " + note.TrimEnd('.') : "")
-                + (apart == 0 ? "" : $". {CountOf(apart)} saved apart");
-        return failed == 0 ? $"{ready}."
-            : done == 0 ? (failed == 1 ? "The file couldn't be converted." : "None of the files could be converted.")
-            : $"{ready}. {failed} couldn't be converted.";
+                + (apart == 0 ? "" : $". {CountOf(apart)} saved apart") + "." + failures;
+        if (done == 0)
+            return failed == 1 ? "The file couldn't be converted." : "None of the files could be converted.";
+        // Someone who looks for a new file has to know when there is none.
+        var kept = batch.Count(f => f.KeptOriginal);
+        var converted = done == kept ? "" : CountOf(done - kept) + " converted. ";
+        var unchanged = (kept, converted) switch
+        {
+            (0, _) => "",
+            (1, "") => "This file already works, so use the original.",
+            (_, "") => $"These {kept} files already work, so use the originals.",
+            (1, _) => "1 already works, so use the original.",
+            _ => $"{kept} already work, so use the originals.",
+        };
+        return (converted + unchanged).TrimEnd() + failures;
     }
 
     [RelayCommand(CanExecute = nameof(IsWorking))]

@@ -76,7 +76,7 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
     public void CancelNaming() => IsNaming = false;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsFailed), nameof(CanPreview), nameof(IsWorking), nameof(CanShow), nameof(CanTrim))]
+    [NotifyPropertyChangedFor(nameof(IsFailed), nameof(HasProblem), nameof(CanPreview), nameof(IsWorking), nameof(CanShow), nameof(CanTrim))]
     public partial FileState State { get; private set; }
 
     [ObservableProperty]
@@ -85,6 +85,9 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanShow), nameof(CanTrim))]
     public partial string? OutputPath { get; private set; }
+
+    /// <summary>True for a finished file that already worked, so there is no new one.</summary>
+    public bool KeptOriginal { get; private set; }
 
     /// <summary>Technical facts about a failure, ready to copy and send.</summary>
     [ObservableProperty]
@@ -113,6 +116,9 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
 
     [ObservableProperty]
     public partial string FixNote { get; private set; } = "";
+
+    // The site would crop this file, so saying that it already works there would be confusing.
+    private bool _isCutOff;
 
     private ShapeFix _usualFix;
     private ShapeFix? _ownFix;
@@ -180,6 +186,7 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
         if (shape != WantedShape)
             _wantsShape = false;
         WantedShape = shape;
+        _isCutOff = isCutOff && shape is not { IsFree: true };
         var isAsked = isCutOff || (shape is not null && (_wantsShape || usual != ShapeFix.LeaveAsIs));
         (NeedsFix, FixNote, CanCropAnyway) = (isAsked, note, shape is not null && !isAsked);
         if (usual != _usualFix)
@@ -235,6 +242,10 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
 
     public bool IsWorking => State == FileState.Working;
     public bool IsFailed => State == FileState.Failed;
+
+    /// <summary>True when converting failed, or is known to fail before trying.</summary>
+    public bool HasProblem => IsFailed || _knownProblem;
+    private bool _knownProblem;
     public bool CanShow => State == FileState.Done && OutputPath is not null;
 
     /// <summary>What a small part of the file says about its size after converting. Null until it's known.</summary>
@@ -260,18 +271,22 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
 
     public void Reset() => Set(FileState.Waiting, Describe(Length, null), null);
 
-    /// <summary>Shows the size now and the size to expect.</summary>
-    public void Expect(Estimate? estimate, bool isComing)
+    /// <summary>Shows the size now and the size to expect, or why this file can't be converted.</summary>
+    public void Expect(Estimate? estimate, bool isComing, string? problem = null, string? link = null)
     {
-        if (State == FileState.Waiting)
-            Status = Describe(Length, estimate) + (estimate is null && isComing ? " → calculating…" : "");
+        if (State != FileState.Waiting)
+            return;
+        Status = problem ?? Describe(Length, estimate, _isCutOff) + (estimate is null && isComing ? " → calculating…" : "");
+        Link = link;
+        _knownProblem = problem is not null;
+        OnPropertyChanged(nameof(HasProblem));
     }
 
-    private static string Describe(long? length, Estimate? estimate) => (length, estimate) switch
+    private static string Describe(long? length, Estimate? estimate, bool isCutOff = false) => (length, estimate) switch
     {
         (null, _) => "Ready",
         ({ } now, null) => Sizes.Describe(now),
-        ({ } now, { Unchanged: true }) => Sizes.Describe(now) + ", already works there",
+        ({ } now, { Unchanged: true }) => Sizes.Describe(now) + (isCutOff ? ", right format and size" : ", already works there"),
         ({ } now, { } then) => $"{Sizes.Describe(now)} → about {Sizes.Describe(then.Bytes)}",
     };
 
@@ -290,12 +305,13 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
         }
 
         var status = result.Outcome == Outcome.AlreadyWorks
-            ? result.Message!
+            ? _isCutOff ? result.Message!.Replace("Already works there", "Right format and size") : result.Message!
             : (Length is { } before ? $"{Sizes.Describe(before)} → " : "")
               + Sizes.Describe(result.OutputBytes)
               + (result.ReplacedOriginal ? ", replaced the original" : result.OutputPath is { } saved ? $", saved as {System.IO.Path.GetFileName(saved)}" : "")
               + (result.Message is null ? "" : $". {result.Message}");
         Set(FileState.Done, status, result.OutputPath);
+        KeptOriginal = result.Outcome == Outcome.AlreadyWorks;
         if (result is { ReplacedOriginal: true, OutputPath: { } path })
             StartOver(path, result.OutputBytes);
     }
@@ -327,6 +343,7 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
     private void Set(FileState state, string status, string? output, string? details = null, string? link = null)
     {
         Link = link;
+        KeptOriginal = _knownProblem = false;
         CopyText = "Copy Details";
         Details = details;
         State = state;

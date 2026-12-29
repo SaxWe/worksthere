@@ -318,8 +318,8 @@ public sealed class DocumentTests : IDisposable
             var problem = Assert.Throws<DocumentException>(() => OfficeApp.Make(path, At("out.pdf"), [], TestContext.Current.CancellationToken));
             Assert.Equal((expected, link), (problem.Message, problem.Link));
         }
-        Fails(MakeWord(), "This needs Microsoft Word or LibreOffice on this PC. LibreOffice is free. Install it, then convert again.", OfficeApp.Link);
-        Fails(Make("talk.odp", "x"), "This needs Microsoft PowerPoint or LibreOffice on this PC. LibreOffice is free. Install it, then convert again.", OfficeApp.Link);
+        Fails(MakeWord(), "This needs Microsoft Word or LibreOffice on this PC. LibreOffice is free. Install it, then convert this file.", OfficeApp.Link);
+        Fails(Make("talk.odp", "x"), "This needs Microsoft PowerPoint or LibreOffice on this PC. LibreOffice is free. Install it, then convert this file.", OfficeApp.Link);
         File.WriteAllBytes(At("secret.docx"), [0xD0, 0xCF, 0x11, 0xE0, 0, 0]);
         Fails(At("secret.docx"), "This file has a password. Open it in the app it was made with and save a copy without one.", null);
     }
