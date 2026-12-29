@@ -11,7 +11,7 @@
         WindowStartupLocation="CenterScreen"
         DragDrop.AllowDrop="True">
   <Panel>
-    <theme:Backdrop>
+    <theme:Backdrop x:Name="MainScreen">
     <DockPanel>
       <Border DockPanel.Dock="Top" Classes="panel" Margin="24,16,24,0" Padding="16,8" DataContext="{Binding Updates}"
               IsVisible="{Binding Ready, Converter={x:Static ObjectConverters.IsNotNull}}">

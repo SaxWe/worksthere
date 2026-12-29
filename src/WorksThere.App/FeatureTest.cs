@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using WorksThere.App.Theme;
@@ -133,7 +134,7 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
 
     private async Task Social()
     {
-        _group = "Send on Social Media";
+        _group = "Ready for Social Media";
         foreach (var site in SocialSite.All)
         {
             await Check(site.Name, async () =>
@@ -209,7 +210,7 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
 
     private async Task Email()
     {
-        _group = "Attach to an Email";
+        _group = "Ready for Email";
         await Check("All files stay under the limit together", async () =>
         {
             var card = Pick(DestinationKind.Email);
@@ -566,7 +567,7 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
         });
         await Check("Every page opens", async () =>
         {
-            foreach (var (name, open) in new[] { ("general", model.ShowGeneralCommand), ("appearance", model.ShowAppearanceCommand), ("system", model.ShowSystemCommand), ("about", model.ShowAboutCommand) })
+            foreach (var (name, open) in new[] { ("general", model.ShowGeneralCommand), ("appearance", model.ShowAppearanceCommand), ("system", model.ShowSystemCommand), ("feedback", model.ShowFeedbackCommand), ("about", model.ShowAboutCommand) })
             {
                 model.OpenSettingsCommand.Execute(null);
                 open.Execute(null);
@@ -575,6 +576,21 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
             }
             model.CloseSettingsCommand.Execute(null);
             return model.Version;
+        });
+        await Check("Feedback, the screenshot can be pasted", async () =>
+        {
+            model.OpenSettingsCommand.Execute(null);
+            model.ShowFeedbackCommand.Execute(null);
+            model.Feedback.AddsScreenshot = true;
+            await Drawn();
+            Picture("settings-feedback-screenshot");
+            var size = model.Feedback.Screenshot?.PixelSize;
+            await model.Feedback.CopyScreenshotCommand.ExecuteAsync(null);
+            using var pasted = await window.Clipboard!.TryGetBitmapAsync();
+            Expect(size is not null && pasted?.PixelSize == size, $"{size} was copied and {pasted?.PixelSize} came back. {model.Feedback.Status}");
+            model.Feedback.AddsScreenshot = false;
+            model.CloseSettingsCommand.Execute(null);
+            return $"{size}";
         });
     }
 

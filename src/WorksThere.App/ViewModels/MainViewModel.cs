@@ -85,10 +85,15 @@ public sealed partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowsGeneral))]
     public partial bool ShowsAppearance { get; private set; }
 
-    public bool ShowsGeneral => !ShowsAbout && !ShowsSystem && !ShowsAppearance;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsGeneral))]
+    public partial bool ShowsFeedback { get; private set; }
+
+    public bool ShowsGeneral => !ShowsAbout && !ShowsSystem && !ShowsAppearance && !ShowsFeedback;
 
     public AppearanceViewModel Appearance { get; }
     public UpdatesViewModel Updates { get; }
+    public FeedbackViewModel Feedback { get; }
 
     public bool IsIdle => !IsWorking;
     public bool HasFiles => Files.Count > 0;
@@ -112,6 +117,7 @@ public sealed partial class MainViewModel : ObservableObject
         Appearance = new(settings);
         Updates = new(settings, updates, isFromStore);
         Version = "Version " + (updates?.Version ?? Assembly.GetExecutingAssembly().GetName().Version!.ToString(3));
+        Feedback = new(Version);
         Destinations = [.. Destination.All.Select(d => new DestinationCard(d, settings, DestinationSettingsChanged))];
         RemoveLocation = settings.MetadataKinds.HasFlag(MetadataKinds.Location);
         RemoveDate = settings.MetadataKinds.HasFlag(MetadataKinds.DateTaken);
@@ -754,31 +760,30 @@ public sealed partial class MainViewModel : ObservableObject
     private void CloseSettings() => ShowsSettings = false;
 
     [RelayCommand]
-    private void ShowGeneral() => (ShowsAppearance, ShowsSystem, ShowsAbout) = (false, false, false);
+    private void ShowGeneral() => (ShowsAppearance, ShowsSystem, ShowsFeedback, ShowsAbout) = (false, false, false, false);
 
     [RelayCommand]
-    private void ShowAppearance() => (ShowsAppearance, ShowsSystem, ShowsAbout) = (true, false, false);
+    private void ShowAppearance() => (ShowsAppearance, ShowsSystem, ShowsFeedback, ShowsAbout) = (true, false, false, false);
 
     [RelayCommand]
-    private void ShowSystem() => (ShowsAppearance, ShowsSystem, ShowsAbout) = (false, true, false);
+    private void ShowSystem() => (ShowsAppearance, ShowsSystem, ShowsFeedback, ShowsAbout) = (false, true, false, false);
 
     [RelayCommand]
-    private void ShowAbout() => (ShowsAppearance, ShowsSystem, ShowsAbout) = (false, false, true);
+    private void ShowFeedback()
+    {
+        (ShowsAppearance, ShowsSystem, ShowsFeedback, ShowsAbout) = (false, false, true, false);
+        Feedback.Refresh();
+    }
+
+    [RelayCommand]
+    private void ShowAbout() => (ShowsAppearance, ShowsSystem, ShowsFeedback, ShowsAbout) = (false, false, false, true);
 
     /// <summary>Opens the page that helps with a failed file, in the browser. Only when the person presses its button.</summary>
     [RelayCommand]
     private void OpenLink(FileItem file)
     {
-        if (file.Link is not { } link)
-            return;
-        try
-        {
-            using var _ = Process.Start(new ProcessStartInfo(link) { UseShellExecute = true });
-        }
-        catch (System.ComponentModel.Win32Exception)
-        {
+        if (file.Link is { } link && !Links.Open(link))
             Notice = $"Windows couldn't open the page. The address is {link}";
-        }
     }
 
     /// <summary>Opens File Explorer with the finished photo selected.</summary>

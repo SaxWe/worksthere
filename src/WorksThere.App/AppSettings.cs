@@ -16,7 +16,7 @@ public sealed class AppSettings
     /// <summary>Whether new files go to Pictures\WorksThere instead of the original's folder.</summary>
     public bool SaveToPictures { get; set; }
 
-    /// <summary>The site last picked under "Send on Social Media".</summary>
+    /// <summary>The site last picked under "Ready for Social Media".</summary>
     public SocialSiteKind Site { get; set; } = SocialSiteKind.Discord;
 
     /// <summary>The name of the option picked for each site's own setting, such as the Discord plan.</summary>

@@ -166,11 +166,20 @@ public sealed partial class DestinationCard : ObservableObject
 
     private string MainDescription => Kind switch
     {
-        DestinationKind.Social when LimitBytes is { } limit => (PickedChoice.IsSticker ? "Stickers under " : "Under ") + Sizes.Describe(limit) + " each",
         DestinationKind.Everywhere => "JPG or MP4, for almost any device",
-        DestinationKind.Social => $"{Quality} quality JPG or MP4",
+        DestinationKind.Social => SiteLimits,
         DestinationKind.Email => $"Under {Sizes.Describe(LimitBytes!.Value)} altogether",
         _ => string.Join(", ", FormatParts()),
+    };
+
+    /// <summary>The largest photos and videos the picked site takes. Most sites take much larger videos than photos.</summary>
+    private string SiteLimits => (PickedChoice.LimitBytes, PickedChoice.Video?.Bytes) switch
+    {
+        (null, null) => $"{Quality} quality JPG or MP4",
+        ({ } photos, { } videos) when photos == videos => $"Under {Sizes.Describe(photos)} each",
+        ({ } photos, { } videos) => (PickedChoice.IsSticker ? "Stickers" : "Photos") + $" under {Sizes.Describe(photos)}, videos under {Sizes.Describe(videos)}",
+        ({ } photos, null) => $"Photos under {Sizes.Describe(photos)}",
+        (null, { } videos) => $"Videos under {Sizes.Describe(videos)}",
     };
 
     private IEnumerable<string> FormatParts()

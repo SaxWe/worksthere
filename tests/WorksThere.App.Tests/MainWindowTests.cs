@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input.Platform;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -214,7 +215,7 @@ public sealed class MainWindowTests : IDisposable
         sites.SelectedItem = "Instagram";
         Dispatcher.UIThread.RunJobs();
         Assert.Same(social, model.SelectedDestination);
-        Assert.Equal(("Instagram Settings", "Photo Width", "Under 8 MB each"), (social.SettingsName, social.ChoiceTitle, social.Description));
+        Assert.Equal(("Instagram Settings", "Photo Width", "Photos under 8 MB, videos under 300 MB"), (social.SettingsName, social.ChoiceTitle, social.Description));
         cog.Flyout.ShowAt(cog);
         Dispatcher.UIThread.RunJobs();
         Assert.Equal("Up to 1440 Pixels", choices.SelectedItem);
@@ -230,7 +231,7 @@ public sealed class MainWindowTests : IDisposable
         cog.Flyout.ShowAt(cog);
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(("X Account", "Free"), (social.ChoiceTitle, social.Choice));
-        Assert.Equal(("High", "Under 5 MB each"), (social.Quality, social.Description));
+        Assert.Equal(("High", "Photos under 5 MB, videos under 512 MB"), (social.Quality, social.Description));
         Capture(window, "card-X");
         cog.Flyout.Hide();
 
@@ -245,6 +246,33 @@ public sealed class MainWindowTests : IDisposable
         Assert.Equal(("Up to 1080 Pixels", "Highest"), (social.Choice, social.Quality));
         social.Site = "Discord";
         Assert.Equal("Nitro Basic (50 MB)", social.Choice);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Discord", "Nitro (1 GB)", "Under 990 MB each")]
+    [InlineData("Telegram", "Photo or Video", "Photos under 10 MB, videos under 2 GB")]
+    [InlineData("Telegram", "File (Full Size)", "Videos under 2 GB")]
+    [InlineData("Telegram", "Sticker", "Stickers under 512 KB, videos under 256 KB")]
+    [InlineData("Facebook", null, "Photos under 10 MB")]
+    [InlineData("X (formerly Twitter)", "Free", "Photos under 5 MB, videos under 512 MB")]
+    [InlineData("X (formerly Twitter)", "Premium", "Photos under 5 MB, videos under 15.9 GB")]
+    [InlineData("WhatsApp", null, "Photos under 5 MB, videos under 64 MB")]
+    [InlineData("Reddit", null, "Photos under 20 MB, videos under 990 MB")]
+    [InlineData("Bluesky", null, "Photos under 2 MB, videos under 300 MB")]
+    [InlineData("TikTok", null, "Photos under 20 MB, videos under 4 GB")]
+    [InlineData("Snapchat", null, "Videos under 990 MB")]
+    [InlineData("LinkedIn", null, "Photos under 5 MB, videos under 4.99 GB")]
+    public void The_card_says_how_large_photos_and_videos_can_be(string site, string? choice, string limits)
+    {
+        var (window, model) = Open();
+        var social = Get(model, DestinationKind.Social);
+        social.Site = site;
+        if (choice is not null)
+            social.Choice = choice;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(limits, social.Description);
+        Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == limits);
+        Capture(window, $"limits-{site.Split(' ')[0]}-{choice?.Split(' ')[0]}");
     }
 
     [AvaloniaFact]
@@ -492,6 +520,118 @@ public sealed class MainWindowTests : IDisposable
         Capture(window, "9-settings-system");
         model.ShowAboutCommand.Execute(null);
         Assert.Equal((false, true), (model.ShowsSystem, model.ShowsAbout));
+    }
+
+    [AvaloniaFact]
+    public async Task Feedback_opens_an_email_and_copies_the_screenshot()
+    {
+        var (window, model) = Open();
+        await model.AddPathsAsync([Sample("IMG_4021.HEIC")]);
+        var opened = new List<string>();
+        var works = true;
+        model.Feedback.OpenLink = link =>
+        {
+            opened.Add(link);
+            return works;
+        };
+        model.OpenSettingsCommand.Execute(null);
+        model.ShowFeedbackCommand.Execute(null);
+        Assert.Equal((true, false, false), (model.ShowsFeedback, model.ShowsGeneral, model.ShowsAbout));
+        Capture(window, "9-settings-feedback");
+
+        // Without a screenshot, which is off at first.
+        Assert.False(model.Feedback.AddsScreenshot);
+        await model.Feedback.WriteEmailCommand.ExecuteAsync(null);
+        var link = new Uri(opened.Single());
+        Assert.StartsWith("mailto:saxwesupport@proton.me?subject=WorksThere%20feedback&body=%0D%0A", opened[0]);
+        Assert.EndsWith("WorksThere " + model.Version.Replace("V", "v"), Uri.UnescapeDataString(link.Query));
+        Assert.DoesNotContain("Ctrl+V", Uri.UnescapeDataString(link.Query));
+        Assert.Null(await window.Clipboard!.TryGetBitmapAsync());
+
+        // With one. It's the main screen, without the settings that cover it.
+        model.Feedback.AddsScreenshot = true;
+        Capture(window, "9-settings-feedback-screenshot");
+        Assert.Equal(window.ClientSize, model.Feedback.Screenshot!.Size);
+        if (Environment.GetEnvironmentVariable("WORKSTHERE_SCREENSHOTS") is { Length: > 0 } folder)
+            model.Feedback.Screenshot.Save(Path.Combine(folder, "9-feedback-attached.png"), PngBitmapEncoderOptions.Default);
+        await model.Feedback.WriteEmailCommand.ExecuteAsync(null);
+        Assert.Contains("press Ctrl+V to add the screenshot", Uri.UnescapeDataString(opened[1]));
+        Assert.Contains("press Ctrl+V", model.Feedback.Status);
+        Assert.Equal(model.Feedback.Screenshot.PixelSize, (await window.Clipboard!.TryGetBitmapAsync())?.PixelSize);
+        Capture(window, "9-settings-feedback-sent");
+
+        // No email app on the PC.
+        works = false;
+        await model.Feedback.WriteEmailCommand.ExecuteAsync(null);
+        Assert.Contains("address below", model.Feedback.Status);
+        await model.Feedback.CopyAddressCommand.ExecuteAsync(null);
+        Assert.Equal("saxwesupport@proton.me", await window.Clipboard!.TryGetTextAsync());
+
+        model.Feedback.AddsScreenshot = false;
+        Assert.Null(model.Feedback.Screenshot);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(1)]
+    [InlineData(1.5)]
+    [InlineData(2)]
+    public void Feedback_screenshot_is_whole_on_every_screen(double scaling)
+    {
+        var (window, model) = Open();
+        window.SetRenderScaling(scaling);
+        Dispatcher.UIThread.RunJobs();
+        model.Feedback.AddsScreenshot = true;
+        var picture = model.Feedback.Screenshot!;
+        Assert.Equal(PixelSize.FromSize(window.ClientSize, scaling), picture.PixelSize);
+
+        // The same as what the window shows.
+        using var expected = new MemoryStream();
+        window.CaptureRenderedFrame()!.Save(expected, PngBitmapEncoderOptions.Default);
+        using var actual = new MemoryStream();
+        picture.Save(actual, PngBitmapEncoderOptions.Default);
+        using var one = new ImageMagick.MagickImage(expected.ToArray());
+        using var two = new ImageMagick.MagickImage(actual.ToArray());
+        Assert.InRange(one.Compare(two, ImageMagick.ErrorMetric.RootMeanSquared), 0, 0.03);
+
+        // Otherwise the page shows only a corner of it.
+        Assert.Equal(picture.PixelSize.ToSize(1), picture.Size);
+    }
+
+    [AvaloniaFact]
+    public async Task Another_picture_can_be_chosen_for_feedback()
+    {
+        var feedback = new FeedbackViewModel("Version 1.2.3") { Window = new PictureWindow(_folder) };
+        feedback.AddsScreenshot = true;
+        var path = Path.Combine(_folder, "chosen.png");
+
+        using (var image = new ImageMagick.MagickImage(ImageMagick.MagickColors.Green, 5120, 2000))
+            image.Write(path);
+        await feedback.ChoosePictureCommand.ExecuteAsync(null);
+        Assert.True(feedback.IsChosen);
+        Assert.Equal(new PixelSize(2560, 1000), feedback.Screenshot!.PixelSize); // Made smaller.
+
+        // A file that isn't a picture changes nothing.
+        File.WriteAllText(path, "not a picture");
+        await feedback.ChoosePictureCommand.ExecuteAsync(null);
+        Assert.Contains("couldn't be opened", feedback.Status);
+        Assert.Equal(new PixelSize(2560, 1000), feedback.Screenshot.PixelSize);
+
+        // Neither does closing the list of files.
+        File.Delete(path);
+        await feedback.ChoosePictureCommand.ExecuteAsync(null);
+        Assert.Null(feedback.Status);
+        Assert.True(feedback.IsChosen);
+        feedback.UseWindowCommand.Execute(null);
+        Assert.False(feedback.IsChosen);
+    }
+
+    private sealed class PictureWindow(string folder) : IFeedbackWindow
+    {
+        public Bitmap? TakePicture() => null;
+        public Task<Stream?> ChoosePictureAsync() =>
+            Task.FromResult<Stream?>(Path.Combine(folder, "chosen.png") is var path && File.Exists(path) ? File.OpenRead(path) : null);
+        public Task<bool> CopyAsync(Bitmap picture) => Task.FromResult(true);
+        public Task<bool> CopyAsync(string text) => Task.FromResult(true);
     }
 
     [AvaloniaFact]

@@ -19,7 +19,7 @@ public enum SocialSiteKind
 public sealed record SiteChoice(string Name, long? LimitBytes = null, PictureLimit? MaxPicture = null, VideoLimit? Video = null, bool IsSticker = false);
 
 /// <summary>
-/// A site under "Send on Social Media". To add one or change a limit, edit <see cref="All"/>.
+/// A site under "Ready for Social Media". To add one or change a limit, edit <see cref="All"/>.
 /// Limits come from each site's own pages, checked in December 2026. Several only publish them
 /// for programs that post there, and those are used when there is nothing for people. A few only
 /// come from guides, which is noted beside them.
