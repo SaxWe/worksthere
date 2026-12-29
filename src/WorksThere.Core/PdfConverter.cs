@@ -2,7 +2,7 @@ using ImageMagick;
 
 namespace WorksThere.Core;
 
-/// <summary>Converts photos to PDFs, and PDFs to pictures. Never changes the original and never uses the network.</summary>
+/// <summary>Converts photos to PDFs, and PDFs to pictures. Only changes the original if it should be replaced, and never uses the network.</summary>
 internal static class PdfConverter
 {
     /// <summary>Turns one photo into a PDF.</summary>
@@ -63,7 +63,8 @@ internal static class PdfConverter
         using var source = PdfFile.Open(path);
         using var clean = PdfFile.Create();
         clean.Add(source);
-        return Save(clean, path, recipe, source.HasExtras ? "Bookmarks, and fields to type in, are gone too." : null, cancel);
+        return Save(clean, path, recipe, source.HasExtras ? "Bookmarks, and fields to type in, are gone too." : null, cancel,
+            source.HasExtras && recipe.Replaces is { } original ? original with { Loss = "it has more than its pages" } : recipe.Replaces);
     });
 
     /// <summary>Saves each page as a picture. More than one page gets a folder.</summary>
@@ -97,7 +98,7 @@ internal static class PdfConverter
             }
 
             var endings = recipe.Endings ?? NameEndings.None;
-            (string? Path, string? Note) saved;
+            (string? Path, string? Note, bool IsReplaced) saved;
             if (pdf.Pages == 1)
             {
                 var extension = PhotoFormats.ExtensionFor(recipe.Format);
@@ -136,12 +137,12 @@ internal static class PdfConverter
         _ => 110,
     };
 
-    public static ConversionResult Save(PdfFile pdf, string firstInput, PhotoRecipe recipe, string? note, CancellationToken cancel)
+    public static ConversionResult Save(PdfFile pdf, string firstInput, PhotoRecipe recipe, string? note, CancellationToken cancel, OriginalFile? replaces = null)
     {
         long bytes = 0;
         var saved = FileSaver.Save(
             firstInput,
-            new(recipe.Endings ?? NameEndings.None, PdfFormat.Extension, recipe.SaveFolder, recipe.FallbackFolder, KeepsDate: false),
+            new(recipe.Endings ?? NameEndings.None, PdfFormat.Extension, recipe.SaveFolder, recipe.FallbackFolder, KeepsDate: false, Replaces: replaces),
             temporary =>
             {
                 pdf.Save(temporary);
@@ -151,7 +152,7 @@ internal static class PdfConverter
             cancel);
         return saved.Path is not { } output
             ? ConversionResult.Fail(saved.Note ?? "The PDF can't be made that small. Try a larger size limit.")
-            : new(Outcome.Converted, output, bytes, string.Join(" ", new[] { note, saved.Note }.OfType<string>()) is { Length: > 0 } text ? text : null);
+            : new(Outcome.Converted, output, bytes, string.Join(" ", new[] { note, saved.Note }.OfType<string>()) is { Length: > 0 } text ? text : null) { ReplacedOriginal = saved.IsReplaced };
     }
 
     public static ConversionResult Try(Func<ConversionResult> work)

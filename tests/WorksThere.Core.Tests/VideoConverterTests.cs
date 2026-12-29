@@ -597,6 +597,20 @@ public sealed class VideoConverterTests : IDisposable
         Assert.Equal([140.0, 14_400.0], x.Choices.Select(c => x.For(c).Video!.MaxLength!.Value.TotalSeconds));
     }
 
+    [Theory]
+    [InlineData("1280x720", Outcome.AlreadyWorks)]
+    [InlineData("1920x1080", Outcome.Converted)] // Gets smaller, but is still held to the limit for videos.
+    public void The_photo_limit_of_a_site_does_not_shrink_its_videos(string size, Outcome outcome)
+    {
+        var x = SocialSite.Get(SocialSiteKind.X);
+        var input = Make("large.mp4", size, seconds: 4, extra: ["-vf", "noise=alls=60:allf=t", "-b:v", "30M"]);
+        Assert.True(new FileInfo(input).Length > 2 * x.Choices[0].LimitBytes);
+        ConversionResult? result = null;
+        BatchConverter.Run([input], new(x.For(x.Choices[0])), _ => { }, (_, r) => result = r, cancel: TestContext.Current.CancellationToken);
+        Assert.Equal(outcome, result!.Outcome);
+        Assert.True(result.OutputBytes > x.Choices[0].LimitBytes, $"{result.OutputBytes} bytes");
+    }
+
     [Fact]
     public void Stopping_leaves_nothing_behind()
     {

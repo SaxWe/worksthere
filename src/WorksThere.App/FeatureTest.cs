@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using WorksThere.App.Theme;
@@ -133,7 +134,7 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
 
     private async Task Social()
     {
-        _group = "Send on Social Media";
+        _group = "Ready for Social Media";
         foreach (var site in SocialSite.All)
         {
             await Check(site.Name, async () =>
@@ -209,7 +210,7 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
 
     private async Task Email()
     {
-        _group = "Attach to an Email";
+        _group = "Ready for Email";
         await Check("All files stay under the limit together", async () =>
         {
             var card = Pick(DestinationKind.Email);
@@ -489,6 +490,19 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
             return model.MetadataSummary!;
         });
         (model.RemoveDate, model.RemoveCamera, model.RemoveNames) = (true, true, true);
+        await Check("The original is replaced", async () =>
+        {
+            _undo = () => model.ReplaceOriginals = false;
+            model.ReplaceOriginals = true;
+            await AddAsync(Sample("Photos", "JPG photo.jpg"), Sample("Videos", "MP4 video.mp4"), Sample("Photos", "HEIC photo.heic"));
+            var folder = Path.GetDirectoryName(model.Files[0].Path)!;
+            await model.ConvertCommand.ExecuteAsync(null);
+            Expect(model.Files.All(f => f.State == FileState.Done), Outcome());
+            Expect(model.Files.All(f => f.OutputPath == f.Path && !FileFacts.Read(f.Path).HasDetails), "A file still has its details.");
+            Expect(model.Files.Select(f => f.Name).SequenceEqual(["JPG photo.jpg", "MP4 video.mp4", "HEIC photo.jpg"]), "The new files have other names.");
+            Expect(Directory.GetFiles(folder).Length == 3, "There are other files than expected.");
+            return Outcome();
+        });
         model.RemoveMetadata = false;
         await Check("Details stay when it's off", async () =>
         {
@@ -573,7 +587,7 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
         });
         await Check("Every page opens", async () =>
         {
-            foreach (var (name, open) in new[] { ("general", model.ShowGeneralCommand), ("appearance", model.ShowAppearanceCommand), ("system", model.ShowSystemCommand), ("about", model.ShowAboutCommand) })
+            foreach (var (name, open) in new[] { ("general", model.ShowGeneralCommand), ("appearance", model.ShowAppearanceCommand), ("system", model.ShowSystemCommand), ("feedback", model.ShowFeedbackCommand), ("about", model.ShowAboutCommand) })
             {
                 model.OpenSettingsCommand.Execute(null);
                 open.Execute(null);
@@ -582,6 +596,21 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
             }
             model.CloseSettingsCommand.Execute(null);
             return model.Version;
+        });
+        await Check("Feedback, the screenshot can be pasted", async () =>
+        {
+            model.OpenSettingsCommand.Execute(null);
+            model.ShowFeedbackCommand.Execute(null);
+            model.Feedback.AddsScreenshot = true;
+            await Drawn();
+            Picture("settings-feedback-screenshot");
+            var size = model.Feedback.Screenshot?.PixelSize;
+            await model.Feedback.CopyScreenshotCommand.ExecuteAsync(null);
+            using var pasted = await window.Clipboard!.TryGetBitmapAsync();
+            Expect(size is not null && pasted?.PixelSize == size, $"{size} was copied and {pasted?.PixelSize} came back. {model.Feedback.Status}");
+            model.Feedback.AddsScreenshot = false;
+            model.CloseSettingsCommand.Execute(null);
+            return $"{size}";
         });
     }
 

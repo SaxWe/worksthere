@@ -11,7 +11,7 @@
         WindowStartupLocation="CenterScreen"
         DragDrop.AllowDrop="True">
   <Panel>
-    <theme:Backdrop>
+    <theme:Backdrop x:Name="MainScreen">
     <DockPanel>
       <Border DockPanel.Dock="Top" Classes="panel" Margin="24,16,24,0" Padding="16,8" DataContext="{Binding Updates}"
               IsVisible="{Binding Ready, Converter={x:Static ObjectConverters.IsNotNull}}">
@@ -170,6 +170,11 @@
                 <CheckBox IsChecked="{Binding RemoveDate}" Content="Date Taken" />
                 <CheckBox IsChecked="{Binding RemoveCamera}" Content="Camera Details" />
                 <CheckBox IsChecked="{Binding RemoveNames}" Content="Names and Notes" />
+              </StackPanel>
+              <StackPanel IsVisible="{Binding RemoveMetadata}">
+                <CheckBox IsChecked="{Binding ReplaceOriginals}" IsEnabled="{Binding CanReplace}" Content="Replace the Original" />
+                <TextBlock Classes="quiet" Text="{Binding ReplaceNote}" TextWrapping="Wrap"
+                           IsVisible="{Binding ReplaceNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
               </StackPanel>
             </StackPanel>
           </StackPanel>

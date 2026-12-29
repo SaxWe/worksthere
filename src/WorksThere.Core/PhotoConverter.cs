@@ -6,6 +6,7 @@ namespace WorksThere.Core;
 /// <param name="NeedsUpright">True when the rotation must be in the picture itself, not in a tag.</param>
 /// <param name="SaveFolder">Where to save, or null for the original's folder.</param>
 /// <param name="FallbackFolder">Where to save when that folder is read-only. Normally Pictures\WorksThere.</param>
+/// <param name="Replaces">The original that the new photo takes the place of, or null to save a separate file.</param>
 public sealed record PhotoRecipe(
     PhotoFormat Format,
     IReadOnlySet<PhotoFormat> AcceptedAsIs,
@@ -24,7 +25,8 @@ public sealed record PhotoRecipe(
     bool Compresses = false,
     CropPlace? Crop = null,
     long? LargestPng = null,
-    bool KeepsTransparency = false)
+    bool KeepsTransparency = false,
+    OriginalFile? Replaces = null)
 {
     /// <summary>Whether a photo that already works gets a smaller copy.</summary>
     internal bool MakesSmaller(PhotoFormat source) => Compresses && !IsSticker && source == Format && !source.IsLossless();
@@ -42,6 +44,9 @@ public enum Outcome
 /// <param name="Details">Technical facts about a failure, for the person to send. Never names or places.</param>
 public sealed record ConversionResult(Outcome Outcome, string? OutputPath, long OutputBytes, string? Message = null, string? Details = null)
 {
+    /// <summary>True when the original is in the Recycle Bin and the new file has its name.</summary>
+    public bool ReplacedOriginal { get; init; }
+
     /// <summary>A page that helps with a failure, or null.</summary>
     public string? Link { get; init; }
 
@@ -54,7 +59,7 @@ public sealed record ConversionResult(Outcome Outcome, string? OutputPath, long 
 /// <summary>A picture with more pixels than any camera makes.</summary>
 internal sealed class PictureTooLargeException() : IOException("This picture has too many pixels to convert.");
 
-/// <summary>Converts one photo at a time. Never changes the original and never uses the network.</summary>
+/// <summary>Converts one photo at a time. Only changes the original if it should be replaced, and never uses the network.</summary>
 public static class PhotoConverter
 {
     private const uint LowestQuality = 60;
@@ -166,11 +171,14 @@ public static class PhotoConverter
             return new(Outcome.AlreadyWorks, inputPath, data.Length, ConversionResult.AlreadySmall);
 
         var notes = new List<string>();
+        var hasMorePages = HasMorePages(data, source);
         var saved = FileSaver.Save(
             inputPath,
             new(recipe.Endings ?? NameEndings.None, PhotoFormats.ExtensionFor(recipe.Format), recipe.SaveFolder,
                 recipe.FallbackFolder, KeepsDate: !recipe.Remove.HasFlag(MetadataKinds.DateTaken),
-                IsResized: () => now != original),
+                IsResized: () => now != original,
+                Replaces: !damaged && !hasMorePages ? recipe.Replaces
+                    : recipe.Replaces is { } kept ? kept with { Loss = damaged ? "it may be damaged" : "it has more pictures" } : null),
             temporary =>
             {
                 File.WriteAllBytes(temporary, encoded);
@@ -184,13 +192,13 @@ public static class PhotoConverter
 
         if (damaged)
             notes.Add("Part of this photo may be damaged, so check the result.");
-        if (HasMorePages(data, source))
+        if (hasMorePages)
             notes.Add("Only the first picture in this file was converted.");
         if (now != (width, height))
             notes.Add(now != (image.Width, image.Height)
                 ? $"Made smaller to fit the size limit ({now.Width} × {now.Height} now, {width} × {height} before)."
                 : $"Made smaller to fit ({width} × {height} before).");
-        return new(Outcome.Converted, output, encoded.Length, notes.Count == 0 ? null : string.Join(" ", notes));
+        return new(Outcome.Converted, output, encoded.Length, notes.Count == 0 ? null : string.Join(" ", notes)) { ReplacedOriginal = saved.IsReplaced };
     }
 
     /// <summary>True when something can be seen through the picture. Many files only have room for that.</summary>

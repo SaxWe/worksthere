@@ -27,7 +27,8 @@ public sealed record VideoRecipe(
     double? MaxFrameRate = null,
     bool HasSteadyFrames = false,
     long? VideoRate = null,
-    bool KeepsCommonSound = false)
+    bool KeepsCommonSound = false,
+    OriginalFile? Replaces = null)
 {
     /// <summary>The picked encoding, or the usual one when the format can't have it.</summary>
     internal VideoEncoding EncodingInUse => VideoEncodings.Pick(Format, Encoding);
@@ -35,7 +36,7 @@ public sealed record VideoRecipe(
 
 /// <summary>
 /// Converts one video at a time to another kind of video, a GIF, a sticker or only its sound.
-/// Never changes the original and never uses the network.
+/// Only changes the original if it should be replaced, and never uses the network.
 /// </summary>
 public static class VideoConverter
 {
@@ -134,7 +135,11 @@ public static class VideoConverter
             recipe.FallbackFolder, KeepsDate: !recipe.Remove.HasFlag(MetadataKinds.DateTaken),
             // One pixel can go to make the sides even, which isn't worth naming.
             IsResized: () => !recipe.Format.IsSound()
-                && (Math.Abs((long)width - original.Width) > 1 || Math.Abs((long)height - original.Height) > 1));
+                && (Math.Abs((long)width - original.Width) > 1 || Math.Abs((long)height - original.Height) > 1),
+            Replaces: recipe.Replaces is not { } replaced ? null
+                : video.HasMoreTracks ? replaced with { Loss = "it has more sound tracks or subtitles" }
+                : recipe.Format == VideoFormat.Gif && video.AudioCodec is not null ? replaced with { Loss = "a GIF has no sound" }
+                : replaced);
         long bytes = 0;
         var isSmaller = true;
         var saved = FileSaver.Save(inputPath, options, temporary =>
@@ -188,7 +193,7 @@ public static class VideoConverter
             notes.Add("Stickers can only have the first 3 seconds.");
         if (tooLong.Length > 0)
             notes.Add(tooLong.Trim());
-        return new(Outcome.Converted, output, bytes, notes.Count == 0 ? null : string.Join(" ", notes));
+        return new(Outcome.Converted, output, bytes, notes.Count == 0 ? null : string.Join(" ", notes)) { ReplacedOriginal = saved.IsReplaced };
     }
 
     /// <summary>Cuts off or adds edges as the first step. Everything after it sees a video of the new size.</summary>

@@ -13,7 +13,7 @@ Free and open source, for Windows 10 and 11
 </div>
 
 > **Your files never leave your PC.** WorksThere converts everything on your own computer. It has no accounts, ads or
-> tracking, and it never changes your originals. The only thing it goes online for is to check for a new version, and you can
+> tracking, and it doesn't change your originals unless you ask it to. The only thing it goes online for is to check for a new version, and you can
 > turn that off.
 
 <picture>
@@ -33,8 +33,8 @@ it's going, and press Convert. You don't have to know which format or size it ne
 | Going to | What you get |
 | --- | --- |
 | Works Everywhere | JPG or MP4, for almost any device |
-| Send on Social Media | A file that fits the site you pick, such as Discord, Instagram or X |
-| Attach to an Email | Under 14 MB altogether, in one zip if you want |
+| Ready for Social Media | A file that fits the site you pick, such as Discord, Instagram or X |
+| Ready for Email | Under 14 MB altogether, in one zip if you want |
 | Format/Resize | JPG, PNG, WebP, AVIF, TIFF or BMP photos. MP4, MOV, MKV, WebM or GIF videos, with H.264, H.265 or AV1. Or only the sound as MP3, M4A, WAV or FLAC. With a size limit, width or height if you want. Other files are in the list below |
 
 ## See it before you save it
@@ -93,6 +93,10 @@ Names say what was done: `photo.heic` becomes `photo.jpg`, `photo_discord.jpg`, 
 make these shorter or turn them off.
 
 New files go next to the originals, or to a WorksThere folder in Pictures if you choose that in Settings.
+
+"Replace the Original", under "Remove Metadata", moves the original to the Recycle Bin and gives the new file its name. `beach.mov`
+becomes `beach.mp4`, with nothing added. It's off until you tick it. The original stays, with a note that says why, when the drive has no Recycle Bin
+or when something besides the metadata would be lost, such as the picture of a video that becomes an MP3, or the other pages of a TIFF.
 
 Some things are left out on purpose, because a harmful file could use them. Rare old video formats, enormous pictures and
 endless spreadsheets aren't opened. Pictures that a document would get from the internet become links or are left out. In a CSV,
