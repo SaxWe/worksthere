@@ -73,6 +73,8 @@
       </Grid>
       <TextBlock Classes="quiet problem" IsVisible="{Binding RatioProblem}" TextWrapping="Wrap"
                  Text="Type numbers such as 3 and 2." />
+      <TextBlock Classes="quiet" IsVisible="{Binding IsFreeCrop}" TextWrapping="Wrap"
+                 Text="Press Adjust Crop next to a file to crop it to any shape." />
     </StackPanel>
 
     <StackPanel IsVisible="{Binding AsksFix}" Spacing="6">

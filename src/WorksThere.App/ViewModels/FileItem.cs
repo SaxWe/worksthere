@@ -148,7 +148,10 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
     internal static ShapeFix FixNamed(string name) => Fixes.Single(f => f.Name == name).Fix;
 
     public IReadOnlyList<string> FixNames => AllFixNames;
-    public ShapeFix Fix => NeedsFix ? _ownFix ?? _usualFix : ShapeFix.LeaveAsIs;
+    public ShapeFix Fix => !NeedsFix ? ShapeFix.LeaveAsIs : ChoosesFix ? _ownFix ?? _usualFix : ShapeFix.Crop;
+
+    /// <summary>False for a free crop, where nothing changes until the frame does.</summary>
+    public bool ChoosesFix => WantedShape is not { IsFree: true };
 
     /// <summary>The shape this file gets when it's cropped, or null when there is nothing to do.</summary>
     public PictureShape? WantedShape { get; private set; }
@@ -184,6 +187,7 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
             _usualFix = usual;
             OnPropertyChanged(nameof(FixName));
         }
+        OnPropertyChanged(nameof(ChoosesFix));
         OnPropertyChanged(nameof(CanPlaceCrop));
     }
 

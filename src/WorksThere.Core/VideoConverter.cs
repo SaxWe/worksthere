@@ -109,8 +109,8 @@ public static class VideoConverter
         if (video.IsSound && recipe.KeepsCommonSound && SoundFormats.IsKind(inputPath, video, VideoFormat.M4a))
             recipe = recipe with { Format = VideoFormat.M4a };
 
-        var reshapes = !recipe.Format.IsSound() && recipe.Fix != ShapeFix.LeaveAsIs
-            && recipe.Shape is { PhotosOnly: false } shape && !shape.Shows(video.Width, video.Height);
+        var reshapes = !recipe.Format.IsSound()
+            && recipe.Shape is { PhotosOnly: false } shape && shape.Changes(recipe.Fix, video.Width, video.Height, recipe.Crop);
         var original = video;
         if (reshapes)
             video = Reshape(video, recipe);
@@ -236,7 +236,7 @@ public static class VideoConverter
         recipe is { Format: VideoFormat.Gif, Remove: MetadataKinds.None, Trim: null }
         && new FileInfo(path).Length <= (recipe.MaxBytes ?? long.MaxValue)
         && (recipe.MaxPicture ?? new()).Allows(video.Width, video.Height)
-        && (recipe.Fix == ShapeFix.LeaveAsIs || recipe.Shape is null || recipe.Shape.PhotosOnly || recipe.Shape.Shows(video.Width, video.Height));
+        && (recipe.Shape is null || recipe.Shape.PhotosOnly || !recipe.Shape.Changes(recipe.Fix, video.Width, video.Height, recipe.Crop));
 
     /// <summary>Bytes per second at full size and high quality, without sound.</summary>
     internal static double SampleVideoRate(

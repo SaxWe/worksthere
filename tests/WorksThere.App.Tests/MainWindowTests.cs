@@ -1054,6 +1054,123 @@ public sealed class MainWindowTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Free_crop_can_have_any_shape()
+    {
+        var clip = Path.Combine(_folder, "clip.mp4");
+        VideoTool.Run(["-f", "lavfi", "-i", "testsrc2=s=640x360:d=1", "-pix_fmt", "yuv420p", clip], TestContext.Current.CancellationToken);
+        var wide = Path.Combine(_folder, "wide.jpg");
+        using (var image = new ImageMagick.MagickImage(ImageMagick.MagickColors.Red, 1200, 600))
+        {
+            using var blue = new ImageMagick.MagickImage(ImageMagick.MagickColors.Blue, 600, 600);
+            image.Composite(blue, 600, 0, ImageMagick.CompositeOperator.Over);
+            image.Write(wide);
+        }
+        var (window, model) = Open();
+        await model.AddPathsAsync([wide, clip]);
+        for (var i = 0; i < 200 && model.Files.Any(f => f.Sample is null); i++)
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        var card = Get(model, DestinationKind.Everywhere);
+        card.Shape = "1:1";
+        var file = model.Files[0];
+        file.Crop = new(0.2, 0.5, 0.5); // Chosen for a square, so the free frame starts over.
+        model.Files[1].FixName = "Leave As Is";
+        model.ClosePanelCommand.Execute(null);
+        Assert.Equal(["Free Crop", "Custom"], card.ShapeNames.TakeLast(2));
+        card.Shape = "Free Crop";
+        Assert.Equal((false, false), (card.AsksRatio, card.AsksFix));
+        Assert.All(model.Files, f =>
+        {
+            Assert.Equal((true, true, false), (f.NeedsFix, f.CanPlaceCrop, f.ChoosesFix));
+            Assert.EndsWith("already works there", f.Status); // Until a part is chosen.
+        });
+        Capture(window, "4-crop-free-list");
+
+        var cog = window.GetVisualDescendants().OfType<Button>().First(b => b.Flyout is Flyout { Content: DestinationSettingsView } && b.DataContext == card);
+        cog.Flyout!.ShowAt(cog);
+        window.UpdateLayout();
+        Capture(window, "4-crop-free-settings");
+        cog.Flyout.Hide();
+
+        model.OpenCropCommand.Execute(file);
+        await model.CropPanel!.Loading;
+        window.UpdateLayout();
+        var box = window.GetVisualDescendants().OfType<CropBox>().First(b => b.IsEffectivelyVisible);
+        (Rect Picture, Rect Frame) Now()
+        {
+            var (picture, frame) = box.Layout();
+            var at = box.TranslatePoint(default, window)!.Value;
+            return (picture.Translate(at), frame.Translate(at));
+        }
+        void Drag(Point from, Point by)
+        {
+            window.MouseDown(from, Avalonia.Input.MouseButton.Left);
+            window.MouseMove(from + by / 2);
+            window.MouseMove(from + by);
+            window.MouseUp(from + by, Avalonia.Input.MouseButton.Left);
+        }
+        void Same(Rect expected)
+        {
+            var frame = Now().Frame;
+            Assert.Equal(expected.X, frame.X, 1);
+            Assert.Equal(expected.Y, frame.Y, 1);
+            Assert.Equal(expected.Right, frame.Right, 1);
+            Assert.Equal(expected.Bottom, frame.Bottom, 1);
+        }
+        var all = Now().Picture;
+        Same(all);
+
+        // An edge moves alone, also when it's grabbed a little beside it and away from its middle.
+        Drag(new(all.X + 5, all.Y + all.Height / 4), new(all.Width / 2, 40));
+        Same(new(all.Center.X, all.Y, all.Width / 2, all.Height));
+        Drag(new(all.X + all.Width * 0.75, all.Bottom), new(0, -all.Height / 2));
+        Same(new(all.Center.X, all.Y, all.Width / 2, all.Height / 2));
+
+        // A corner moves two edges, each as far as it's dragged.
+        Drag(Now().Frame.BottomRight, new(-all.Width / 4, all.Height / 4));
+        var tall = new Rect(all.Center.X, all.Y, all.Width / 4, all.Height * 0.75);
+        Same(tall);
+
+        // Moving keeps the size, and nothing reaches past the picture or turns inside out.
+        Drag(tall.Center, new(900, 900));
+        Same(new(new Point(all.Right - tall.Width, all.Bottom - tall.Height), tall.Size));
+        Drag(Now().Frame.TopLeft, new(900, -900));
+        Assert.Equal((24, all.Height), (Now().Frame.Width, Now().Frame.Height), (a, b) =>
+            Math.Abs(a.Item1 - b.Item1) < 0.1 && Math.Abs(a.Item2 - b.Item2) < 0.1);
+        Assert.Equal(all.Right, Now().Frame.Right, 1);
+        model.CropPanel.ResetCommand.Execute(null);
+        Same(all);
+
+        // The same with the keyboard.
+        box.Focus();
+        window.KeyPress(Avalonia.Input.Key.Left, Avalonia.Input.RawInputModifiers.Shift, Avalonia.Input.PhysicalKey.ArrowLeft, null);
+        Same(all.WithWidth(all.Width - 4));
+
+        model.CropPanel.Place = new(0.75, 0.5, 0.25, 0.75);
+        window.UpdateLayout();
+        Capture(window, "4-crop-free");
+        model.ClosePanelCommand.Execute(null);
+        Assert.Contains("→ about", file.Status);
+        model.Files[1].Crop = new(0.5, 0.25, 1, 0.5);
+        await model.ConvertCommand.ExecuteAsync(null);
+        using (var photo = new ImageMagick.MagickImage(file.OutputPath!))
+        {
+            Assert.Equal((300u, 450u), (photo.Width, photo.Height));
+            using var pixels = photo.GetPixels();
+            Assert.True(pixels.GetPixel(5, 5).ToColor()!.B > 200);
+        }
+        var video = FileSample.Take(model.Files[1].OutputPath!, TestContext.Current.CancellationToken)!;
+        Assert.True(video.Matches(new(card.Destination with { Shape = PictureShape.Exactly(640, 180) })));
+
+        // A typed ratio locks the frame to it.
+        card.Shape = "Custom";
+        (card.RatioWidthText, card.RatioHeightText) = ("3", "2");
+        Assert.All(model.Files, f => Assert.True(f.ChoosesFix));
+        model.OpenCropCommand.Execute(file);
+        Assert.Equal((new CropPlace(), true), (model.CropPanel!.Place, model.CropPanel.HasOneSize));
+        model.ClosePanelCommand.Execute(null);
+    }
+
+    [AvaloniaFact]
     public async Task Aspect_ratio_and_resolution_can_be_chosen_for_photos_and_videos()
     {
         var clip = Path.Combine(_folder, "clip.mp4");
