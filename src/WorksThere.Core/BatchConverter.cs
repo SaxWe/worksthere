@@ -40,7 +40,7 @@ public sealed record BatchOptions(
     bool Replace = false)
 {
     /// <summary>True when originals get replaced. A zip or a combined PDF has no place of one original to take.</summary>
-    public bool Replaces => Replace && Remove != MetadataKinds.None && !Zip;
+    public bool Replaces => Replace && !Zip;
 
     /// <summary>True when new files can look or sound worse than their originals.</summary>
     public bool CanLowerQuality =>

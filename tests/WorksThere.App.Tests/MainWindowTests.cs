@@ -1658,7 +1658,10 @@ public sealed class MainWindowTests : IDisposable
     [AvaloniaFact]
     public async Task Replacing_the_original_is_a_choice_and_the_list_follows_the_new_file()
     {
-        var (window, model) = Open(new AppSettings { RemoveMetadata = true });
+        var (window, model) = Open();
+        window.UpdateLayout();
+        Assert.False(model.RemoveMetadata); // Replacing doesn't depend on it.
+        Assert.True(window.GetVisualDescendants().OfType<CheckBox>().Single(b => b.Content is "Replace the Original") is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true });
         Assert.False(model.ReplaceOriginals);
         Assert.Null(model.ReplaceNote);
         Assert.Contains("never change", model.SaveNote);

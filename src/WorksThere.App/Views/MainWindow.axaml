@@ -218,7 +218,7 @@
                 <CheckBox IsChecked="{Binding RemoveCamera}" Content="Camera Details" />
                 <CheckBox IsChecked="{Binding RemoveNames}" Content="Names and Notes" />
               </StackPanel>
-              <StackPanel IsVisible="{Binding RemoveMetadata}">
+              <StackPanel>
                 <CheckBox IsChecked="{Binding ReplaceOriginals}" IsEnabled="{Binding CanReplace}" Content="Replace the Original" />
                 <TextBlock Classes="quiet" Text="{Binding ReplaceNote}" TextWrapping="Wrap"
                            IsVisible="{Binding ReplaceNote, Converter={x:Static ObjectConverters.IsNotNull}}" />

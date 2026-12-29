@@ -80,7 +80,7 @@ public sealed class AppSettings
     public MetadataKinds MetadataKinds { get; set; } = MetadataKinds.All;
     public bool RemoveMetadata { get; set; }
 
-    /// <summary>Whether files without their hidden details take the place of the originals.</summary>
+    /// <summary>Whether new files take the place of the originals.</summary>
     public bool ReplaceOriginals { get; set; }
 
     /// <summary>Whether everything goes back to the defaults when the app closes.</summary>
