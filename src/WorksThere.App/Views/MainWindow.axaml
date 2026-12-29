@@ -60,7 +60,7 @@
                         <StackPanel IsVisible="{Binding NeedsFix}" Orientation="Horizontal" Spacing="8" Margin="0,4,0,2"
                                     IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsIdle}">
                           <TextBlock Classes="quiet" Text="{Binding FixNote}" VerticalAlignment="Center" />
-                          <ComboBox ItemsSource="{Binding FixNames}" SelectedItem="{Binding FixName}"
+                          <ComboBox ItemsSource="{Binding FixNames}" SelectedItem="{Binding FixName}" IsVisible="{Binding ChoosesFix}"
                                     AutomationProperties.Name="Change This File's Shape" />
                           <Button Classes="plain" Content="Adjust Crop" IsVisible="{Binding CanPlaceCrop}"
                                   Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenCropCommand}"

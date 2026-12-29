@@ -148,7 +148,7 @@ public static class BatchConverter
         var left = zipper is null ? limit : limit - Zipper.Overhead(paths);
 
         var picked = options.IsPicked;
-        var resizes = maxPicture is not null || destination.Shape is not null || limit is not null;
+        var resizes = maxPicture is not null || destination.Shape is { IsFree: false } || limit is not null;
         var endings = NameEndings.For(destination, options.Remove, options.NameStyle);
         // A smaller copy in the same format says so.
         var compressed = options.Compresses && destination.Kind is DestinationKind.Everywhere or DestinationKind.FormatResize

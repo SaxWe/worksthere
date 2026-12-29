@@ -143,7 +143,7 @@ public sealed partial class DestinationCard : ObservableObject
     /// <summary>Whether the aspect ratio and resolution can be picked. An email's limit decides them, and stickers have their own.</summary>
     public bool AsksPicture => Kind != DestinationKind.Email && !(AsksSite && PickedChoice.IsSticker);
     public bool AsksRatio => AsksPicture && Shape == Custom;
-    public bool AsksFix => AsksPicture && (PickedShape is not null || Shape == Recommended);
+    public bool AsksFix => AsksPicture && (PickedShape is { IsFree: false } || Shape == Recommended);
     public bool AsksPixels => AsksPicture && Resolution == Custom;
     public bool AsksSize => Kind == DestinationKind.Email || AsksFormat;
     public bool AsksFormat => Kind == DestinationKind.FormatResize;
@@ -185,7 +185,7 @@ public sealed partial class DestinationCard : ObservableObject
     private IEnumerable<string> PictureParts()
     {
         if (PickedShape is not null && Shape != Recommended)
-            yield return Shape == Custom ? $"{Picture.RatioWidth}:{Picture.RatioHeight}" : Shape;
+            yield return PickedShape.IsFree ? "free crop" : Shape == Custom ? $"{Picture.RatioWidth}:{Picture.RatioHeight}" : Shape;
         if (PickedResolution is { } max)
             yield return Resolution != Custom ? Resolution : max switch
             {
@@ -258,16 +258,22 @@ public sealed partial class DestinationCard : ObservableObject
     {
         Recommended => PickedSite.Shape,
         Original => null,
-        Custom => Picture is { RatioWidth: { } width, RatioHeight: { } height } ? PictureShape.Exactly(width, height) : null,
+        Custom => (Picture.RatioWidth, Picture.RatioHeight) switch
+        {
+            ({ } width, { } height) => PictureShape.Exactly(width, height),
+            (null, null) => PictureShape.Free,
+            _ => null, // The other number is still to come.
+        },
         var name => Ratios.Single(r => r.Name == name).Shape,
     };
 
     /// <summary>What files with another shape get. Someone who picks a shape wants it, but a site's own is only advice.</summary>
-    public ShapeFix PickedFix => Picture.Fix ?? (Shape == Recommended ? ShapeFix.LeaveAsIs : ShapeFix.Crop);
+    public ShapeFix PickedFix => PickedShape is { IsFree: true } ? ShapeFix.Crop : Picture.Fix ?? (Shape == Recommended ? ShapeFix.LeaveAsIs : ShapeFix.Crop);
 
     /// <summary>Says in the list why a file is asking for a choice.</summary>
     public string FixNote(bool isCutOff, PictureShape? best) =>
-        Shape != Recommended ? "This has another aspect ratio."
+        PickedShape is { IsFree: true } ? "Keep any part of this."
+        : Shape != Recommended ? "This has another aspect ratio."
         : isCutOff ? "The site would cut this off."
         : NameOf(best) is { } name ? $"{name} fills the most of the screen."
         : "";
@@ -367,6 +373,10 @@ public sealed partial class DestinationCard : ObservableObject
     public string ShapeHint => Shape == Recommended
         ? BestShapeHint + PickedSite.ShapeHint + " Nothing is cropped unless you choose it here or in the list."
         : "You can also choose this for each file in the list.";
+
+    public string RatioHint => PickedShape is { IsFree: true }
+        ? "Press Adjust Crop next to a file to crop it to any shape. To keep the frame at one ratio, type it here."
+        : "Clear both numbers to crop to any shape.";
 
     private string BestShapeHint => (NameOf(PickedSite.BestPhotoShape), NameOf(PickedSite.BestVideoShape)) switch
     {

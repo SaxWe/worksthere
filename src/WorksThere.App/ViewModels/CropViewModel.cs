@@ -31,7 +31,7 @@ public sealed partial class CropViewModel : ObservableObject, IDisposable
 
     public CropPlace Place
     {
-        get => File.Crop ?? new();
+        get => (File.Crop ?? new()).For(Shape);
         set
         {
             if (value is null || value == Place)
@@ -42,20 +42,24 @@ public sealed partial class CropViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>A free frame has a width and a height, so one slider can't set it.</summary>
+    public bool HasOneSize => !Shape.IsFree;
+
     /// <summary>The frame's size, for the slider.</summary>
     public double Percent
     {
-        get => Math.Round(Place.Scale * 100);
+        get => HasOneSize ? Math.Round(Place.Scale * 100) : 100;
         set
         {
-            if (value != Percent)
+            if (HasOneSize && value != Percent)
                 Place = Place with { Scale = value / 100 };
         }
     }
 
-    public string Hint => File.IsVideo
-        ? "Drag the frame to move it, or a corner to resize it. All of the video is cropped the same way."
-        : "Drag the frame to move it, or a corner to resize it.";
+    public string Hint => (Shape.IsFree
+            ? "Drag an edge or a corner to make the frame any shape, or drag inside it to move it."
+            : "Drag the frame to move it, or a corner to resize it.")
+        + (File.IsVideo ? " All of the video is cropped the same way." : "");
 
     [RelayCommand]
     private void Reset() => Place = new();

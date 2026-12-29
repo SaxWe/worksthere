@@ -198,7 +198,8 @@ public sealed class FileSample
     /// <summary>The shape this file could be cropped to, or null when it has it already.</summary>
     public PictureShape? ShapeToOffer(BatchOptions options) =>
         _isDocument || (_video is not null && options.VideoFormatFor(_path).IsSound()) ? null
-        : options.Destination.ShapeFor(_video is not null) is { } shape && !shape.Shows(_width, _height) ? shape
+        : options.Destination.ShapeFor(_video is not null) is { } shape
+            && (shape.IsFree ? _pages is null || !options.KeepsPdfs : !shape.Shows(_width, _height)) ? shape
         : null;
 
     /// <summary>The expected result, or null when it needs measuring first. This is one of <paramref name="files"/> files with the same choices.</summary>
@@ -219,7 +220,7 @@ public sealed class FileSample
         var picture = (_video is null ? options.PhotoPicture : options.MoviePicture) ?? new();
         if (options.Destination.MakesStickers)
             return new(max ?? 0); // Only the limit is known, and stickers are small anyway.
-        var shape = fix == ShapeFix.LeaveAsIs ? null : ShapeToOffer(options);
+        var shape = ShapeToOffer(options) is { } offered && offered.Changes(fix, _width, _height, crop) ? offered : null;
         var (fixedWidth, fixedHeight) = shape?.Apply(fix, _width, _height, crop) ?? (_width, _height);
         var (width, height) = picture.Fit(fixedWidth, fixedHeight);
         var pixels = (double)width * height;

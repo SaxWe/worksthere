@@ -409,6 +409,26 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
             Expect(facts.Width == facts.Height, $"It's {facts.Width} × {facts.Height}.");
             return $"{facts.Width} × {facts.Height}";
         });
+        foreach (var (folder, name) in new[] { ("Photos", "JPG photo.jpg"), ("Videos", "MP4 video.mp4") })
+        {
+            await Check($"Crop to any shape, {name}", async () =>
+            {
+                var card = Pick(DestinationKind.FormatResize);
+                (card.Shape, card.RatioWidthText, card.RatioHeightText) = ("Custom", "", "");
+                _undo = () => card.Shape = "Original";
+                await AddAsync(Sample(folder, name));
+                await Until(() => model.Files[0].CanPlaceCrop, 20, "Crop wasn't offered.");
+                model.OpenCropCommand.Execute(model.Files[0]);
+                await model.CropPanel!.Loading;
+                model.CropPanel.Place = new(0.5, 0.5, 0.8, 0.25);
+                Picture($"crop-free-{folder}");
+                model.ClosePanelCommand.Execute(null);
+                await model.ConvertCommand.ExecuteAsync(null);
+                var facts = (await Verify())[0];
+                Expect(facts.Width > facts.Height * 2, $"It's {facts.Width} × {facts.Height}.");
+                return $"{facts.Width} × {facts.Height}";
+            });
+        }
         foreach (var (folder, name) in new[] { ("Photos", "HEIC photo.heic"), ("Videos", "MOV phone video, H.265.mov"), ("Documents", "PDF letter.pdf") })
         {
             await Check($"Preview, {name}", async () =>

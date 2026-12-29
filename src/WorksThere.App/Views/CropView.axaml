@@ -29,12 +29,14 @@
       </Border>
     </Grid>
 
-    <Grid Grid.Row="2" ColumnDefinitions="Auto,220,Auto,*,Auto" ColumnSpacing="12">
-      <TextBlock Text="Size" VerticalAlignment="Center" />
-      <Slider Grid.Column="1" Minimum="10" Maximum="100" Value="{Binding Percent}" VerticalAlignment="Center"
-              AutomationProperties.Name="Crop Size" />
-      <Button Grid.Column="2" Classes="plain" Content="Reset" Command="{Binding ResetCommand}" VerticalAlignment="Center" />
-      <Button Grid.Column="4" Classes="primary" Content="Done" IsCancel="True" MinWidth="140"
+    <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto">
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <TextBlock Text="Size" VerticalAlignment="Center" IsVisible="{Binding HasOneSize}" />
+        <Slider Width="220" Minimum="10" Maximum="100" Value="{Binding Percent}" VerticalAlignment="Center"
+                IsVisible="{Binding HasOneSize}" AutomationProperties.Name="Crop Size" />
+        <Button Classes="plain" Content="Reset" Command="{Binding ResetCommand}" VerticalAlignment="Center" />
+      </StackPanel>
+      <Button Grid.Column="2" Classes="primary" Content="Done" IsCancel="True" MinWidth="140"
               Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ClosePanelCommand}" />
     </Grid>
   </Grid>

@@ -134,7 +134,7 @@ public static class PhotoConverter
 
         var (width, height) = (image.Width, image.Height);
         var original = (width, height);
-        if (recipe.Shape is { } shape && recipe.Fix == ShapeFix.Crop && !shape.Shows(width, height))
+        if (recipe.Shape is { } shape && recipe.Fix == ShapeFix.Crop && shape.Changes(recipe.Fix, width, height, recipe.Crop))
         {
             (var x, var y, width, height) = shape.CropPixels(width, height, recipe.Crop);
             image.Crop(new MagickGeometry((int)x, (int)y, width, height));
@@ -216,7 +216,7 @@ public static class PhotoConverter
         var (width, height) = IsSideways(image) ? (image.Height, image.Width) : (image.Width, image.Height);
         if (!(recipe.MaxPicture?.Allows(width, height) ?? true))
             return false;
-        if (recipe.Fix != ShapeFix.LeaveAsIs && !(recipe.Shape?.Shows(width, height) ?? true))
+        if (recipe.Shape?.Changes(recipe.Fix, width, height, recipe.Crop) ?? false)
             return false;
         if (recipe.Remove == MetadataKinds.None)
             return true;
