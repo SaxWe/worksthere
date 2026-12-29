@@ -66,14 +66,15 @@
                   AutomationProperties.Name="Aspect Ratio" />
       </Grid>
       <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="8" IsVisible="{Binding AsksRatio}">
-        <TextBox Text="{Binding RatioWidthText}" PlaceholderText="Any" AutomationProperties.Name="Aspect Ratio Width" />
+        <TextBox Text="{Binding RatioWidthText}" PlaceholderText="3" AutomationProperties.Name="Aspect Ratio Width" />
         <TextBlock Grid.Column="1" Text=":" VerticalAlignment="Center" />
-        <TextBox Grid.Column="2" Text="{Binding RatioHeightText}" PlaceholderText="Any"
+        <TextBox Grid.Column="2" Text="{Binding RatioHeightText}" PlaceholderText="2"
                  AutomationProperties.Name="Aspect Ratio Height" />
       </Grid>
       <TextBlock Classes="quiet problem" IsVisible="{Binding RatioProblem}" TextWrapping="Wrap"
                  Text="Type numbers such as 3 and 2." />
-      <TextBlock Classes="quiet" IsVisible="{Binding AsksRatio}" TextWrapping="Wrap" Text="{Binding RatioHint}" />
+      <TextBlock Classes="quiet" IsVisible="{Binding IsFreeCrop}" TextWrapping="Wrap"
+                 Text="Press Adjust Crop next to a file to crop it to any shape." />
     </StackPanel>
 
     <StackPanel IsVisible="{Binding AsksFix}" Spacing="6">

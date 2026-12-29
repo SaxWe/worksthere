@@ -988,7 +988,7 @@ public sealed class MainWindowTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task A_custom_ratio_with_no_numbers_crops_to_any_shape()
+    public async Task Free_crop_can_have_any_shape()
     {
         var clip = Path.Combine(_folder, "clip.mp4");
         VideoTool.Run(["-f", "lavfi", "-i", "testsrc2=s=640x360:d=1", "-pix_fmt", "yuv420p", clip], TestContext.Current.CancellationToken);
@@ -1009,8 +1009,9 @@ public sealed class MainWindowTests : IDisposable
         file.Crop = new(0.2, 0.5, 0.5); // Chosen for a square, so the free frame starts over.
         model.Files[1].FixName = "Leave As Is";
         model.ClosePanelCommand.Execute(null);
-        card.Shape = "Custom";
-        Assert.Equal((true, false), (card.AsksRatio, card.AsksFix));
+        Assert.Equal(["Free Crop", "Custom"], card.ShapeNames.TakeLast(2));
+        card.Shape = "Free Crop";
+        Assert.Equal((false, false), (card.AsksRatio, card.AsksFix));
         Assert.All(model.Files, f =>
         {
             Assert.Equal((true, true, false), (f.NeedsFix, f.CanPlaceCrop, f.ChoosesFix));
@@ -1094,7 +1095,8 @@ public sealed class MainWindowTests : IDisposable
         var video = FileSample.Take(model.Files[1].OutputPath!, TestContext.Current.CancellationToken)!;
         Assert.True(video.Matches(new(card.Destination with { Shape = PictureShape.Exactly(640, 180) })));
 
-        // Typed numbers lock the frame to them again.
+        // A typed ratio locks the frame to it.
+        card.Shape = "Custom";
         (card.RatioWidthText, card.RatioHeightText) = ("3", "2");
         Assert.All(model.Files, f => Assert.True(f.ChoosesFix));
         model.OpenCropCommand.Execute(file);
@@ -1142,9 +1144,8 @@ public sealed class MainWindowTests : IDisposable
         Assert.False(model.Files[0].NeedsFix); // The recommendation is for photos.
         Assert.Equal((true, "Leave As Is"), (model.Files[1].NeedsFix, model.Files[1].FixName));
         social.Shape = "Custom";
-        Assert.Equal(PictureShape.Free, social.PickedShape); // Nothing is typed.
+        Assert.Null(social.PickedShape); // Nothing is typed yet.
         social.RatioWidthText = "2.35";
-        Assert.Null(social.PickedShape); // Half a ratio does nothing yet.
         social.RatioHeightText = "x";
         Assert.True(social.RatioProblem);
         social.RatioHeightText = "1";

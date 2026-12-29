@@ -415,7 +415,7 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
             await Check($"Crop to any shape, {name}", async () =>
             {
                 var card = Pick(DestinationKind.FormatResize);
-                (card.Shape, card.RatioWidthText, card.RatioHeightText) = ("Custom", "", "");
+                card.Shape = "Free Crop";
                 _undo = () => card.Shape = "Original";
                 await AddAsync(Sample(folder, name));
                 await Until(() => model.Files[0].CanPlaceCrop, 20, "Crop wasn't offered.");
