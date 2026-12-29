@@ -209,7 +209,7 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
 
     private async Task Email()
     {
-        _group = "Attach to an Email";
+        _group = "Ready for Email";
         await Check("All files stay under the limit together", async () =>
         {
             var card = Pick(DestinationKind.Email);

@@ -34,7 +34,7 @@ it's going, and press Convert. You don't have to know which format or size it ne
 | --- | --- |
 | Works Everywhere | JPG or MP4, for almost any device |
 | Ready for Social Media | A file that fits the site you pick, such as Discord, Instagram or X |
-| Attach to an Email | Under 14 MB altogether, in one zip if you want |
+| Ready for Email | Under 14 MB altogether, in one zip if you want |
 | Format/Resize | JPG, PNG, WebP, AVIF, TIFF or BMP photos. MP4, MOV, MKV, WebM or GIF videos, with H.264, H.265 or AV1. Or only the sound as MP3, M4A, WAV or FLAC. With a size limit, width or height if you want. Other files are in the list below |
 
 ## See it before you save it

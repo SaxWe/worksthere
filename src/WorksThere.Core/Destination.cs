@@ -71,7 +71,7 @@ public sealed record Destination(
             Set(PhotoFormat.Jpeg)),
 
         // Mail services often allow 20 to 25 MB, and sending adds about a third.
-        new(DestinationKind.Email, "Attach to an Email",
+        new(DestinationKind.Email, "Ready for Email",
             Set(PhotoFormat.Jpeg, PhotoFormat.Png), 14 * Megabyte, LimitCoversAllFiles: true, KeepsGifs: true, TakesDocuments: true, TakesSound: true,
             Ending: "_email", ShortEnding: "_em"),
 
