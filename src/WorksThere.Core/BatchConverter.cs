@@ -13,6 +13,9 @@ namespace WorksThere.Core;
 /// <param name="SheetFormat">What spreadsheets become when the person picks the format.</param>
 /// <param name="TextFormat">The same for text files and ebooks.</param>
 /// <param name="Resolution">A picture limit that comes on top of the destination's own.</param>
+/// <param name="Replace">
+/// Whether originals go to the Recycle Bin and new files get their names. Only counts when <see cref="Replaces"/> says so.
+/// </param>
 /// <param name="MaxPicture">Replaces the destination's own picture limit, or null to keep it.</param>
 public sealed record BatchOptions(
     Destination Destination,
@@ -33,8 +36,17 @@ public sealed record BatchOptions(
     PdfOptions? Pdf = null,
     VideoFormat SoundFormat = VideoFormat.Mp3,
     SheetFormat SheetFormat = SheetFormat.Excel,
-    TextFormat TextFormat = TextFormat.Html)
+    TextFormat TextFormat = TextFormat.Html,
+    bool Replace = false)
 {
+    /// <summary>True when originals get replaced. A zip or a combined PDF has no place of one original to take.</summary>
+    public bool Replaces => Replace && Remove != MetadataKinds.None && !Zip;
+
+    /// <summary>True when new files can look or sound worse than their originals.</summary>
+    public bool CanLowerQuality =>
+        Destination.MakesStickers || Compresses || VideoRate is not null || MaxFrameRate is not null
+        || PhotoLimit is not null || MovieLimit is not null || PhotoPicture is not null || MoviePicture is not null;
+
     /// <summary>True for "Format/Resize", where the person picks the format.</summary>
     internal bool IsPicked => Destination.Kind == DestinationKind.FormatResize;
 
@@ -171,23 +183,29 @@ public static class BatchConverter
 
             // With a shared limit, small files leave more room for the ones after them.
             var maxBytes = destination.LimitCoversAllFiles ? (long?)(left * (shares[i] / shares[i..].Sum())) : limit;
+            var original = options.Replaces && !options.Combines(paths[i]) ? OriginalFile.At(paths[i]) : null;
+            if (destination.MakesStickers && original is not null)
+                original = original with { Loss = "a sticker is only a small copy" };
             var result = FileKinds.Of(paths[i]) switch
             {
                 _ when options.Combines(paths[i]) =>
                     maker!.Add(paths[i], RecipeFor(i, null), 1.0 / paths.Skip(i).Count(p => FileKinds.Of(p) == FileKind.Photo), cancel),
-                FileKind.Video => ConvertVideo(i, destination.Video is null ? maxBytes : options.MovieLimit),
+                FileKind.Video => ConvertVideo(i, destination.Video is null ? maxBytes : options.MovieLimit, original),
                 FileKind.Sound when destination.MakesStickers => ConversionResult.Fail("Sound can't become a sticker."),
                 FileKind.Sound when !destination.TakesSound =>
                     ConversionResult.Fail($"{destination.Title} doesn't take sound files, only photos and videos."),
-                FileKind.Sound => ConvertVideo(i, destination.LimitCoversAllFiles ? maxBytes : options.DocumentLimit),
-                FileKind.Pdf => ConvertPdf(i, maxBytes),
-                FileKind.Sheet or FileKind.Text or FileKind.Office => ConvertDocument(i, destination.LimitCoversAllFiles ? maxBytes : options.DocumentLimit),
+                FileKind.Sound => ConvertVideo(i, destination.LimitCoversAllFiles ? maxBytes : options.DocumentLimit, original),
+                FileKind.Pdf => ConvertPdf(i, maxBytes, original),
+                FileKind.Sheet or FileKind.Text or FileKind.Office => ConvertDocument(i, destination.LimitCoversAllFiles ? maxBytes : options.DocumentLimit, original),
                 _ when options.Pdf is { } alone => PdfConverter.FromPhoto(paths[i], RecipeFor(i, maxBytes), alone.Paper, cancel),
-                _ => PhotoConverter.Convert(paths[i], RecipeFor(i, maxBytes), cancel),
+                _ => PhotoConverter.Convert(paths[i], RecipeFor(i, maxBytes) with { Replaces = original }, cancel),
             };
             // A file that already works needs no copy, unless it should get another name.
             if (result.Outcome == Outcome.AlreadyWorks && names?[i] is { } typed)
-                result = FileSaver.Copy(paths[i], NameEndings.Exactly(typed), saveFolder, cancel);
+                result = FileSaver.Copy(paths[i], NameEndings.Exactly(typed), saveFolder, cancel, original);
+            // Every other reason to keep it is in the message already.
+            if (original is not null && result is { Outcome: Outcome.Converted, OutputPath: { } made } && !OriginalFile.CanBecome(paths[i], Path.GetExtension(made)))
+                result = result with { Message = $"{result.Message} The original is still there, because the new file is another kind.".TrimStart() };
             if (destination.LimitCoversAllFiles)
                 left -= result.OutputBytes;
             if (zipper is not null && result.OutputPath is { } output)
@@ -205,7 +223,7 @@ public static class BatchConverter
         }
         return paths.Count == 0 ? null : zipper?.Save(paths[0], Named(0, endings), options.SaveFolder, cancel);
 
-        ConversionResult ConvertPdf(int i, long? maxBytes)
+        ConversionResult ConvertPdf(int i, long? maxBytes, OriginalFile? original)
         {
             if (destination.MakesStickers)
                 return ConversionResult.Fail("A PDF can't become a sticker.");
@@ -213,10 +231,10 @@ public static class BatchConverter
                 return PdfConverter.ToPictures(paths[i], RecipeFor(i, maxBytes), share => progress?.Invoke(i, share), cancel);
             var endings = EndingsFor(i, PdfFormat.Extension);
             return PdfConverter.Keep(
-                paths[i], RecipeFor(i, destination.LimitCoversAllFiles ? maxBytes : options.DocumentLimit) with { Endings = endings }, cancel);
+                paths[i], RecipeFor(i, destination.LimitCoversAllFiles ? maxBytes : options.DocumentLimit) with { Endings = endings, Replaces = original }, cancel);
         }
 
-        ConversionResult ConvertDocument(int i, long? maxBytes)
+        ConversionResult ConvertDocument(int i, long? maxBytes, OriginalFile? original)
         {
             if (destination.MakesStickers)
                 return ConversionResult.Fail("A document can't become a sticker.");
@@ -224,7 +242,7 @@ public static class BatchConverter
                 return ConversionResult.Fail(FileKinds.Of(paths[i]) == FileKind.Office
                     ? $"{destination.Title} doesn't take this kind of file. Save it as a PDF with Format/Resize first, and add that."
                     : $"{destination.Title} doesn't take this kind of file.");
-            return DocumentConverter.Convert(paths[i], new(options.DocumentExtensionFor(paths[i]), maxBytes, options.Remove, Named(i, endings), saveFolder), cancel);
+            return DocumentConverter.Convert(paths[i], new(options.DocumentExtensionFor(paths[i]), maxBytes, options.Remove, Named(i, endings), saveFolder, Replaces: original), cancel);
         }
 
         PhotoRecipe RecipeFor(int i, long? maxBytes) => new(
@@ -246,13 +264,14 @@ public static class BatchConverter
                 Compresses: options.Compresses,
                 Crop: crops?[i]);
 
-        ConversionResult ConvertVideo(int i, long? maxBytes) => VideoConverter.Convert(
+        ConversionResult ConvertVideo(int i, long? maxBytes, OriginalFile? original) => VideoConverter.Convert(
             paths[i],
             options.RecipeFor(
                 paths[i], maxBytes, fixes?[i] ?? ShapeFix.LeaveAsIs, trims?[i], crops?[i]) with
             {
                 Endings = EndingsFor(i, VideoFormats.ExtensionFor(options.VideoFormatFor(paths[i]))),
                 SaveFolder = saveFolder,
+                Replaces = original,
             },
             share => progress?.Invoke(i, share),
             cancel);

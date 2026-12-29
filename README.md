@@ -13,7 +13,7 @@ Free and open source, for Windows 10 and 11
 </div>
 
 > **Your files never leave your PC.** WorksThere converts everything on your own computer. It has no accounts, ads or
-> tracking, and it never changes your originals. The only thing it goes online for is to check for a new version, and you can
+> tracking, and it doesn't change your originals unless you ask it to. The only thing it goes online for is to check for a new version, and you can
 > turn that off.
 
 <picture>
@@ -93,9 +93,13 @@ Names say what was done: `photo.heic` becomes `photo.jpg`, `photo_discord.jpg`, 
 make these shorter or turn them off.
 
 Click a name in the file list to type your own for the new file. It's used exactly as typed, without those endings.
-If the name is taken, a number is added. The original keeps its name.
+If the name is taken, a number is added. The original keeps its name, unless you replace it.
 
 New files go next to the originals, or to a WorksThere folder in Pictures if you choose that in Settings.
+
+"Replace the Original", under "Remove Metadata", moves the original to the Recycle Bin and gives the new file its name. `beach.mov`
+becomes `beach.mp4`, with nothing added. It's off until you tick it. The original stays, with a note that says why, when the drive has no Recycle Bin
+or when something besides the metadata would be lost, such as the picture of a video that becomes an MP3, or the other pages of a TIFF.
 
 Some things are left out on purpose, because a harmful file could use them. Rare old video formats, enormous pictures and
 endless spreadsheets aren't opened. Pictures that a document would get from the internet become links or are left out. In a CSV,

@@ -29,11 +29,16 @@ public sealed partial class MainViewModel : ObservableObject
     public string Version { get; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanReplace), nameof(ReplaceNote), nameof(SaveNote))]
     public partial DestinationCard SelectedDestination { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(MetadataSummary))]
+    [NotifyPropertyChangedFor(nameof(MetadataSummary), nameof(SaveNote))]
     public partial bool RemoveMetadata { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ReplaceNote), nameof(SaveNote))]
+    public partial bool ReplaceOriginals { get; set; }
 
     [ObservableProperty]
     public partial bool ShowsMetadataOptions { get; private set; }
@@ -119,6 +124,7 @@ public sealed partial class MainViewModel : ObservableObject
         RemoveCamera = settings.MetadataKinds.HasFlag(MetadataKinds.Camera);
         RemoveNames = settings.MetadataKinds.HasFlag(MetadataKinds.NamesAndNotes);
         RemoveMetadata = settings.RemoveMetadata;
+        ReplaceOriginals = settings.ReplaceOriginals;
         SelectedDestination = Destinations.Single(d => d.Kind == settings.Destination);
         _isReady = true;
         _setExplorerMenu = setExplorerMenu;
@@ -165,7 +171,10 @@ public sealed partial class MainViewModel : ObservableObject
 
     public string PicturesFolder => _picturesFolder;
 
-    public string SaveNote => (SavesToPictures
+    public string SaveNote => (Options.Replaces
+        ? "Replace the Original is ticked, so originals go to the Recycle Bin and new files take their place. "
+            + "If an original can't be replaced, it stays."
+        : SavesToPictures
         ? "New files are saved in Pictures, in the WorksThere folder. The originals never change."
         : "New files are saved next to the originals, which never change.") + " Nothing leaves this PC.";
 
@@ -260,7 +269,8 @@ public sealed partial class MainViewModel : ObservableObject
         SelectedDestination.PickedPdf,
         SelectedDestination.PickedSoundFormat,
         SelectedDestination.PickedSheetFormat,
-        SelectedDestination.PickedTextFormat);
+        SelectedDestination.PickedTextFormat,
+        ReplaceOriginals);
 
     /// <summary>
     /// Looks at files one at a time in the background, so the window stays quick. Measuring
@@ -364,6 +374,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         _settings.Destination = SelectedDestination.Kind;
         _settings.RemoveMetadata = RemoveMetadata;
+        _settings.ReplaceOriginals = ReplaceOriginals;
         if (ChosenMetadata != MetadataKinds.None)
             _settings.MetadataKinds = ChosenMetadata;
         _settings.Save();
@@ -386,7 +397,12 @@ public sealed partial class MainViewModel : ObservableObject
     private void DestinationSettingsChanged(DestinationCard card)
     {
         if (card == SelectedDestination)
+        {
+            OnPropertyChanged(nameof(CanReplace));
+            OnPropertyChanged(nameof(ReplaceNote));
+            OnPropertyChanged(nameof(SaveNote));
             ResetFiles();
+        }
         else
             SelectedDestination = card;
     }
@@ -404,6 +420,22 @@ public sealed partial class MainViewModel : ObservableObject
         SaveChoices();
         ResetFiles();
     }
+
+    partial void OnReplaceOriginalsChanged(bool value)
+    {
+        SaveChoices();
+        ResetFiles();
+    }
+
+    /// <summary>False when the new files go in a zip, which can't take the place of a file.</summary>
+    public bool CanReplace => !SelectedDestination.Zip;
+
+    public string? ReplaceNote =>
+        !CanReplace ? "With Zip Files ticked, the originals stay where they are."
+        : !ReplaceOriginals ? null
+        : "The original goes to the Recycle Bin, and the new file gets its name."
+            + (SelectedDestination.Combine ? " Files that go into the combined PDF keep their originals." : "")
+            + (Options.CanLowerQuality ? " With these settings, the new file can be lower quality." : "");
 
     private void MetadataChoiceChanged()
     {
@@ -546,6 +578,9 @@ public sealed partial class MainViewModel : ObservableObject
         using var stop = _stop = new CancellationTokenSource();
         try
         {
+            // Windows doesn't replace a file while the app itself is still looking at it.
+            while (options.Replaces && (_isSampling || !_panelWork.IsCompleted))
+                await Task.Delay(20);
             var paths = batch.Select(f => f.Path).ToList();
             // A file that wasn't looked at yet gets what the destination says, or a quick press would skip the crop.
             var fixes = batch.Select(f => f.Sample is null ? SelectedDestination.PickedFix : f.Fix).ToList();

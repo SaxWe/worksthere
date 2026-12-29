@@ -4,7 +4,8 @@ namespace WorksThere.Core;
 
 /// <param name="Extension">What to make, such as ".pdf", or null to keep the kind of file.</param>
 internal sealed record DocumentRecipe(
-    string? Extension, long? MaxBytes, MetadataKinds Remove, NameEndings Endings, string? SaveFolder = null, string? FallbackFolder = null)
+    string? Extension, long? MaxBytes, MetadataKinds Remove, NameEndings Endings, string? SaveFolder = null, string? FallbackFolder = null,
+    OriginalFile? Replaces = null)
 {
     /// <summary>Documents name people, places in folders and dates. They have nothing about cameras.</summary>
     public bool RemovesNames => RemovesNamesWith(Remove);
@@ -19,7 +20,7 @@ internal sealed class DocumentException(string message) : Exception(message)
     public string? Link { get; init; }
 }
 
-/// <summary>Converts spreadsheets, text, ebooks and office files. Never changes the original and never uses the network.</summary>
+/// <summary>Converts spreadsheets, text, ebooks and office files. Only changes the original if it should be replaced, and never uses the network.</summary>
 internal static class DocumentConverter
 {
     public static ConversionResult Convert(string path, DocumentRecipe recipe, CancellationToken cancel)
@@ -177,10 +178,10 @@ internal static class DocumentConverter
     }
 
     private static SaveOptions Place(DocumentRecipe recipe, string extension) =>
-        new(recipe.Endings, extension, recipe.SaveFolder, recipe.FallbackFolder, KeepsDate: false);
+        new(recipe.Endings, extension, recipe.SaveFolder, recipe.FallbackFolder, KeepsDate: false, Replaces: recipe.Replaces);
 
-    private static ConversionResult Finish((string? Path, string? Note) saved, long bytes, string? note) => saved.Path is { } output
-        ? new(Outcome.Converted, output, bytes, string.Join(" ", new[] { note, saved.Note }.OfType<string>()) is { Length: > 0 } text ? text : null)
+    private static ConversionResult Finish((string? Path, string? Note, bool IsReplaced) saved, long bytes, string? note) => saved.Path is { } output
+        ? new(Outcome.Converted, output, bytes, string.Join(" ", new[] { note, saved.Note }.OfType<string>()) is { Length: > 0 } text ? text : null) { ReplacedOriginal = saved.IsReplaced }
         : ConversionResult.Fail(saved.Note ?? "The new file is over the size limit, and WorksThere can't make this kind smaller.");
 }
 

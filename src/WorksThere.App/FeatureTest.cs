@@ -482,6 +482,21 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
             return model.MetadataSummary!;
         });
         (model.RemoveDate, model.RemoveCamera, model.RemoveNames) = (true, true, true);
+        await Check("The original is replaced, also with a typed name", async () =>
+        {
+            _undo = () => model.ReplaceOriginals = false;
+            model.ReplaceOriginals = true;
+            await AddAsync(Sample("Photos", "JPG photo.jpg"), Sample("Videos", "MP4 video.mp4"), Sample("Photos", "HEIC photo.heic"));
+            var folder = Path.GetDirectoryName(model.Files[0].Path)!;
+            model.RenameCommand.Execute(model.Files[2]);
+            model.Files[2].TypedName = "My holiday";
+            await model.ConvertCommand.ExecuteAsync(null);
+            Expect(model.Files.All(f => f.State == FileState.Done), Outcome());
+            Expect(model.Files.All(f => f.OutputPath == f.Path && !FileFacts.Read(f.Path).HasDetails), "A file still has its details.");
+            Expect(model.Files.Select(f => f.Name).SequenceEqual(["JPG photo.jpg", "MP4 video.mp4", "My holiday.jpg"]), "The new files have other names.");
+            Expect(Directory.GetFiles(folder).Length == 3, "There are other files than expected.");
+            return Outcome();
+        });
         model.RemoveMetadata = false;
         await Check("Details stay when it's off", async () =>
         {

@@ -23,6 +23,7 @@ public static class PreviewMaker
             var alone = options with { SaveFolder = folder, Zip = false, Pdf = options.Pdf is { } pdf ? pdf with { Combine = false } : null };
             if (options.Destination.LimitCoversAllFiles)
                 alone = alone with { LimitBytes = options.PhotoLimit / files };
+            alone = alone with { Replace = false }; // Looking must never change a file.
             return FileKinds.Of(path) switch
             {
                 FileKind.Video => OfVideo(path, alone, fix, trim, crop, cancel),

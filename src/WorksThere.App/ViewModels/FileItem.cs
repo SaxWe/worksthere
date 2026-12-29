@@ -17,14 +17,20 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
     private static readonly (ShapeFix Fix, string Name)[] Fixes =
         [(ShapeFix.LeaveAsIs, "Leave As Is"), (ShapeFix.Crop, "Crop"), (ShapeFix.AddBorders, "Add Borders")];
 
-    public string Path { get; } = path;
+    /// <summary>The file to convert. After replacing it, that's the new file.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NameTip))]
+    public partial string Path { get; private set; } = path;
     public bool IsVideo { get; } = FileKinds.Of(path) == FileKind.Video;
     public bool IsSound { get; } = FileKinds.Of(path) == FileKind.Sound;
 
     /// <summary>True for files that take a while and can be trimmed.</summary>
     public bool HasLength => IsVideo || IsSound;
     public bool CanPreview => !IsFailed && (FileKinds.Of(Path) is FileKind.Photo or FileKind.Video or FileKind.Pdf);
-    public string Name { get; } = System.IO.Path.GetFileName(path);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShownName), nameof(RenamedFrom))]
+    public partial string Name { get; private set; } = System.IO.Path.GetFileName(path);
 
     /// <summary>What the person wants the new file to be called, without extension. Null for the usual name.</summary>
     [ObservableProperty]
@@ -34,7 +40,7 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
     public string ShownName => NewName ?? Name;
     public bool IsRenamed => NewName is not null;
     public string RenamedFrom => $"New name for {Name}";
-    public string NameTip => $"{Path}\nClick to name the new file. The original keeps its name.";
+    public string NameTip => $"{Path}\nClick to name the new file.";
 
     [ObservableProperty]
     public partial bool IsNaming { get; private set; }
@@ -234,7 +240,7 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
 
     public bool WasSampled { get; set; }
 
-    public long? Length { get; } = LengthOf(path);
+    public long? Length { get; private set; } = LengthOf(path);
 
     private static long? LengthOf(string path)
     {
@@ -283,9 +289,26 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
             ? result.Message!
             : (Length is { } before ? $"{Sizes.Describe(before)} → " : "")
               + Sizes.Describe(result.OutputBytes)
-              + (result.OutputPath is { } saved ? $", saved as {System.IO.Path.GetFileName(saved)}" : "")
+              + (result.ReplacedOriginal ? ", replaced the original" : result.OutputPath is { } saved ? $", saved as {System.IO.Path.GetFileName(saved)}" : "")
               + (result.Message is null ? "" : $". {result.Message}");
         Set(FileState.Done, status, result.OutputPath);
+        if (result is { ReplacedOriginal: true, OutputPath: { } path })
+            StartOver(path, result.OutputBytes);
+    }
+
+    /// <summary>The new file is all there is now. It was already cut, so doing that again would take off more.</summary>
+    private void StartOver(string path, long length)
+    {
+        Path = path;
+        Name = System.IO.Path.GetFileName(path);
+        Length = length;
+        NewName = null; // It has that name now.
+        TrimStart = TrimEnd = "";
+        Crop = null;
+        (_ownFix, _wantsShape) = (null, false);
+        OnPropertyChanged(nameof(FixName));
+        Sample = null;
+        WasSampled = false;
     }
 
     /// <summary>Says which zip or PDF this finished file is in, or why there is none.</summary>
