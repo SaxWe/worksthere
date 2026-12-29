@@ -32,6 +32,9 @@ internal sealed record VideoInfo(
 
     /// <summary>True when a sound file has a cover that can be kept.</summary>
     public bool HasCover { get; init; }
+
+    /// <summary>True when there is a second sound or picture that FFmpeg can play, or subtitles. Only the first ones are converted.</summary>
+    public bool HasMoreTracks { get; init; }
 }
 
 /// <summary>Runs the FFmpeg program that comes with WorksThere.</summary>
@@ -144,7 +147,10 @@ internal static partial class VideoTool
             audio is null ? -1 : int.Parse(audio.Groups["stream"].Value),
             TagLine().Matches(input)
                 .DistinctBy(m => m.Groups[1].Value, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value.TrimEnd(), StringComparer.OrdinalIgnoreCase));
+                .ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value.TrimEnd(), StringComparer.OrdinalIgnoreCase))
+        {
+            HasMoreTracks = TrackLine().Matches(input).GroupBy(t => t.Groups["kind"].Value).Any(g => g.Key == "Subtitle" || g.Count() > 1),
+        };
     }
 
     /// <summary>Runs FFmpeg until it finishes. Stops it if cancelled or when <paramref name="watch"/> returns false.</summary>
@@ -232,6 +238,9 @@ internal static partial class VideoTool
 
     [GeneratedRegex(@": Video: (?:mjpeg|png)\b.*\(attached pic\)")]
     private static partial Regex CoverLine();
+
+    [GeneratedRegex(@"^ +Stream #0:\d+.*?: (?<kind>Video|Audio|Subtitle): (?!none|apple_apac)(?!.*\(attached pic\))", RegexOptions.Multiline)]
+    private static partial Regex TrackLine();
 
     [GeneratedRegex(@"SAR (\d+):(\d+)")]
     private static partial Regex PixelShape();

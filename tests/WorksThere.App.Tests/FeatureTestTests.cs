@@ -16,6 +16,7 @@ public sealed class FeatureTestTests
     public async Task Every_feature_works()
     {
         VideoTool.Program = Environment.GetEnvironmentVariable("WORKSTHERE_FFMPEG") ?? "ffmpeg";
+        MainWindowTests.UseOwnBin();
         var work = FeatureTest.CreateWorkFolder();
         var results = Environment.GetEnvironmentVariable("WORKSTHERE_RESULTS") is { Length: > 0 } folder ? folder : Path.Combine(work, "results");
         try
