@@ -53,7 +53,7 @@ public sealed partial class FeedbackViewModel(string version) : ObservableObject
 
     public string PictureNote => _isChosen
         ? "This is the picture you chose."
-        : "This is WorksThere's main screen. File names in your list can be read in it.";
+        : "This is WorksThere's main screen. File names and folders in your list can be read in it.";
 
     /// <summary>What just happened, in full sentences.</summary>
     [ObservableProperty]

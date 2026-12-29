@@ -96,6 +96,9 @@ Click a name in the file list to type your own for the new file. It's used exact
 If the name is taken, a number is added. The original keeps its name, unless you replace it.
 
 New files go next to the originals, or to a WorksThere folder in Pictures if you choose that in Settings.
+With "Choose a Folder for Each File" on in Settings, the list shows where each new file goes, and you can pick another folder for just that one. It's off
+at first. A zip or combined PDF goes to the folder of its first file. With "Replace the Original" ticked, the new file goes to the folder you picked and the
+original still goes to the Recycle Bin.
 
 "Replace the Original" moves the original to the Recycle Bin and gives the new file its name. `beach.mov`
 becomes `beach.mp4`, with nothing added. It's off until you tick it. The original stays, with a note that says why, when the drive has no Recycle Bin

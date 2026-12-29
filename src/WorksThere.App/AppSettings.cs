@@ -16,6 +16,9 @@ public sealed class AppSettings
     /// <summary>Whether new files go to Pictures\WorksThere instead of the original's folder.</summary>
     public bool SaveToPictures { get; set; }
 
+    /// <summary>Whether every file in the list shows where its new file goes, and can get a folder of its own.</summary>
+    public bool FolderPerFile { get; set; }
+
     /// <summary>The site last picked under "Ready for Social Media".</summary>
     public SocialSiteKind Site { get; set; } = SocialSiteKind.Discord;
 

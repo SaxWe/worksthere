@@ -18,8 +18,6 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 [xml]$props = Get-Content (Join-Path $root 'Directory.Build.props')
 $version = $props.SelectSingleNode('//Version').InnerText
-# The Store doesn't take versions that start with 0. Until 1.0, its package can still be tried under that number.
-if ($Store -and ([Version]$version).Major -eq 0) { $version = '1.0.0' }
 $artifacts = Join-Path $root 'artifacts'
 $package = Join-Path $artifacts "WorksThere-$version-test"
 $app = Join-Path $artifacts 'app'

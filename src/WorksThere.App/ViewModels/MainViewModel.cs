@@ -61,7 +61,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIdle))]
-    [NotifyCanExecuteChangedFor(nameof(ConvertCommand), nameof(CancelCommand), nameof(ClearCommand), nameof(RemoveCommand), nameof(MoveUpCommand), nameof(MoveDownCommand), nameof(OpenTrimCommand), nameof(OpenCropCommand), nameof(CropAnywayCommand), nameof(OpenPreviewCommand), nameof(RenameCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConvertCommand), nameof(CancelCommand), nameof(ClearCommand), nameof(RemoveCommand), nameof(MoveUpCommand), nameof(MoveDownCommand), nameof(OpenTrimCommand), nameof(OpenCropCommand), nameof(CropAnywayCommand), nameof(OpenPreviewCommand), nameof(RenameCommand), nameof(UseUsualFolderCommand))]
     public partial bool IsWorking { get; private set; }
 
     [ObservableProperty]
@@ -178,7 +178,8 @@ public sealed partial class MainViewModel : ObservableObject
             + "If an original can't be replaced, it stays."
         : SavesToPictures
         ? "New files are saved in Pictures, in the WorksThere folder. The originals never change."
-        : "New files are saved next to the originals, which never change.") + " Nothing leaves this PC.";
+        : "New files are saved next to the originals, which never change.")
+        + (Files.Any(f => f is { ShowsFolder: true, HasOwnFolder: true }) ? " A file with its own folder is saved there instead." : "") + " Nothing leaves this PC.";
 
     private void ChooseFolder(bool chosen, bool pictures)
     {
@@ -190,6 +191,45 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(SavesToPictures));
         OnPropertyChanged(nameof(SaveNote));
         ResetFiles();
+    }
+
+    public bool ChoosesFolders
+    {
+        get => _settings.FolderPerFile;
+        set
+        {
+            if (value == _settings.FolderPerFile)
+                return;
+            _settings.FolderPerFile = value;
+            _settings.Save();
+            OnPropertyChanged();
+            // Without the line in the list, nobody could see that a file still goes somewhere else.
+            foreach (var file in Files)
+                file.SaveIn(null);
+            FolderChanged();
+        }
+    }
+
+    /// <summary>Saves the new file of one file in the list in another folder.</summary>
+    public void ChooseFolder(FileItem file, string folder)
+    {
+        if (IsWorking || !ChoosesFolders || !Files.Contains(file))
+            return;
+        file.SaveIn(folder);
+        FolderChanged();
+    }
+
+    [RelayCommand(CanExecute = nameof(IsIdle))]
+    private void UseUsualFolder(FileItem file)
+    {
+        file.SaveIn(null);
+        FolderChanged();
+    }
+
+    private void FolderChanged()
+    {
+        Notice = null;
+        RefreshConvert();
     }
 
     public bool HasExplorerMenu => _setExplorerMenu is not null && OperatingSystem.IsWindows();
@@ -333,18 +373,25 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         var options = Options;
         var combined = Files.Count(f => options.Combines(f.Path));
+        var firstCombined = Files.FirstOrDefault(f => options.Combines(f.Path));
         foreach (var file in Files)
         {
             file.CanMove = combined > 1 && options.Combines(file.Path);
             var isCutOff = file.Sample is { } sample && !sample.Matches(options);
             var shape = file.Sample?.ShapeToOffer(options);
             file.AskForFix(isCutOff, shape, SelectedDestination.PickedFix, SelectedDestination.FixNote(isCutOff, shape));
+            var estimate = file.TrimProblem ? null : file.Sample?.EstimateFor(options, Files.Count, file.Fix, file.Trim, file.Crop);
+            // A file that already works stays in its own folder, unless it gets a new name.
+            var isApart = !options.Zip && !options.Combines(file.Path);
+            var stays = isApart && (options.Replaces || (estimate is { Unchanged: true } && !file.IsRenamed));
+            file.ShowFolder(ChoosesFolders && (isApart || file == (options.Zip ? Files[0] : firstCombined)), stays ? null : options.SaveFolder);
             file.Expect(
-                file.TrimProblem ? null : file.Sample?.EstimateFor(options, Files.Count, file.Fix, file.Trim, file.Crop),
+                estimate,
                 isComing: !file.WasSampled || (file.Sample is not null && NeedsMeasuring(file, options)),
                 options.ProblemWith(file.Path) ?? file.Sample?.MissingAppFor(options)?.Message,
                 file.Sample?.MissingAppFor(options)?.Link);
         }
+        OnPropertyChanged(nameof(SaveNote));
     }
 
     /// <summary>Looks again at files that need another app, in case it was installed while this window was behind others.</summary>
@@ -601,6 +648,7 @@ public sealed partial class MainViewModel : ObservableObject
             var trims = batch.Select(f => f.Trim).ToList();
             var crops = batch.Select(f => f.Crop).ToList();
             var names = batch.Select(f => f.NewName).ToList();
+            var folders = batch.Select(f => f.SaveFolder).ToList();
 
             // Large files take longer, so they count for more of the total.
             var work = batch.Select(f => f.Length is > 0 and { } length ? (double)length : 1).ToList();
@@ -628,7 +676,8 @@ public sealed partial class MainViewModel : ObservableObject
                 fixes,
                 trims,
                 crops,
-                names));
+                names,
+                folders));
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 Notice = Summarize(batch, zip);

@@ -16,6 +16,9 @@ public sealed record OriginalFile(string Path, long Length, DateTime Changed)
     /// <summary>What the new file doesn't have, if that's more than hidden details. Then the original stays.</summary>
     internal string? Loss { get; init; }
 
+    /// <summary>The folder picked for the new file, or null to save it in the original's place.</summary>
+    internal string? NewFolder { get; init; }
+
     /// <summary>Null when the file can't be looked at. Converting it says why.</summary>
     internal static OriginalFile? At(string path)
     {
@@ -125,14 +128,14 @@ public static class FileSaver
         var replaces = !isFolder && options.Replaces is { } wanted && OriginalFile.CanBecome(inputPath, options.Extension) ? wanted : null;
         try
         {
-            temporary = CreateTemporary((replaces is null or { Loss: not null } ? options.Folder : null) ?? Path.GetDirectoryName(Path.GetFullPath(inputPath))!, isFolder);
+            temporary = CreateTemporary((replaces is null or { Loss: not null } ? options.Folder : replaces.NewFolder) ?? Path.GetDirectoryName(Path.GetFullPath(inputPath))!, isFolder);
         }
         catch (Exception e) when (IsReadOnlyFolder(e))
         {
             try
             {
                 temporary = CreateTemporary(options.Fallback ?? PicturesFolder, isFolder);
-                note = "It's in Pictures > WorksThere because the original folder is locked.";
+                note = $"It's in Pictures > WorksThere because the {(options.Folder is null ? "original" : "chosen")} folder is locked.";
                 replaces = null;
             }
             catch (Exception again) when (IsReadOnlyFolder(again))
@@ -185,7 +188,7 @@ public static class FileSaver
                 return true;
             }, cancel);
             return saved.Path is { } output
-                ? new(Outcome.Converted, output, bytes, "Already works there, so only the name is new." + (saved.Note is { } note ? " " + note : "")) { ReplacedOriginal = saved.IsReplaced }
+                ? new(Outcome.Converted, output, bytes, (name.Name is null ? "Already works there, so it was only copied." : "Already works there, so only the name is new.") + (saved.Note is { } note ? " " + note : "")) { ReplacedOriginal = saved.IsReplaced }
                 : ConversionResult.Fail(saved.Note!);
         }
         catch (PathTooLongException)
@@ -251,7 +254,10 @@ public static class FileSaver
         for (var number = 1; ; number++)
         {
             var candidate = Path.Combine(folder, number == 1 ? name + extension : $"{name} ({number}){extension}");
-            if (File.Exists(candidate) || Directory.Exists(candidate))
+            if (candidate == temporary)
+                return candidate; // In another folder than the original, the file can have the right name from the start.
+            // Windows finds the file itself when only capitals change, and can still rename it.
+            if (!candidate.Equals(temporary, StringComparison.OrdinalIgnoreCase) && (File.Exists(candidate) || Directory.Exists(candidate)))
                 continue;
             try
             {

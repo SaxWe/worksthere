@@ -203,6 +203,19 @@ public sealed partial class MainWindow : Window, IFeedbackWindow
             ],
         }));
 
+    private async void OnChooseFolder(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is not FileItem file || Model is not { } model)
+            return;
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = $"Choose Where to Save {file.ShownName}",
+            SuggestedStartLocation = await StorageProvider.TryGetFolderFromPathAsync(file.FolderText),
+        });
+        if (folders is [var folder] && folder.TryGetLocalPath() is { } path)
+            model.ChooseFolder(file, path);
+    }
+
     private async Task AddAsync(IEnumerable<IStorageItem> items)
     {
         if (Model is { } model)

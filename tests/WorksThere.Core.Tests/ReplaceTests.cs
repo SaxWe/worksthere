@@ -49,6 +49,65 @@ public sealed class ReplaceTests : IDisposable
         return result!;
     }
 
+    private static (List<ConversionResult> Files, ConversionResult? Together) RunIn(BatchOptions options, string[] paths, string?[] folders, string?[]? names = null)
+    {
+        var results = new List<ConversionResult>();
+        var together = BatchConverter.Run(paths, options, _ => { }, (_, r) => results.Add(r), TestContext.Current.CancellationToken, names: names, folders: folders);
+        return (results, together);
+    }
+
+    private string Folder(string name) => Directory.CreateDirectory(At(name)).FullName;
+
+    [Fact]
+    public void A_new_file_in_its_own_folder_keeps_the_original_name_when_replacing()
+    {
+        var other = Folder("other");
+        File.WriteAllText(Path.Combine(other, "taken.jpg"), "someone else's");
+        string[] paths = [Photo("a.jpg"), Photo("b.JPG"), Photo("c.png", MagickFormat.Png), Photo("taken.jpg"), Photo("e.jpg")];
+
+        var (results, _) = RunIn(ToDiscord(), paths, [other, other, other, other, other], [null, null, null, null, "E"]);
+
+        Assert.All(results, r => Assert.True(r.ReplacedOriginal, r.Message));
+        Assert.Equal(["a.jpg", "b.JPG", Path.GetFileName(results[2].OutputPath), "taken (2).jpg", "E.jpg"], results.Select(r => Path.GetFileName(r.OutputPath)));
+        Assert.StartsWith("c.", Path.GetFileName(results[2].OutputPath));
+        Assert.All(results, r => Assert.Equal(other, Path.GetDirectoryName(r.OutputPath)));
+        Assert.Equal("someone else's", File.ReadAllText(Path.Combine(other, "taken.jpg")));
+        Assert.Empty(Names);
+    }
+
+    [Fact]
+    public void A_file_that_already_works_is_copied_to_its_own_folder()
+    {
+        var other = Folder("other");
+        var options = To(DestinationKind.Everywhere, MetadataKinds.None) with { Replace = false };
+        var (results, _) = RunIn(options, [Photo("a.jpg"), Photo("b.jpg"), Photo("c.jpg")], [other, null, _folder]);
+
+        Assert.Equal([Outcome.Converted, Outcome.AlreadyWorks, Outcome.AlreadyWorks], results.Select(r => r.Outcome));
+        Assert.Equal(Path.Combine(other, "a.jpg"), results[0].OutputPath);
+        Assert.Contains("only copied", results[0].Message);
+        Assert.Equal(["a.jpg", "b.jpg", "c.jpg"], Names);
+    }
+
+    [Fact]
+    public void A_folder_that_is_gone_is_explained_and_the_original_stays()
+    {
+        var (results, _) = RunIn(ToDiscord(), [Photo("a.jpg")], [At("gone")]);
+        Assert.Contains("isn't there anymore", results[0].Message);
+        Assert.Equal(["a.jpg"], Names);
+        Assert.False(Directory.Exists(At("gone")));
+    }
+
+    [Fact]
+    public void A_zip_and_a_combined_pdf_go_to_the_folder_of_their_first_file()
+    {
+        var (first, second) = (Folder("first"), Folder("second"));
+        string[] paths = [Photo("a.jpg"), Photo("b.jpg")];
+        Assert.Equal(first, Path.GetDirectoryName(RunIn(To(DestinationKind.Email) with { Zip = true }, paths, [first, second]).Together!.OutputPath));
+        Assert.Equal(first, Path.GetDirectoryName(RunIn(
+            To(DestinationKind.FormatResize) with { Pdf = new() { Combine = true } }, paths, [first, second]).Together!.OutputPath));
+        Assert.Empty(Directory.GetFiles(second));
+    }
+
     private string Photo(string name, MagickFormat format = MagickFormat.Jpeg, int pictures = 1)
     {
         using var images = new MagickImageCollection();

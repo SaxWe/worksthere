@@ -178,6 +178,67 @@ public sealed class MainWindowTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task One_file_can_get_its_own_folder()
+    {
+        var path = Path.Combine(_folder, "settings.json");
+        var (window, model) = Open(AppSettings.Load(path));
+        await model.AddPathsAsync([Sample("IMG_4021.HEIC"), Sample("IMG_4022.HEIC")]);
+        var other = Directory.CreateDirectory(Path.Combine(_folder, "Beach Trip")).FullName;
+        List<Button> Shown()
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            return [.. window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("folder") && b.IsEffectivelyVisible)];
+        }
+
+        // Off by default, and then nothing about folders is in the list.
+        Assert.False(model.ChoosesFolders);
+        Assert.Empty(Shown());
+        model.ChooseFolder(model.Files[0], other);
+        Assert.False(model.Files[0].HasOwnFolder);
+
+        model.ChoosesFolders = true;
+        Assert.True(AppSettings.Load(path).FolderPerFile);
+        Assert.Equal(2, Shown().Count);
+        Assert.Equal([_folder, _folder], model.Files.Select(f => f.FolderText));
+
+        model.ChooseFolder(model.Files[0], other);
+        Assert.Equal([other, _folder], model.Files.Select(f => f.FolderText));
+        Assert.Equal(3, Shown().Count); // With the one that goes back.
+        Assert.Contains("own folder", model.SaveNote);
+        await model.ConvertCommand.ExecuteAsync(null);
+        Assert.Equal([Path.Combine(other, "IMG_4021.jpg"), Path.Combine(_folder, "IMG_4022.jpg")], model.Files.Select(f => f.OutputPath));
+        Capture(window, "5-own-folder");
+
+        // Going back only needs that file again.
+        model.UseUsualFolderCommand.Execute(model.Files[0]);
+        Assert.Equal([FileState.Waiting, FileState.Done], model.Files.Select(f => f.State));
+        Assert.Equal(_folder, model.Files[0].FolderText);
+
+        // A zip goes where its first file says, so only that one shows a folder.
+        model.SelectedDestination = Get(model, DestinationKind.Email);
+        Get(model, DestinationKind.Email).Zip = true;
+        Assert.Equal([true, false], model.Files.Select(f => f.ShowsFolder));
+
+        // A file that already works isn't saved again, so it doesn't claim to go to Pictures.
+        Get(model, DestinationKind.Email).Zip = false;
+        model.SelectedDestination = Get(model, DestinationKind.Everywhere);
+        model.SavesToPictures = true;
+        await model.AddPathsAsync([Path.Combine(_folder, "IMG_4022.jpg")]);
+        for (var i = 0; i < 400 && !model.Files[2].Status.Contains("already"); i++)
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        Assert.Equal([model.PicturesFolder, model.PicturesFolder, _folder], model.Files.Select(f => f.FolderText));
+
+        // Turning it off forgets the folder, because nobody could see it anymore.
+        model.ChooseFolder(model.Files[0], other);
+        model.ChoosesFolders = false;
+        Assert.False(model.Files[0].HasOwnFolder);
+        Assert.Empty(Shown());
+        Assert.DoesNotContain("own folder", model.SaveNote);
+        await model.FinishAsync();
+    }
+
+    [AvaloniaFact]
     public async Task Folders_are_searched_and_other_files_are_mentioned()
     {
         var (_, model) = Open();
