@@ -6,9 +6,10 @@
 
 **Tell it where your file is going, and it makes it work there. Nothing gets uploaded.**
 
-<a href="https://github.com/SaxWe/worksthere/releases"><img src="docs/images/download.png" width="320" alt="Download for Windows"></a>
+<a href="https://apps.microsoft.com/detail/9MVHX95S9JV1"><img src="docs/images/download.png" width="320" alt="Download for Windows from the Microsoft Store"></a>
 
-Free and open source, for Windows 10 and 11
+Free and open source, for Windows 10 and 11. From the Microsoft Store, or as an
+[installer from GitHub](https://github.com/SaxWe/worksthere/releases/latest)
 
 </div>
 
@@ -25,8 +26,6 @@ An iPhone photo that won't open, a video that's too big for Discord, a form that
 it's going, and press Convert. You don't have to know which format or size it needs.
 
 <img src="docs/images/demo.gif" alt="An iPhone photo and a video are dropped into WorksThere, Discord is picked, and both are converted to fit">
-
-**This is still a test version.**
 
 ## Pick where it's going
 
@@ -66,6 +65,13 @@ It opens HEIC, AVIF, JPG, PNG, WebP, TIFF, BMP, MP4, MOV, MKV, WebM, AVI, WMV, G
 | Spreadsheets: Excel, CSV and TSV | Excel or CSV. Only the values are kept, not colors, charts or formulas |
 | Markdown, HTML, EPUB and plain text | Any of the four |
 | Word, PowerPoint and OpenDocument | PDF. This needs Microsoft Office or [LibreOffice](https://www.libreoffice.org) on your PC, because only they know how those files should look |
+
+## Which download to pick
+
+The [Microsoft Store](https://apps.microsoft.com/detail/9MVHX95S9JV1) version is the easiest. Microsoft signs it and keeps it up to date.
+
+The [installer from GitHub](https://github.com/SaxWe/worksthere/releases/latest) is the same app, and updates itself. It isn't signed yet, so Windows warns
+you when you open it: click "More info", then "Run anyway". PCs with Smart App Control on refuse it, so use the Store there.
 
 ## The details
 
@@ -116,14 +122,14 @@ Settings has an Appearance page. The Standard theme has a light, dark and black 
 like, which is made lighter or darker where text would be hard to read. Eight more themes bring their own
 colors, font and background: Midnight, Forest, Retro, Terminal, Sunset, Paper, Candy and Blueprint.
 
-WorksThere looks for a new version on GitHub when it opens, and installs it after you close it. That's the only thing
-it goes online for, and you can turn it off in Settings.
+The version from GitHub looks for a new version there when it opens, and installs it after you close it. That's the only thing
+it goes online for, and you can turn it off in Settings. The Microsoft Store updates its version by itself.
 
 </details>
 
 ## Trying a test version safely
 
-1. Download the test zip from Releases and extract it.
+1. Download the zip of a [release marked "Pre-release"](https://github.com/SaxWe/worksthere/releases) and extract it.
 2. `test-photos` has a made-up sample in every format. Add copies of your own files if you like.
 3. Double-click `Try in Windows Sandbox`. It offers to download LibreOffice, for testing Word and PowerPoint files, and
    installs it in the sandbox only. The app is installed in a temporary Windows with no internet
