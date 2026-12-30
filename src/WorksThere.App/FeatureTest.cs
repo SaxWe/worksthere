@@ -249,6 +249,19 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
             Expect(total <= 1_000_000, $"They're {Sizes.Describe(total)} together.");
             return $"{Sizes.Describe(total)} of 1 MB";
         });
+        await Check("Photos and videos keep their format, or become JPG and MP4", async () =>
+        {
+            var card = Pick(DestinationKind.Email);
+            _undo = () => (card.Format, card.VideoKind) = ("Automatic", "MP4 Video");
+            foreach (var (photos, videos, endings) in new[] { ("Original", "Original", new[] { ".heic", ".png", ".mov" }), ("JPG", "MP4 Video", [".jpg", ".jpg", ".mp4"]) })
+            {
+                (card.Format, card.VideoKind) = (photos, videos);
+                await ConvertAsync(Sample("Photos", "HEIC photo.heic"), Sample("Photos", "PNG photo.png"), Sample("Videos", "MOV phone video, H.265.mov"));
+                var made = model.Files.Select(Ending).ToArray();
+                Expect(made.SequenceEqual(endings), $"With {photos} they became {string.Join(", ", made)}.");
+            }
+            return "";
+        });
         await Check("Zip Files", async () =>
         {
             var card = Pick(DestinationKind.Email);

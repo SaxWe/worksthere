@@ -16,6 +16,8 @@ namespace WorksThere.Core;
 /// <param name="Replace">
 /// Whether originals go to the Recycle Bin and new files get their names. Only counts when <see cref="Replaces"/> says so.
 /// </param>
+/// <param name="KeepsPhotoFormat">Whether photos keep their own format, where the app can save it, instead of getting <paramref name="Format"/>.</param>
+/// <param name="KeepsVideoFormat">The same for videos.</param>
 /// <param name="MaxPicture">Replaces the destination's own picture limit, or null to keep it.</param>
 public sealed record BatchOptions(
     Destination Destination,
@@ -37,7 +39,9 @@ public sealed record BatchOptions(
     VideoFormat SoundFormat = VideoFormat.Mp3,
     SheetFormat SheetFormat = SheetFormat.Excel,
     TextFormat TextFormat = TextFormat.Html,
-    bool Replace = false)
+    bool Replace = false,
+    bool KeepsPhotoFormat = false,
+    bool KeepsVideoFormat = false)
 {
     /// <summary>True when originals get replaced. A zip or a combined PDF has no place of one original to take.</summary>
     public bool Replaces => Replace && !Zip;
@@ -59,6 +63,7 @@ public sealed record BatchOptions(
         : Destination.MakesStickers ? VideoFormat.Sticker
         : VideoFormat == VideoFormat.Mp4 && Destination.KeepsGifs && Path.GetExtension(path).Equals(".gif", StringComparison.OrdinalIgnoreCase)
             ? VideoFormat.Gif
+        : KeepsVideoFormat ? VideoFormats.Of(path) ?? VideoFormat
         : VideoFormat;
 
     /// <summary>True when this file becomes part of one PDF.</summary>
@@ -131,7 +136,8 @@ public sealed record BatchOptions(
         MaxFrameRate: Destination.Video?.MaxFrameRate is { } most ? Math.Min(most, MaxFrameRate ?? most) : MaxFrameRate,
         HasSteadyFrames: Destination.Kind == DestinationKind.Social, // Facebook asks for this, and it suits every site.
         VideoRate: VideoRate,
-        KeepsCommonSound: !IsPicked);
+        KeepsCommonSound: !IsPicked,
+        KeepsFormat: KeepsVideoFormat);
 
     internal IReadOnlySet<PhotoFormat> AcceptedAsIs =>
         IsPicked ? new HashSet<PhotoFormat> { Format }
@@ -283,7 +289,8 @@ public static class BatchConverter
                 LargestPng: destination.LargestPng,
                 KeepsTransparency: destination.KeepsTransparency,
                 Compresses: options.Compresses,
-                Crop: crops?[i]);
+                Crop: crops?[i],
+                KeepsFormat: options.KeepsPhotoFormat);
 
         ConversionResult ConvertVideo(int i, long? maxBytes, OriginalFile? original) => VideoConverter.Convert(
             paths[i],

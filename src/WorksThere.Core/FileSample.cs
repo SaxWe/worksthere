@@ -136,6 +136,7 @@ public sealed class FileSample
         options.Destination.KeepsTransparency && _isTransparent && !options.PhotoFormatInUse.IsLossless()
             ? PhotoFormat.Png
             : options.Pdf is not null && _pages is null ? PhotoFormat.Jpeg // The only kind a PDF keeps as it is.
+            : options.KeepsPhotoFormat && _photo is { } own ? PhotoFormats.Keeping(own)
             : options.PhotoFormatInUse;
 
     /// <summary>True when an app was missing when this file was looked at. It may have been installed since.</summary>
@@ -260,9 +261,11 @@ public sealed class FileSample
                 // Sound that keeps every detail can't be squeezed under a limit.
                 return new((long)Math.Min(speed / 8 * length.TotalSeconds, format.IsLossless() ? double.MaxValue : max ?? double.MaxValue));
             }
-            var recipe = options.RecipeFor(_path, max, ShapeFix.LeaveAsIs, trim, null) with { MaxPicture = picture };
+            var recipe = (options.RecipeFor(_path, max, ShapeFix.LeaveAsIs, trim, null) with { MaxPicture = picture }).KeepingEncodingOf(video, _length);
             var isGif = format == VideoFormat.Gif;
             if (shape is null && isGif && video.VideoCodec == "gif" && VideoConverter.KeepsGif(video, _path, recipe))
+                return new(_length, true);
+            if (shape is null && !isGif && length == video.Duration && VideoConverter.StaysAsIs(_path, video, _length, recipe))
                 return new(_length, true);
             if (shape is null && length == video.Duration && VideoConverter.Fits(video, _length, recipe))
             {
@@ -296,9 +299,9 @@ public sealed class FileSample
         }
         else
         {
-            if (shape is null && options.Pdf is null && _photo is { } photo && options.AcceptedAsIs.Contains(photo) && options.Remove == MetadataKinds.None && _length <= (max ?? long.MaxValue)
+            if (shape is null && options.Pdf is null && _photo is { } photo && (options.KeepsPhotoFormat || options.AcceptedAsIs.Contains(photo)) && options.Remove == MetadataKinds.None && _length <= (max ?? long.MaxValue)
                 && (_photo != PhotoFormat.Png || _length <= (options.Destination.LargestPng ?? long.MaxValue))
-                && PhotoFormats.ExtensionMatches(_path, photo) && (width, height) == (_width, _height))
+                && (options.KeepsPhotoFormat ? PhotoFormats.IsNamedRight(_path, photo) : PhotoFormats.ExtensionMatches(_path, photo)) && (width, height) == (_width, _height))
             {
                 works = new(_length, true);
                 if (!options.Compresses || _photo != options.PhotoFormatInUse || photo.IsLossless())

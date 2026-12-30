@@ -303,6 +303,42 @@ public sealed class VideoConverterTests : IDisposable
     }
 
     [Fact]
+    public void Email_videos_can_keep_their_format()
+    {
+        var options = new BatchOptions(Destination.All.Single(d => d.Kind == DestinationKind.Email), KeepsVideoFormat: true);
+        ConversionResult Run(string path, BatchOptions with)
+        {
+            ConversionResult? result = null;
+            BatchConverter.Run([path], with, _ => { }, (_, r) => result = r, TestContext.Current.CancellationToken);
+            return result!;
+        }
+        var phone = Make("phone.mov", extra: ["-c:v", "libx265", "-tag:v", "hvc1", "-x265-params", "log-level=error"]);
+        string[] paths = [phone, Make("old.avi", extra: ["-c:v", "mpeg4"]), Make("web.webm", extra: ["-c:v", "libvpx", "-c:a", "libopus"]), Make("clip.mp4")];
+        foreach (var path in paths)
+        {
+            var result = Run(path, options);
+            Assert.Equal((Outcome.AlreadyWorks, path), (result.Outcome, result.OutputPath));
+            Assert.True(FileSample.Take(path, TestContext.Current.CancellationToken)!.EstimateFor(options)!.Unchanged);
+        }
+
+        // Taking out hidden details doesn't touch the picture.
+        var clean = Run(phone, options with { Remove = MetadataKinds.All });
+        Assert.Equal((Outcome.Converted, ".mov", "hevc"), (clean.Outcome, Path.GetExtension(clean.OutputPath), Read(clean.OutputPath!).VideoCodec));
+
+        // Too large for the limit. An AVI can't be saved, so it becomes an MP4.
+        foreach (var (path, ending) in new[] { (phone, ".mov"), (paths[1], ".mp4"), (paths[2], ".webm") })
+        {
+            var limit = new FileInfo(path).Length * 2 / 3;
+            var small = Run(path, options with { LimitBytes = limit });
+            Assert.Equal((Outcome.Converted, ending), (small.Outcome, Path.GetExtension(small.OutputPath)));
+            Assert.InRange(small.OutputBytes, 1, limit);
+        }
+
+        // Without the choice they become MP4, as before.
+        Assert.Equal(".mp4", Path.GetExtension(Run(phone, options with { KeepsVideoFormat = false }).OutputPath));
+    }
+
+    [Fact]
     public void A_zip_stays_under_the_email_limit()
     {
         string[] videos = [Make("a.mkv", "1280x720", 4, extra: ["-vf", "noise=alls=40:allf=t"]), Make("b.mkv", "1280x720", 3)];

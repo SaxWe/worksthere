@@ -55,6 +55,10 @@ public sealed class AppSettings
 
     public bool ZipEmails { get; set; }
 
+    /// <summary>What photos become with "Ready for Email", and whether videos keep their format instead of becoming MP4.</summary>
+    public EmailPhotos EmailPhotos { get; set; }
+    public bool EmailKeepsVideos { get; set; }
+
     /// <summary>The optional limit of "Format/Resize". Null means no limit.</summary>
     public long? ResizeLimitBytes { get; set; }
 
@@ -159,6 +163,7 @@ public sealed class AppSettings
         && Enum.IsDefined(FormatQuality)
         && Enum.IsDefined(Format) && Format != PhotoFormat.Heic
         && Enum.IsDefined(Paper)
+        && Enum.IsDefined(EmailPhotos)
         && EmailLimitBytes is >= Sizes.Smallest and <= Sizes.Largest
         && (ResizeLimitBytes is null or (>= Sizes.Smallest and <= Sizes.Largest));
 
@@ -188,6 +193,18 @@ public sealed class AppSettings
         {
         }
     }
+}
+
+public enum EmailPhotos
+{
+    /// <summary>JPG and PNG photos stay, and the rest become JPG.</summary>
+    Automatic,
+
+    /// <summary>Every photo keeps its format.</summary>
+    Original,
+
+    /// <summary>Every photo becomes JPG.</summary>
+    Jpeg,
 }
 
 /// <summary>An aspect ratio and resolution, by the names in their lists. Null means the usual choice.</summary>
