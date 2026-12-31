@@ -8,6 +8,8 @@ namespace WorksThere.Core;
 /// <param name="KeepsCommonSound">Whether MP3 and M4A both work, whichever is asked for.</param>
 /// <param name="KeepsFormat">Whether a video that is small enough stays exactly as it is, whatever kind it is.</param>
 /// <param name="VideoRate">Bits per second for the picture, or null to follow the quality.</param>
+/// <param name="Turn">How far to turn the picture before anything else changes.</param>
+/// <param name="RemovesSound">Whether the new video has no sound. Files that are only sound keep it.</param>
 public sealed record VideoRecipe(
     VideoFormat Format = VideoFormat.Mp4,
     long? MaxBytes = null,
@@ -30,7 +32,9 @@ public sealed record VideoRecipe(
     long? VideoRate = null,
     bool KeepsCommonSound = false,
     OriginalFile? Replaces = null,
-    bool KeepsFormat = false)
+    bool KeepsFormat = false,
+    Turn Turn = Turn.None,
+    bool RemovesSound = false)
 {
     /// <summary>
     /// The recipe for a video that keeps its format. It keeps its encoding too when the picture can be copied,
@@ -38,7 +42,7 @@ public sealed record VideoRecipe(
     /// </summary>
     internal VideoRecipe KeepingEncodingOf(VideoInfo video, long length)
     {
-        if (!KeepsFormat || Trim is not null)
+        if (!KeepsFormat || Trim is not null || Turn != Turn.None)
             return this;
         var same = VideoEncodings.For(Format).Where(e => e.CodecName() == video.VideoCodec).Select(e => this with { Encoding = e });
         return same.FirstOrDefault(r => VideoConverter.Fits(video, length, r)) ?? this;
@@ -123,11 +127,26 @@ public static class VideoConverter
         if (video.IsSound && recipe.KeepsCommonSound && SoundFormats.IsKind(inputPath, video, VideoFormat.M4a))
             recipe = recipe with { Format = VideoFormat.M4a };
 
+        if (recipe.Format.IsSound() || video.IsSound)
+            recipe = recipe with { Turn = Turn.None, RemovesSound = false };
+        else if (recipe.Format is VideoFormat.Gif or VideoFormat.Sticker)
+            recipe = recipe with { RemovesSound = false }; // These never have any, which isn't worth naming.
+        if (recipe.Turn != Turn.None)
+        {
+            var (turnedWidth, turnedHeight) = recipe.Turn.Apply(video.Width, video.Height);
+            video = video with { Width = turnedWidth, Height = turnedHeight, Reshape = $"scale=iw*sar:ih,setsar=1,{recipe.Turn.Filter()}" };
+        }
+        // Without its sound, the picture can still be copied as it is.
+        var silences = recipe.RemovesSound && video.AudioCodec is not null;
+        if (silences)
+            video = video with { AudioCodec = null };
+
         var reshapes = !recipe.Format.IsSound()
             && recipe.Shape is { PhotosOnly: false } shape && shape.Changes(recipe.Fix, video.Width, video.Height, recipe.Crop);
         var original = video;
         if (reshapes)
             video = Reshape(video, recipe);
+        reshapes |= recipe.Turn != Turn.None;
 
         // Cutting it would lose something, so that's left to the person.
         var tooLong = recipe.MaxLength is { } longest && part.Length > longest
@@ -136,19 +155,20 @@ public static class VideoConverter
         var length = new FileInfo(inputPath).Length;
         // A copied video can only be cut at certain frames, so trimming means encoding.
         recipe = recipe.KeepingEncodingOf(video, length);
-        var staysAsIs = !reshapes && part.Length == video.Duration && StaysAsIs(inputPath, video, length, recipe);
+        var staysAsIs = !reshapes && !silences && part.Length == video.Duration && StaysAsIs(inputPath, video, length, recipe);
         var canCopy = !reshapes && part.Length == video.Duration
             && (video.IsSound
                 ? length <= (recipe.MaxBytes ?? long.MaxValue) && SoundFormats.IsKind(inputPath, video, recipe.Format)
                 : Fits(video, length, recipe));
         var works = staysAsIs
-            || (canCopy && recipe.Remove == MetadataKinds.None && (video.IsSound || IsKind(inputPath, video, recipe.Format)));
+            || (canCopy && !silences && recipe.Remove == MetadataKinds.None && (video.IsSound || IsKind(inputPath, video, recipe.Format)));
         if (works && (!recipe.Compresses || recipe.Format.IsLossless()))
             return new(Outcome.AlreadyWorks, inputPath, length, "Already works there, so no copy was needed." + tooLong);
 
         var (width, height) = (video.Width, video.Height);
+        var endings = (recipe.Endings ?? NameEndings.None).AfterTurning(recipe.Turn);
         var options = new SaveOptions(
-            recipe.Endings ?? NameEndings.None, VideoFormats.ExtensionFor(recipe.Format), recipe.SaveFolder,
+            silences ? endings.AfterSilencing() : endings, VideoFormats.ExtensionFor(recipe.Format), recipe.SaveFolder,
             recipe.FallbackFolder, KeepsDate: !recipe.Remove.HasFlag(MetadataKinds.DateTaken),
             // One pixel can go to make the sides even, which isn't worth naming.
             IsResized: () => !recipe.Format.IsSound()
@@ -221,7 +241,7 @@ public static class VideoConverter
         var step = recipe.Fix == ShapeFix.Crop
             ? $"crop={width}:{height}:{x}:{y}"
             : $"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:{(recipe.Border == BorderColor.Black ? "black" : "white")}";
-        return video with { Width = width, Height = height, Reshape = $"scale=iw*sar:ih,setsar=1,{step}," };
+        return video with { Width = width, Height = height, Reshape = $"{video.Reshape}scale=iw*sar:ih,setsar=1,{step}," };
     }
 
     private static string Describe(TimeSpan time) =>
@@ -257,7 +277,7 @@ public static class VideoConverter
 
     /// <summary>True for a GIF that is wanted as a GIF and needs no change.</summary>
     internal static bool KeepsGif(VideoInfo video, string path, VideoRecipe recipe) =>
-        recipe is { Format: VideoFormat.Gif, Remove: MetadataKinds.None, Trim: null }
+        recipe is { Format: VideoFormat.Gif, Remove: MetadataKinds.None, Trim: null, Turn: Turn.None }
         && new FileInfo(path).Length <= (recipe.MaxBytes ?? long.MaxValue)
         && (recipe.MaxPicture ?? new()).Allows(video.Width, video.Height)
         && (recipe.Shape is null || recipe.Shape.PhotosOnly || !recipe.Shape.Changes(recipe.Fix, video.Width, video.Height, recipe.Crop));

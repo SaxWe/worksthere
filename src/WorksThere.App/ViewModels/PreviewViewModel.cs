@@ -52,8 +52,8 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
     {
         try
         {
-            var (fix, trim, crop) = (File.Fix, File.Trim, File.Crop);
-            var (result, problem) = await Task.Run(() => PreviewMaker.Make(File.Path, options, files, fix, trim, crop, _closed.Token));
+            var (fix, trim, crop, turn) = (File.Fix, File.Trim, File.Crop, File.Turn);
+            var (result, problem) = await Task.Run(() => PreviewMaker.Make(File.Path, options, files, fix, trim, crop, turn, _closed.Token));
             if (_closed.IsCancellationRequested)
                 return;
             Problem = problem;

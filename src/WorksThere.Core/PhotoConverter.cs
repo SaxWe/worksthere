@@ -7,6 +7,7 @@ namespace WorksThere.Core;
 /// <param name="SaveFolder">Where to save, or null for the original's folder.</param>
 /// <param name="FallbackFolder">Where to save when that folder is read-only. Normally Pictures\WorksThere.</param>
 /// <param name="KeepsFormat">Whether the photo keeps its own format instead of getting <paramref name="Format"/>, where the app can save it.</param>
+/// <param name="Turn">How far to turn the photo before anything else changes.</param>
 /// <param name="Replaces">The original that the new photo takes the place of, or null to save a separate file.</param>
 public sealed record PhotoRecipe(
     PhotoFormat Format,
@@ -28,7 +29,8 @@ public sealed record PhotoRecipe(
     long? LargestPng = null,
     bool KeepsTransparency = false,
     OriginalFile? Replaces = null,
-    bool KeepsFormat = false)
+    bool KeepsFormat = false,
+    Turn Turn = Turn.None)
 {
     /// <summary>Whether a photo that already works gets a smaller copy.</summary>
     internal bool MakesSmaller(PhotoFormat source) => Compresses && !IsSticker && source == Format && !source.IsLossless();
@@ -178,7 +180,7 @@ public static class PhotoConverter
         var hasMorePages = HasMorePages(data, source);
         var saved = FileSaver.Save(
             inputPath,
-            new(recipe.Endings ?? NameEndings.None, PhotoFormats.ExtensionFor(recipe.Format), recipe.SaveFolder,
+            new((recipe.Endings ?? NameEndings.None).AfterTurning(recipe.Turn), PhotoFormats.ExtensionFor(recipe.Format), recipe.SaveFolder,
                 recipe.FallbackFolder, KeepsDate: !recipe.Remove.HasFlag(MetadataKinds.DateTaken),
                 IsResized: () => now != original,
                 Replaces: !damaged && !hasMorePages ? recipe.Replaces
@@ -210,7 +212,7 @@ public static class PhotoConverter
 
     private static bool AlreadyWorks(string path, byte[] data, PhotoFormat source, PhotoRecipe recipe)
     {
-        if (!recipe.AcceptedAsIs.Contains(source) || !(recipe.KeepsFormat ? PhotoFormats.IsNamedRight(path, source) : PhotoFormats.ExtensionMatches(path, source)))
+        if (recipe.Turn != Turn.None || !recipe.AcceptedAsIs.Contains(source) || !(recipe.KeepsFormat ? PhotoFormats.IsNamedRight(path, source) : PhotoFormats.ExtensionMatches(path, source)))
             return false;
         if (data.Length > recipe.MaxBytes || (source == PhotoFormat.Png && data.Length > recipe.LargestPng))
             return false;
@@ -288,9 +290,18 @@ public static class PhotoConverter
         return pages.Count > 1;
     }
 
+    internal static void TurnPicture(MagickImage image, Turn turn)
+    {
+        if (turn == Turn.None)
+            return;
+        image.Rotate(turn.Degrees());
+        image.ResetPage();
+    }
+
     private static void Prepare(MagickImage image, PhotoRecipe recipe)
     {
         image.AutoOrient();
+        TurnPicture(image, recipe.Turn);
 
         // iPhones save wider colors than many apps and sites understand. sRGB looks right everywhere.
         if (image.GetColorProfile() is not null || image.ColorSpace == ColorSpace.CMYK)

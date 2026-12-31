@@ -3,8 +3,10 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using WorksThere.App.Theme;
 using WorksThere.App.ViewModels;
@@ -107,6 +109,43 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
             await model.ConvertCommand.ExecuteAsync(null);
             Expect(Path.GetDirectoryName(model.Files[0].OutputPath) == folder, "It was saved somewhere else.");
             Expect(Path.GetDirectoryName(model.Files[1].OutputPath) == Path.GetDirectoryName(model.Files[1].Path), "The other file moved too.");
+            return Outcome();
+        });
+        await Check("Copied files can be pasted into the list", async () =>
+        {
+            model.ClearCommand.Execute(null);
+            string[] files = [CopyOf(Sample("Photos", "HEIC photo.heic")), CopyOf(Sample("Videos", "MP4 video.mp4"))];
+            if (HasRealClipboard)
+                RunPowerShell("Set-Clipboard -LiteralPath " + string.Join(", ", files.Select(f => $"'{f.Replace("'", "''")}'")));
+            else
+                await window.Clipboard!.SetFilesAsync([.. (await Task.WhenAll(files.Select(f => window.StorageProvider.TryGetFileFromPathAsync(f)))).OfType<IStorageItem>()]);
+            PressPaste();
+            await Until(() => model.Files.Count == 2, 20, $"{model.Files.Count} files came. {model.Notice}");
+            return string.Join(" and ", model.Files.Select(f => f.Name));
+        });
+        await Check("A screenshot can be pasted, converted and copied", async () =>
+        {
+            Pick(DestinationKind.Social).Site = "Discord";
+            model.ClearCommand.Execute(null);
+            // Through Windows, the way Print Screen does it.
+            if (!HasRealClipboard)
+                await window.Clipboard!.SetBitmapAsync(new RenderTargetBitmap(new(320, 200)));
+            else
+                RunPowerShell("Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $picture = New-Object Drawing.Bitmap 320, 200; "
+                    + "$paint = [Drawing.Graphics]::FromImage($picture); $paint.Clear([Drawing.Color]::Tomato); [Windows.Forms.Clipboard]::SetImage($picture)");
+            PressPaste();
+            await Until(() => model.Files.Count == 1, 20, $"It didn't come. {model.Notice}");
+            Picture("pasted-screenshot");
+            await model.ConvertCommand.ExecuteAsync(null);
+            var file = model.Files[0];
+            Expect(file.State == FileState.Done && Path.GetDirectoryName(file.OutputPath) == model.PicturesFolder, $"{file.Status} {file.OutputPath}");
+            var facts = FileFacts.Read(file.OutputPath!);
+            Expect((facts.Width, facts.Height) == (320u, 200u), $"It's {facts.Width} × {facts.Height}.");
+            await ((Views.MainWindow)window).CopyAsync(file);
+            Expect(file.IsCopied, model.Notice ?? "It wasn't copied.");
+            var copied = HasRealClipboard ? RunPowerShell("(Get-Clipboard -Format FileDropList).FullName")
+                : (await window.Clipboard!.TryGetFileAsync())?.TryGetLocalPath();
+            Expect(copied == file.OutputPath, $"Windows sees “{copied}” instead of {file.OutputPath}.");
             return Outcome();
         });
         await Check("Files can be removed, and the list cleared", async () =>
@@ -433,6 +472,41 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
                 return $"{facts.Seconds:0.0} seconds";
             });
         }
+        foreach (var (folder, name) in new[] { ("Photos", "JPG photo.jpg"), ("Videos", "MP4 video.mp4") })
+        {
+            await Check($"Rotate, {name}", async () =>
+            {
+                Pick(DestinationKind.Everywhere);
+                await AddAsync(Sample(folder, name));
+                await Until(() => model.Files[0].CanTurn, 20, "Rotate wasn't offered.");
+                model.OpenTurnCommand.Execute(model.Files[0]);
+                await model.TurnPanel!.Loading;
+                Expect(model.TurnPanel is { Failed: false, Picture: not null }, "The picture didn't appear.");
+                model.TurnPanel.RightCommand.Execute(null);
+                Picture($"rotate-{folder}");
+                model.ClosePanelCommand.Execute(null);
+                await model.ConvertCommand.ExecuteAsync(null);
+                var facts = (await Verify())[0];
+                var before = FileFacts.Read(Sample(folder, name));
+                Expect((facts.Width, facts.Height) == (before.Height, before.Width), $"It's {facts.Width} × {facts.Height}.");
+                Expect(model.Files[0].OutputPath!.Contains("_rotated."), "The name doesn't say so.");
+                return $"{before.Width} × {before.Height} became {facts.Width} × {facts.Height}";
+            });
+        }
+        await Check("Remove Sound", async () =>
+        {
+            Pick(DestinationKind.Everywhere);
+            await AddAsync(Sample("Videos", "MP4 video.mp4"), Sample("Videos", "WMV video.wmv"), Sample("Videos", "MOV phone video, H.265.mov"));
+            await Until(() => model.Files.All(f => f.CanRemoveSound), 20, "It wasn't offered.");
+            model.Files[0].RemovesSound = model.Files[1].RemovesSound = true;
+            Picture("remove-sound");
+            await model.ConvertCommand.ExecuteAsync(null);
+            var facts = await Verify();
+            Expect(facts.Take(2).All(f => f.AudioCodec is null), "There is still sound.");
+            Expect(facts[2].AudioCodec is not null, "The other video lost its sound too.");
+            Expect(model.Files.Take(2).All(f => f.OutputPath!.Contains("_nosound.")), "The names don't say so.");
+            return Outcome();
+        });
         await Check("Crop, with a frame placed by hand", async () =>
         {
             var card = Pick(DestinationKind.FormatResize);
@@ -777,6 +851,31 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
             Picture("update");
             return model.Updates.ReadyNote;
         });
+    }
+
+    /// <summary>Presses Ctrl+V in the window.</summary>
+    private void PressPaste() =>
+        window.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.V, KeyModifiers = KeyModifiers.Control, Source = window });
+
+    /// <summary>False in the automatic tests that draw no real window.</summary>
+    private bool HasRealClipboard => window.TryGetPlatformHandle()?.HandleDescriptor == "HWND";
+
+    /// <summary>Lets Windows itself use the clipboard, as another program would.</summary>
+    private static string RunPowerShell(string command)
+    {
+        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"))
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+        };
+        foreach (var part in new[] { "-NoProfile", "-NonInteractive", "-STA", "-Command", command })
+            start.ArgumentList.Add(part);
+        using var process = Process.Start(start)!;
+        var text = process.StandardOutput.ReadToEnd().Trim();
+        process.WaitForExit();
+        Expect(process.ExitCode == 0, "PowerShell couldn't use the clipboard.");
+        return text;
     }
 
     private async Task Check(string name, Func<Task<string>> check)

@@ -22,6 +22,7 @@ public sealed partial class MainWindow : Window, IFeedbackWindow
         AddHandler(DragDrop.DropEvent, OnDrop);
         AddHandler(PointerPressedEvent, OnPressed, RoutingStrategies.Tunnel);
         Activated += (_, _) => Model?.LookForApps();
+        Closed += (_, _) => Model?.DeletePasted();
         if ((Screens.ScreenFromWindow(this) ?? Screens.Primary) is { } screen)
             FitIn(screen.WorkingArea.Size.ToSize(screen.Scaling));
     }
@@ -36,6 +37,13 @@ public sealed partial class MainWindow : Window, IFeedbackWindow
         const double titleBar = 40; // With the edges, and a little to spare.
         (MinWidth, MinHeight) = (Math.Min(MinWidth, room.Width), Math.Min(MinHeight, room.Height - titleBar));
         (Width, Height) = (Math.Min(Width, room.Width), Math.Min(Height, room.Height - titleBar));
+    }
+
+    /// <summary>In a narrow window, the buttons next to a file take two lines, so its name still fits.</summary>
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        Classes.Set("narrow", e.NewSize.Width < 900);
     }
 
     /// <summary>Closing during a conversion cancels it cleanly first.</summary>
@@ -214,6 +222,65 @@ public sealed partial class MainWindow : Window, IFeedbackWindow
         });
         if (folders is [var folder] && folder.TryGetLocalPath() is { } path)
             model.ChooseFolder(file, path);
+    }
+
+    /// <summary>A text box that has the keyboard pastes text into itself first, so that never gets here.</summary>
+    protected override async void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled || Model is not { CanPaste: true } || Application.Current?.PlatformSettings?.HotkeyConfiguration.Paste.Any(g => g.Matches(e)) != true)
+            return;
+        e.Handled = true;
+        await PasteAsync();
+    }
+
+    /// <summary>Adds the files on the clipboard, or else its picture, such as a screenshot.</summary>
+    public async Task PasteAsync()
+    {
+        if (Model is not { } model || Clipboard is not { } clipboard)
+            return;
+        try
+        {
+            // Files go first, because some programs also copy a picture of what a file looks like.
+            if (await clipboard.TryGetFilesAsync() is { Length: > 0 } files)
+                await model.OpenPathsAsync([.. files.Select(f => f.TryGetLocalPath()).OfType<string>()]);
+            else if (await clipboard.TryGetBitmapAsync() is { } picture)
+            {
+                using (picture)
+                    await model.PasteAsync(path => picture.Save(path, PngBitmapEncoderOptions.Default));
+            }
+            else
+                model.NothingToPaste();
+        }
+        catch (Exception problem) when (problem is System.Runtime.InteropServices.COMException or TimeoutException)
+        {
+            model.ClipboardIsBusy();
+        }
+    }
+
+    private async void OnCopyFile(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is FileItem file)
+            await CopyAsync(file);
+    }
+
+    /// <summary>Copies a finished file the way File Explorer does, so it can be pasted into a message or a folder.</summary>
+    public async Task CopyAsync(FileItem file)
+    {
+        if (Model is not { } model || model.PathsToCopy(file) is not { Count: > 0 } paths)
+            return;
+        List<IStorageItem> items = [];
+        foreach (var path in paths)
+        {
+            if (await (Directory.Exists(path) ? ToItem(StorageProvider.TryGetFolderFromPathAsync(path)) : ToItem(StorageProvider.TryGetFileFromPathAsync(path))) is { } item)
+                items.Add(item);
+        }
+        if (await CopyAsync(clipboard => clipboard.SetFilesAsync(items)))
+            model.ShowCopied(file);
+        else
+            model.ClipboardIsBusy();
+
+        static async Task<IStorageItem?> ToItem<T>(Task<T?> found) where T : class, IStorageItem => await found;
     }
 
     private async Task AddAsync(IEnumerable<IStorageItem> items)

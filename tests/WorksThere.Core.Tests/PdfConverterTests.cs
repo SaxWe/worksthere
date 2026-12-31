@@ -184,11 +184,11 @@ public sealed class PdfConverterTests : IDisposable
             var real = Run(options, path).Files[0].OutputBytes;
             Assert.InRange(sample.EstimateFor(options)!.Bytes, real * 0.6, real * 1.7);
         }
-        var (preview, problem) = PreviewMaker.Make(path, Picked(), 1, ShapeFix.LeaveAsIs, null, null, TestContext.Current.CancellationToken);
+        var (preview, problem) = PreviewMaker.Make(path, Picked(), 1, ShapeFix.LeaveAsIs, null, null, cancel: TestContext.Current.CancellationToken);
         Assert.Null(problem);
         Assert.NotEmpty(preview!.After);
-        Assert.NotNull(PreviewMaker.ToCrop(path, null, 500, TestContext.Current.CancellationToken));
+        Assert.NotNull(PreviewMaker.ToCrop(path, null, 500, cancel: TestContext.Current.CancellationToken));
         var photo = Photo("a.jpg", MagickColors.Red);
-        Assert.Null(PreviewMaker.Make(photo, Picked(new()), 1, ShapeFix.LeaveAsIs, null, null, TestContext.Current.CancellationToken).Problem);
+        Assert.Null(PreviewMaker.Make(photo, Picked(new()), 1, ShapeFix.LeaveAsIs, null, null, cancel: TestContext.Current.CancellationToken).Problem);
     }
 }

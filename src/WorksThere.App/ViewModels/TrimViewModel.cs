@@ -107,7 +107,7 @@ public sealed partial class TrimViewModel : ObservableObject, IDisposable
     }
 
     private Task<Bitmap?> LoadAsync(double seconds, uint width, bool quick) =>
-        LoadAsync(cancel => FrameReader.Read(File.Path, TimeSpan.FromSeconds(seconds), width, quick, cancel: cancel));
+        LoadAsync(cancel => FrameReader.Read(File.Path, TimeSpan.FromSeconds(seconds), width, quick, turn: File.Turn, cancel: cancel));
 
     private Task<Bitmap?> LoadLoudnessAsync(double start, double length, uint width, uint height) =>
         LoadAsync(cancel => FrameReader.ReadLoudness(File.Path, TimeSpan.FromSeconds(start), TimeSpan.FromSeconds(length), width, height, cancel));

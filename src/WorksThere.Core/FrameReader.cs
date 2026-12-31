@@ -34,8 +34,9 @@ public static class FrameReader
     /// <summary>Returns a JPG or, for comparing, a PNG. Null if there is no picture there.</summary>
     /// <param name="width">Widest picture to make, or null for full size.</param>
     /// <param name="quick">Takes the nearest picture that is fast to get instead of the exact one.</param>
+    /// <param name="turn">Turns the picture. The width is the one before that.</param>
     public static byte[]? Read(
-        string path, TimeSpan time, uint? width, bool quick = false, bool exactColors = false, CancellationToken cancel = default)
+        string path, TimeSpan time, uint? width, bool quick = false, bool exactColors = false, Turn turn = Turn.None, CancellationToken cancel = default)
     {
         var file = Path.GetTempFileName();
         try
@@ -46,7 +47,7 @@ public static class FrameReader
             var (worked, _) = VideoTool.Run(
             [
                 "-y", .. seek, "-ss", VideoConverter.Exact(Math.Max(0, time.TotalSeconds)), .. VideoTool.Input(path),
-                "-map", "0:V:0", "-frames:v", "1", "-vf", $"{VideoConverter.Upright(isHdr)}{scale},setsar=1",
+                "-map", "0:V:0", "-frames:v", "1", "-vf", $"{VideoConverter.Upright(isHdr)}{scale},{turn.Filter()}setsar=1",
                 .. exactColors ? ["-c:v", "png"] : (string[])["-c:v", "mjpeg", "-q:v", "3"], "-f", "image2pipe", file,
             ], cancel);
             return worked && new FileInfo(file).Length > 0 ? File.ReadAllBytes(file) : null;

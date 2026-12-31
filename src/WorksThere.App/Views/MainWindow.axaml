@@ -41,6 +41,8 @@
               <TextBlock Classes="heading" Text="Drop Files or Folders Here" HorizontalAlignment="Center" />
               <TextBlock Classes="quiet" Text="Photos, videos, sound, PDFs, documents and ebooks"
                          TextAlignment="Center" TextWrapping="Wrap" />
+              <TextBlock Classes="quiet" Text="Or press Ctrl+V to paste a screenshot or copied files"
+                         TextAlignment="Center" TextWrapping="Wrap" />
               <Button Content="Choose Files" Click="OnAddFiles" HorizontalAlignment="Center" />
             </StackPanel>
 
@@ -96,6 +98,10 @@
                                      IsIndeterminate="{Binding !HasLength}" Margin="0,4,12,2"
                                      AutomationProperties.Name="{Binding Name}" />
                         <TextBlock Classes="quiet" IsVisible="{Binding IsTrimmed}" Text="{Binding TrimText}" />
+                        <TextBlock Classes="quiet" IsVisible="{Binding IsTurned}" Text="{Binding TurnText}" />
+                        <CheckBox IsVisible="{Binding CanRemoveSound}" IsChecked="{Binding RemovesSound}" Content="Remove Sound"
+                                  IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsIdle}"
+                                  AutomationProperties.Name="{Binding ShownName, StringFormat='Remove Sound, {0}'}" />
                         <WrapPanel IsVisible="{Binding NeedsFix}" ItemSpacing="8" LineSpacing="4" Margin="0,4,8,2"
                                     IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsIdle}">
                           <TextBlock Classes="quiet" Text="{Binding FixNote}" VerticalAlignment="Center" />
@@ -106,7 +112,7 @@
                                   CommandParameter="{Binding}" />
                         </WrapPanel>
                       </StackPanel>
-                      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                      <WrapPanel Grid.Column="1" Classes="actions" ItemsAlignment="End" VerticalAlignment="Center">
                         <Button Classes="plain" Content="{Binding CopyText}" Click="OnCopyDetails"
                                 ToolTip.Tip="Copies technical facts about this file to send to the person who makes WorksThere. No file names or places."
                                 IsVisible="{Binding Details, Converter={x:Static ObjectConverters.IsNotNull}}" />
@@ -114,6 +120,8 @@
                                 IsVisible="{Binding Link, Converter={x:Static ObjectConverters.IsNotNull}}"
                                 Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenLinkCommand}"
                                 CommandParameter="{Binding}" />
+                        <Button Classes="plain" Content="{Binding CopyFileText}" IsVisible="{Binding CanShow}" Click="OnCopyFile"
+                                ToolTip.Tip="Copies the finished file. Paste it with Ctrl+V, such as in Discord or an email." />
                         <Button Classes="plain" Content="Show in Folder" IsVisible="{Binding CanShow}"
                                 Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ShowInFolderCommand}"
                                 CommandParameter="{Binding}" />
@@ -123,10 +131,13 @@
                         <Button Classes="plain" Content="Crop" IsVisible="{Binding CanCropAnyway}"
                                 Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).CropAnywayCommand}"
                                 CommandParameter="{Binding}" />
+                        <Button Classes="plain" Content="Rotate" IsVisible="{Binding CanTurn}"
+                                Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenTurnCommand}"
+                                CommandParameter="{Binding}" />
                         <Button Classes="plain" Content="Preview" IsVisible="{Binding CanPreview}"
                                 Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenPreviewCommand}"
                                 CommandParameter="{Binding}" />
-                      </StackPanel>
+                      </WrapPanel>
                       <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                       <Button Classes="plain" Content="↑" IsVisible="{Binding CanMove}" ToolTip.Tip="Move Up"
                               AutomationProperties.Name="Move Up"
@@ -263,6 +274,7 @@
     <views:SettingsView IsVisible="{Binding ShowsSettings}" />
     <views:TrimView DataContext="{Binding TrimPanel}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" />
     <views:CropView DataContext="{Binding CropPanel}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" />
+    <views:TurnView DataContext="{Binding TurnPanel}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" />
     <views:PreviewView DataContext="{Binding PreviewPanel}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" />
   </Panel>
 </Window>
