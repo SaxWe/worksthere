@@ -99,6 +99,9 @@
                                      AutomationProperties.Name="{Binding Name}" />
                         <TextBlock Classes="quiet" IsVisible="{Binding IsTrimmed}" Text="{Binding TrimText}" />
                         <TextBlock Classes="quiet" IsVisible="{Binding IsTurned}" Text="{Binding TurnText}" />
+                        <CheckBox IsVisible="{Binding CanRemoveSound}" IsChecked="{Binding RemovesSound}" Content="Remove Sound"
+                                  IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsIdle}"
+                                  AutomationProperties.Name="{Binding ShownName, StringFormat='Remove Sound, {0}'}" />
                         <WrapPanel IsVisible="{Binding NeedsFix}" ItemSpacing="8" LineSpacing="4" Margin="0,4,8,2"
                                     IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsIdle}">
                           <TextBlock Classes="quiet" Text="{Binding FixNote}" VerticalAlignment="Center" />
@@ -242,11 +245,6 @@
                 <CheckBox IsChecked="{Binding RemoveDate}" Content="Date Taken" />
                 <CheckBox IsChecked="{Binding RemoveCamera}" Content="Camera Details" />
                 <CheckBox IsChecked="{Binding RemoveNames}" Content="Names and Notes" />
-              </StackPanel>
-              <StackPanel IsVisible="{Binding HasVideos}">
-                <CheckBox IsChecked="{Binding RemoveSound}" IsEnabled="{Binding CanRemoveSound}" Content="Remove Sound" />
-                <TextBlock Classes="quiet" Text="{Binding RemoveSoundNote}" TextWrapping="Wrap"
-                           IsVisible="{Binding RemoveSoundNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
               </StackPanel>
               <StackPanel>
                 <CheckBox IsChecked="{Binding ReplaceOriginals}" IsEnabled="{Binding CanReplace}" Content="Replace the Original" />

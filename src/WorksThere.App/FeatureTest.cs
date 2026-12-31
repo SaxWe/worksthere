@@ -496,11 +496,15 @@ public sealed class FeatureTest(Window window, MainViewModel model, string sampl
         await Check("Remove Sound", async () =>
         {
             Pick(DestinationKind.Everywhere);
-            _undo = () => model.RemoveSound = false;
-            model.RemoveSound = true;
-            var facts = await ConvertAsync(Sample("Videos", "MP4 video.mp4"), Sample("Videos", "WMV video.wmv"));
-            Expect(facts.All(f => f.AudioCodec is null), "There is still sound.");
-            Expect(model.Files.All(f => f.OutputPath!.Contains("_nosound.")), "The names don't say so.");
+            await AddAsync(Sample("Videos", "MP4 video.mp4"), Sample("Videos", "WMV video.wmv"), Sample("Videos", "MOV phone video, H.265.mov"));
+            await Until(() => model.Files.All(f => f.CanRemoveSound), 20, "It wasn't offered.");
+            model.Files[0].RemovesSound = model.Files[1].RemovesSound = true;
+            Picture("remove-sound");
+            await model.ConvertCommand.ExecuteAsync(null);
+            var facts = await Verify();
+            Expect(facts.Take(2).All(f => f.AudioCodec is null), "There is still sound.");
+            Expect(facts[2].AudioCodec is not null, "The other video lost its sound too.");
+            Expect(model.Files.Take(2).All(f => f.OutputPath!.Contains("_nosound.")), "The names don't say so.");
             return Outcome();
         });
         await Check("Crop, with a frame placed by hand", async () =>

@@ -277,6 +277,28 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
         choiceChanged?.Invoke();
     }
 
+    private bool _removesSound;
+
+    /// <summary>Whether this video is saved without its sound.</summary>
+    public bool RemovesSound
+    {
+        get => _removesSound;
+        set
+        {
+            if (!SetProperty(ref _removesSound, value))
+                return;
+            Reset(); // A finished file needs converting again, but only this one.
+            nameChanged?.Invoke();
+        }
+    }
+
+    /// <summary>True for a video that has sound, and would keep it.</summary>
+    [ObservableProperty]
+    public partial bool CanRemoveSound { get; private set; }
+
+    /// <param name="keepsSound">Whether videos have sound where they're going.</param>
+    public void OfferSilence(bool keepsSound) => CanRemoveSound = keepsSound && Sample is { HasSoundToRemove: true };
+
     public bool IsPdf { get; } = FileKinds.Of(path) == FileKind.Pdf;
 
     /// <summary>True when the order matters, because this file becomes part of one PDF.</summary>
@@ -404,6 +426,8 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
         NewName = null; // It has that name now.
         SaveFolder = null; // And it's in that folder.
         _isMade = true;
+        _removesSound = false; // It's gone already.
+        OnPropertyChanged(nameof(RemovesSound));
         Turn = Turn.None;
         TrimStart = TrimEnd = "";
         Crop = null;

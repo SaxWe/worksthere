@@ -38,6 +38,9 @@ public sealed class FileSample
     /// <summary>How long the video is, or null for a photo.</summary>
     public TimeSpan? Duration => _video?.Duration;
 
+    /// <summary>True for a video with sound that can be taken out.</summary>
+    public bool HasSoundToRemove => _video is { IsSound: false, AudioCodec: not null };
+
     private FileSample(string path, uint width, uint height)
     {
         _path = path;

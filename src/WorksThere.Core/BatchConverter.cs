@@ -18,7 +18,7 @@ namespace WorksThere.Core;
 /// </param>
 /// <param name="KeepsPhotoFormat">Whether photos keep their own format, where the app can save it, instead of getting <paramref name="Format"/>.</param>
 /// <param name="KeepsVideoFormat">The same for videos.</param>
-/// <param name="RemovesSound">Whether videos are saved without their sound.</param>
+/// <param name="RemovesSound">Whether every video is saved without its sound, also when that wasn't asked for one file.</param>
 /// <param name="MaxPicture">Replaces the destination's own picture limit, or null to keep it.</param>
 public sealed record BatchOptions(
     Destination Destination,
@@ -166,7 +166,7 @@ public static class BatchConverter
     /// <summary>
     /// Converts files in order. <paramref name="fixes"/>,
     /// <paramref name="trims"/>, <paramref name="crops"/>, <paramref name="names"/>,
-    /// <paramref name="folders"/> and <paramref name="turns"/> have one for each path.
+    /// <paramref name="folders"/>, <paramref name="turns"/> and <paramref name="silences"/> have one for each path.
     /// A name is used exactly as it is, from <see cref="FileNames.Clean"/>, and null means the usual one. The same goes for a folder.
     /// A zip goes to the folder of the first file, and a combined PDF to that of the first file in it. One failure doesn't stop the rest.
     /// </summary>
@@ -183,7 +183,8 @@ public static class BatchConverter
         IReadOnlyList<CropPlace?>? crops = null,
         IReadOnlyList<string?>? names = null,
         IReadOnlyList<string?>? folders = null,
-        IReadOnlyList<Turn>? turns = null)
+        IReadOnlyList<Turn>? turns = null,
+        IReadOnlyList<bool>? silences = null)
     {
         var destination = options.Destination;
         var limit = options.PhotoLimit;
@@ -306,6 +307,7 @@ public static class BatchConverter
                 Endings = EndingsFor(i, VideoFormats.ExtensionFor(options.VideoFormatFor(paths[i]))),
                 SaveFolder = FolderFor(i),
                 Replaces = original,
+                RemovesSound = options.RemovesSound || (silences?[i] ?? false),
             },
             share => progress?.Invoke(i, share),
             cancel);

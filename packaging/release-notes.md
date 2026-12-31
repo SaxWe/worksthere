@@ -8,6 +8,6 @@ New since 1.0.1:
 
 - **Paste to add.** Press Ctrl+V to add a screenshot or copied files, without saving or dragging first.
 - **Copy when done.** A Copy button next to each finished file, so you can paste it straight into Discord or an email.
-- **Remove Sound.** A checkbox that saves videos without their sound.
+- **Remove Sound.** A checkbox on each video that saves it without its sound.
 - **Rotate.** Turn a sideways photo or video before converting it.
 - **Ready for Email** can keep the format of your photos and videos, or make every photo a JPG and every video an MP4.

@@ -29,7 +29,7 @@ public sealed partial class MainViewModel : ObservableObject
     public string Version { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanReplace), nameof(ReplaceNote), nameof(SaveNote), nameof(CanRemoveSound), nameof(RemoveSoundNote))]
+    [NotifyPropertyChangedFor(nameof(CanReplace), nameof(ReplaceNote), nameof(SaveNote))]
     public partial DestinationCard SelectedDestination { get; set; }
 
     [ObservableProperty]
@@ -134,7 +134,6 @@ public sealed partial class MainViewModel : ObservableObject
         Files.CollectionChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(HasFiles));
-            OnPropertyChanged(nameof(HasVideos));
             foreach (var card in Destinations)
                 card.ShowFormatsFor(Files.Select(f => f.Path));
             ClearCommand.NotifyCanExecuteChanged();
@@ -317,8 +316,7 @@ public sealed partial class MainViewModel : ObservableObject
         SelectedDestination.PickedTextFormat,
         ReplaceOriginals,
         SelectedDestination.KeepsPhotoFormat,
-        SelectedDestination.KeepsVideoFormat,
-        RemoveSound);
+        SelectedDestination.KeepsVideoFormat);
 
     /// <summary>
     /// Looks at files one at a time in the background, so the window stays quick. Measuring
@@ -371,7 +369,7 @@ public sealed partial class MainViewModel : ObservableObject
     private static bool NeedsMeasuring(FileItem file, BatchOptions options) =>
         file is { State: FileState.Waiting, TrimProblem: false, Sample: { } sample }
         && sample.NeedsMeasuring(options)
-        && sample.EstimateFor(options, 1, file.Fix, file.Trim, file.Crop, file.Turn) is null;
+        && sample.EstimateFor(options with { RemovesSound = file.RemovesSound }, 1, file.Fix, file.Trim, file.Crop, file.Turn) is null;
 
     private void ShowEstimates()
     {
@@ -383,10 +381,12 @@ public sealed partial class MainViewModel : ObservableObject
         foreach (var file in Files)
         {
             file.CanMove = combined > 1 && options.Combines(file.Path);
+            // GIFs and stickers never have sound, and an MP3 is nothing else.
+            file.OfferSilence(!options.Destination.MakesStickers && options.VideoFormat != VideoFormat.Gif && !options.VideoFormat.IsSound());
             var isCutOff = file.Sample is { } sample && !sample.Matches(options, file.Turn);
             var shape = file.Sample?.ShapeToOffer(options, file.Turn);
             file.AskForFix(isCutOff, shape, SelectedDestination.PickedFix, SelectedDestination.FixNote(isCutOff, shape));
-            var estimate = file.TrimProblem ? null : file.Sample?.EstimateFor(options, Files.Count, file.Fix, file.Trim, file.Crop, file.Turn);
+            var estimate = file.TrimProblem ? null : file.Sample?.EstimateFor(options with { RemovesSound = file.RemovesSound }, Files.Count, file.Fix, file.Trim, file.Crop, file.Turn);
             // A file that already works stays in its own folder, unless it gets a new name.
             var isApart = !options.Zip && !options.Combines(file.Path);
             var stays = isApart && (options.Replaces || (estimate is { Unchanged: true } && !file.IsRenamed));
@@ -466,8 +466,6 @@ public sealed partial class MainViewModel : ObservableObject
         if (card == SelectedDestination)
         {
             OnPropertyChanged(nameof(CanReplace));
-            OnPropertyChanged(nameof(CanRemoveSound));
-            OnPropertyChanged(nameof(RemoveSoundNote));
             OnPropertyChanged(nameof(ReplaceNote));
             OnPropertyChanged(nameof(SaveNote));
             ResetFiles();
@@ -495,24 +493,6 @@ public sealed partial class MainViewModel : ObservableObject
         SaveChoices();
         ResetFiles();
     }
-
-    /// <summary>Whether videos are saved without sound. Not remembered, or a later video could lose its sound without anyone noticing.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(RemoveSoundNote))]
-    public partial bool RemoveSound { get; set; }
-
-    partial void OnRemoveSoundChanged(bool value) => ResetFiles();
-
-    public bool HasVideos => Files.Any(f => f.IsVideo);
-
-    /// <summary>False when the videos become only sound, or something that never has any.</summary>
-    public bool CanRemoveSound => !SelectedDestination.Destination.MakesStickers
-        && SelectedDestination.PickedVideoFormat != VideoFormat.Gif && !SelectedDestination.PickedVideoFormat.IsSound();
-
-    public string? RemoveSoundNote =>
-        SelectedDestination.PickedVideoFormat.IsSound() ? "Only the sound of these videos is saved, so it stays."
-        : !CanRemoveSound ? "These videos are saved without sound anyway."
-        : RemoveSound ? "Videos are saved without any sound." : null;
 
     /// <summary>False when the new files go in a zip, which can't take the place of a file.</summary>
     public bool CanReplace => !SelectedDestination.Zip;
@@ -751,6 +731,7 @@ public sealed partial class MainViewModel : ObservableObject
             var names = batch.Select(f => f.NewName).ToList();
             var folders = batch.Select(f => f.FolderToUse).ToList();
             var turns = batch.Select(f => f.Turn).ToList();
+            var silences = batch.Select(f => f.RemovesSound).ToList();
 
             // Large files take longer, so they count for more of the total.
             var work = batch.Select(f => f.Length is > 0 and { } length ? (double)length : 1).ToList();
@@ -785,7 +766,8 @@ public sealed partial class MainViewModel : ObservableObject
                 crops,
                 names,
                 folders,
-                turns);
+                turns,
+                silences);
             });
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
@@ -963,7 +945,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (file.TrimProblem)
             return;
         ClosePanel();
-        PreviewPanel = new(file, Options, Files.Count, SelectedDestination.PreviewText);
+        PreviewPanel = new(file, Options with { RemovesSound = file.RemovesSound }, Files.Count, SelectedDestination.PreviewText);
     }
 
     [RelayCommand]

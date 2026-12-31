@@ -204,9 +204,7 @@ public sealed class MainWindowTests : IDisposable
         var (window, model) = Open();
         var photo = Sample("a.heic");
         await model.AddPathsAsync([photo]);
-        Assert.False(model.HasVideos); // Remove Sound only shows with a video in the list.
         await model.AddPathsAsync([clip]);
-        Assert.True(model.HasVideos);
         async Task Known()
         {
             for (var i = 0; i < 400 && model.Files.Any(f => f.Sample is null || f.Status.Contains("calculating")); i++)
@@ -230,8 +228,8 @@ public sealed class MainWindowTests : IDisposable
         await Known();
         Assert.Contains("→ about", model.Files[1].Status);
 
-        model.RemoveSound = true;
-        Assert.NotNull(model.RemoveSoundNote);
+        Assert.Equal([false, true], model.Files.Select(f => f.CanRemoveSound)); // Only on a video that has sound.
+        model.Files[1].RemovesSound = true;
         model.Files[0].TurnRight();
         await Known();
         Capture(window, "4-rotated");
@@ -248,13 +246,27 @@ public sealed class MainWindowTests : IDisposable
         Assert.Equal((240u, 320u, null), (made.Width, made.Height, made.AudioCodec));
         Capture(window, "4-rotated-done");
 
+        // Changing it only needs that video again.
+        model.Files[1].RemovesSound = false;
+        Assert.Equal([FileState.Done, FileState.Waiting], model.Files.Select(f => f.State));
+        model.Files[1].RemovesSound = true;
+
         // Sound-only choices keep the sound.
         var format = Get(model, DestinationKind.FormatResize);
         model.SelectedDestination = format;
         format.VideoKind = "MP3 Sound Only";
-        Assert.False(model.CanRemoveSound);
+        Assert.False(model.Files[1].CanRemoveSound);
         await model.ConvertCommand.ExecuteAsync(null);
         Assert.Equal("clip_converted.mp3", Path.GetFileName(model.Files[1].OutputPath));
+
+        // Once replaced, the sound is gone, so there is nothing left to offer.
+        format.VideoKind = "MP4 Video";
+        model.ReplaceOriginals = true;
+        await model.ConvertCommand.ExecuteAsync(null);
+        await Known();
+        Assert.Equal((false, false, FileState.Done), (model.Files[1].CanRemoveSound, model.Files[1].RemovesSound, model.Files[1].State));
+        Assert.Null(FileFacts.Read(model.Files[1].Path).AudioCodec);
+        model.ReplaceOriginals = false;
 
         // A crop keeps its place in the picture.
         var file = model.Files[0];

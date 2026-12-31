@@ -174,6 +174,11 @@ public sealed class VideoConverterTests : IDisposable
             Assert.Null(Read(results[^1].OutputPath!).AudioCodec);
         }
 
+        // One video can lose it while another keeps it.
+        BatchConverter.Run([clip, Make("other.mkv")], options with { RemovesSound = false }, _ => { }, (_, r) => results.Add(r),
+            TestContext.Current.CancellationToken, silences: [true, false]);
+        Assert.Equal([null, "aac"], results[^2..].Select(r => Read(r.OutputPath!).AudioCodec));
+
         // A GIF never has any, so its name doesn't mention it.
         BatchConverter.Run([clip], options with { VideoFormat = VideoFormat.Gif }, _ => { }, (_, r) => results.Add(r), TestContext.Current.CancellationToken);
         Assert.Equal("clip.gif", Path.GetFileName(results[^1].OutputPath));
