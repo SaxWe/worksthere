@@ -82,6 +82,16 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
 
     public bool HasOwnFolder => SaveFolder is not null;
 
+    /// <summary>
+    /// Where the new file goes when nobody chose a folder, or null for the one from Settings. A pasted picture has one,
+    /// because its original is only a temporary file.
+    /// </summary>
+    public string? UsualFolder { get; init; }
+
+    /// <summary>The folder for the new file, or null for the one from Settings.</summary>
+    public string? FolderToUse => SaveFolder ?? (_isMade ? null : UsualFolder);
+    private bool _isMade; // The new file took the place of a pasted one, so it has a folder of its own.
+
     /// <summary>False when the choice is off, or when this file goes in the zip or PDF of another one.</summary>
     [ObservableProperty]
     public partial bool ShowsFolder { get; private set; }
@@ -97,7 +107,7 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
     public void ShowFolder(bool isShown, string? usual)
     {
         ShowsFolder = isShown;
-        FolderText = SaveFolder ?? usual ?? System.IO.Path.GetDirectoryName(Path) ?? "";
+        FolderText = FolderToUse ?? usual ?? System.IO.Path.GetDirectoryName(Path) ?? "";
     }
 
     /// <summary>Saves this file somewhere else, or in the usual folder with null. A finished file needs saving again.</summary>
@@ -110,14 +120,14 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsFailed), nameof(HasProblem), nameof(CanPreview), nameof(IsWorking), nameof(CanShow), nameof(CanTrim))]
+    [NotifyPropertyChangedFor(nameof(IsFailed), nameof(HasProblem), nameof(CanPreview), nameof(IsWorking), nameof(CanShow), nameof(CanTrim), nameof(CanTurn))]
     public partial FileState State { get; private set; }
 
     [ObservableProperty]
     public partial string Status { get; private set; } = Describe(LengthOf(path), null);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanShow), nameof(CanTrim))]
+    [NotifyPropertyChangedFor(nameof(CanShow), nameof(CanTrim), nameof(CanTurn))]
     public partial string? OutputPath { get; private set; }
 
     /// <summary>True for a finished file that already worked, so there is no new one.</summary>
@@ -139,6 +149,13 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
         Details is null ? null : $"WorksThere {version}, {Environment.OSVersion.VersionString}\n{Status}\n{Details}";
 
     public void ShowCopied() => CopyText = "Copied";
+
+    /// <summary>Whether the finished file is what was copied last.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CopyFileText))]
+    public partial bool IsCopied { get; set; }
+
+    public string CopyFileText => IsCopied ? "Copied" : "Copy";
 
     /// <summary>From 0 to 100. Photos are too quick to have steps, so theirs just shows activity.</summary>
     [ObservableProperty]
@@ -232,6 +249,34 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
         OnPropertyChanged(nameof(CanPlaceCrop));
     }
 
+    /// <summary>Finished files show their other buttons in the same place.</summary>
+    public bool CanTurn => FileKinds.Of(Path) is FileKind.Photo or FileKind.Video && !CanShow && !IsFailed && Sample is not null;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsTurned), nameof(TurnText))]
+    public partial Turn Turn { get; private set; }
+
+    public bool IsTurned => Turn != Turn.None;
+    public string TurnText => Turn switch { Turn.Right => "Rotated right", Turn.Left => "Rotated left", Turn.UpsideDown => "Rotated halfway", _ => "" };
+
+    public void TurnRight() => TurnTo(Turn.ToTheRight());
+    public void TurnLeft() => TurnTo(Turn.ToTheLeft());
+
+    public void TurnTo(Turn turn)
+    {
+        if (turn == Turn)
+            return;
+        // A chosen crop keeps the same part of the picture as far as its shape allows.
+        var crop = Crop;
+        for (var at = Turn; at != turn && crop is not null; at = at.ToTheRight())
+            crop = crop is { FreeHeight: { } height }
+                ? new(1 - crop.CenterY, crop.CenterX, height, crop.Scale)
+                : crop with { CenterX = 1 - crop.CenterY, CenterY = crop.CenterX };
+        Turn = turn;
+        Crop = crop;
+        choiceChanged?.Invoke();
+    }
+
     public bool IsPdf { get; } = FileKinds.Of(path) == FileKind.Pdf;
 
     /// <summary>True when the order matters, because this file becomes part of one PDF.</summary>
@@ -284,7 +329,7 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
 
     /// <summary>What a small part of the file says about its size after converting. Null until it's known.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(LengthText), nameof(CanTrim))]
+    [NotifyPropertyChangedFor(nameof(LengthText), nameof(CanTrim), nameof(CanTurn))]
     public partial FileSample? Sample { get; set; }
 
     public bool WasSampled { get; set; }
@@ -358,6 +403,8 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
         Length = length;
         NewName = null; // It has that name now.
         SaveFolder = null; // And it's in that folder.
+        _isMade = true;
+        Turn = Turn.None;
         TrimStart = TrimEnd = "";
         Crop = null;
         (_ownFix, _wantsShape) = (null, false);
@@ -378,7 +425,7 @@ public sealed partial class FileItem(string path, Action? choiceChanged = null, 
     private void Set(FileState state, string status, string? output, string? details = null, string? link = null)
     {
         Link = link;
-        KeptOriginal = _knownProblem = false;
+        KeptOriginal = _knownProblem = IsCopied = false;
         CopyText = "Copy Details";
         Details = details;
         State = state;

@@ -68,7 +68,7 @@ public sealed partial class CropViewModel : ObservableObject, IDisposable
     {
         try
         {
-            var picture = await Task.Run(() => PreviewMaker.ToCrop(File.Path, File.Trim, 1600, _closed.Token));
+            var picture = await Task.Run(() => PreviewMaker.ToCrop(File.Path, File.Trim, 1600, File.Turn, _closed.Token));
             if (_closed.IsCancellationRequested)
                 return;
             Failed = picture is null;

@@ -5,7 +5,8 @@ namespace WorksThere.Core;
 
 /// <summary>An estimate of what converting a file will give.</summary>
 /// <param name="Unchanged">True when the file already works there and stays as it is.</param>
-public sealed record Estimate(long Bytes, bool Unchanged = false);
+/// <param name="KeepsPicture">True when a video's picture is copied, so it looks exactly the same.</param>
+public sealed record Estimate(long Bytes, bool Unchanged = false, bool KeepsPicture = false);
 
 /// <summary>
 /// What a small part of a file says about the size it will have after converting. A photo
@@ -16,6 +17,7 @@ public sealed class FileSample
     private const uint Tile = 256;
     private const uint Tiles = 3; // Across and down.
     private const double ClipSeconds = 1;
+    private const double SoundPerSecond = 20_000; // Bytes, in most videos.
 
     private readonly long _length;
     private readonly uint _width;
@@ -199,22 +201,23 @@ public sealed class FileSample
     }
 
     /// <summary>False when this file has another shape than the site shows or the person picked.</summary>
-    public bool Matches(BatchOptions options) =>
+    public bool Matches(BatchOptions options, Turn turn = Turn.None) =>
         _isDocument
         || options.Destination.Shape is not { } shape
         || (_video is not null && (shape.PhotosOnly || options.VideoFormatFor(_path).IsSound()))
-        || shape.Shows(_width, _height);
+        || (turn.Apply(_width, _height) is var (width, height) && shape.Shows(width, height));
 
     /// <summary>The shape this file could be cropped to, or null when it has it already.</summary>
-    public PictureShape? ShapeToOffer(BatchOptions options) =>
+    public PictureShape? ShapeToOffer(BatchOptions options, Turn turn = Turn.None) =>
         _isDocument || (_video is not null && options.VideoFormatFor(_path).IsSound()) ? null
         : options.Destination.ShapeFor(_video is not null) is { } shape
-            && (shape.IsFree ? _pages is null || !options.KeepsPdfs : !shape.Shows(_width, _height)) ? shape
+            && (shape.IsFree ? _pages is null || !options.KeepsPdfs : turn.Apply(_width, _height) is var (width, height) && !shape.Shows(width, height)) ? shape
         : null;
 
     /// <summary>The expected result, or null when it needs measuring first. This is one of <paramref name="files"/> files with the same choices.</summary>
-    public Estimate? EstimateFor(BatchOptions options, int files = 1, ShapeFix fix = ShapeFix.LeaveAsIs, Trim? trim = null, CropPlace? crop = null)
+    public Estimate? EstimateFor(BatchOptions options, int files = 1, ShapeFix fix = ShapeFix.LeaveAsIs, Trim? trim = null, CropPlace? crop = null, Turn turn = Turn.None)
     {
+        var (ownWidth, ownHeight) = turn.Apply(_width, _height);
         // How small a document gets can't be said without converting it.
         if (_isDocument)
             return options.Takes(_path) && !options.Destination.MakesStickers && options.DocumentExtensionFor(_path) is null
@@ -230,14 +233,15 @@ public sealed class FileSample
         var picture = (_video is null ? options.PhotoPicture : options.MoviePicture) ?? new();
         if (options.Destination.MakesStickers)
             return new(max ?? 0); // Only the limit is known, and stickers are small anyway.
-        var shape = ShapeToOffer(options) is { } offered && offered.Changes(fix, _width, _height, crop) ? offered : null;
-        var (fixedWidth, fixedHeight) = shape?.Apply(fix, _width, _height, crop) ?? (_width, _height);
+        var shape = ShapeToOffer(options, turn) is { } offered && offered.Changes(fix, ownWidth, ownHeight, crop) ? offered : null;
+        var (fixedWidth, fixedHeight) = shape?.Apply(fix, ownWidth, ownHeight, crop) ?? (ownWidth, ownHeight);
         var (width, height) = picture.Fit(fixedWidth, fixedHeight);
         var pixels = (double)width * height;
         if (shape is not null && fix == ShapeFix.AddBorders)
-            pixels *= (double)_width * _height / ((double)fixedWidth * fixedHeight); // Plain borders take almost nothing.
+            pixels *= (double)ownWidth * ownHeight / ((double)fixedWidth * fixedHeight); // Plain borders take almost nothing.
+        var isWhole = shape is null && turn == Turn.None;
         // Shrinking packs more detail into each pixel, so size falls more slowly than the number of pixels.
-        var shrunk = Math.Pow(pixels / ((double)_width * _height), 0.8);
+        var shrunk = Math.Pow(pixels / ((double)ownWidth * ownHeight), 0.8);
 
         double bytes;
         Estimate? works = null; // Set when the file could stay as it is.
@@ -261,15 +265,20 @@ public sealed class FileSample
                 // Sound that keeps every detail can't be squeezed under a limit.
                 return new((long)Math.Min(speed / 8 * length.TotalSeconds, format.IsLossless() ? double.MaxValue : max ?? double.MaxValue));
             }
-            var recipe = (options.RecipeFor(_path, max, ShapeFix.LeaveAsIs, trim, null) with { MaxPicture = picture }).KeepingEncodingOf(video, _length);
+            var silences = options.RemovesSound && video.AudioCodec is not null;
+            if (silences)
+                video = video with { AudioCodec = null };
+            var recipe = (options.RecipeFor(_path, max, ShapeFix.LeaveAsIs, trim, null, turn) with { MaxPicture = picture }).KeepingEncodingOf(video, _length);
             var isGif = format == VideoFormat.Gif;
-            if (shape is null && isGif && video.VideoCodec == "gif" && VideoConverter.KeepsGif(video, _path, recipe))
+            if (isWhole && isGif && video.VideoCodec == "gif" && VideoConverter.KeepsGif(video, _path, recipe))
                 return new(_length, true);
-            if (shape is null && !isGif && length == video.Duration && VideoConverter.StaysAsIs(_path, video, _length, recipe))
+            if (isWhole && !silences && !isGif && length == video.Duration && VideoConverter.StaysAsIs(_path, video, _length, recipe))
                 return new(_length, true);
-            if (shape is null && length == video.Duration && VideoConverter.Fits(video, _length, recipe))
+            if (isWhole && length == video.Duration && VideoConverter.Fits(video, _length, recipe))
             {
-                works = new(_length, options.Remove == MetadataKinds.None && VideoConverter.IsKind(_path, video, format));
+                // Only the sound goes, which is a small part of most videos.
+                var rest = silences ? Math.Max(_length - (long)(SoundPerSecond * length.TotalSeconds), _length / 2) : _length;
+                works = new(rest, !silences && options.Remove == MetadataKinds.None && VideoConverter.IsKind(_path, video, format), KeepsPicture: true);
                 if (!recipe.Compresses)
                     return works;
             }
@@ -278,7 +287,7 @@ public sealed class FileSample
             {
                 if (_gifRate is not { } rate)
                     return null;
-                bytes = rate * length.TotalSeconds * GifPixels(width, height) / GifPixels(_width, _height);
+                bytes = rate * length.TotalSeconds * GifPixels(width, height) / GifPixels(ownWidth, ownHeight);
             }
             else
             {
@@ -292,16 +301,16 @@ public sealed class FileSample
                 // Half the frames need more than half the data, because each one has changed more.
                 if (options.VideoRate is null && recipe.MaxFrameRate < video.FramesPerSecond)
                     picturePerSecond *= Math.Pow(recipe.MaxFrameRate.Value / video.FramesPerSecond, 0.6);
-                bytes = (picturePerSecond + (video.AudioCodec is null ? 0 : 20_000)) * length.TotalSeconds;
+                bytes = (picturePerSecond + (video.AudioCodec is null ? 0 : SoundPerSecond)) * length.TotalSeconds;
                 if (works is null)
                     bytes = Math.Min(bytes, VideoConverter.UsefulBytes(video, _length, length, recipe) ?? double.MaxValue);
             }
         }
         else
         {
-            if (shape is null && options.Pdf is null && _photo is { } photo && (options.KeepsPhotoFormat || options.AcceptedAsIs.Contains(photo)) && options.Remove == MetadataKinds.None && _length <= (max ?? long.MaxValue)
+            if (isWhole && options.Pdf is null && _photo is { } photo && (options.KeepsPhotoFormat || options.AcceptedAsIs.Contains(photo)) && options.Remove == MetadataKinds.None && _length <= (max ?? long.MaxValue)
                 && (_photo != PhotoFormat.Png || _length <= (options.Destination.LargestPng ?? long.MaxValue))
-                && (options.KeepsPhotoFormat ? PhotoFormats.IsNamedRight(_path, photo) : PhotoFormats.ExtensionMatches(_path, photo)) && (width, height) == (_width, _height))
+                && (options.KeepsPhotoFormat ? PhotoFormats.IsNamedRight(_path, photo) : PhotoFormats.ExtensionMatches(_path, photo)) && (width, height) == (ownWidth, ownHeight))
             {
                 works = new(_length, true);
                 if (!options.Compresses || _photo != options.PhotoFormatInUse || photo.IsLossless())
@@ -311,7 +320,7 @@ public sealed class FileSample
             var quality = format.IsLossless() ? PhotoQuality.High : options.Quality;
             if (!_bytesPerPixel.TryGetValue((format, quality), out var perPixel))
                 return null;
-            bytes = perPixel * _width * _height * (format == PhotoFormat.Bmp ? pixels / ((double)_width * _height) : shrunk);
+            bytes = perPixel * ownWidth * ownHeight * (format == PhotoFormat.Bmp ? pixels / ((double)ownWidth * ownHeight) : shrunk);
             if (_pages is { } pages)
             {
                 // Quality decides how sharp pages are drawn, unless a resolution makes them smaller anyway.
@@ -319,7 +328,7 @@ public sealed class FileSample
                 return new((long)Math.Min(bytes * (picture.Fit(fixedWidth, fixedHeight) == (fixedWidth, fixedHeight) ? sharpness * sharpness : 1), max ?? double.MaxValue) * pages);
             }
         }
-        return works is not null && bytes >= _length ? works : new((long)Math.Min(bytes, max ?? double.MaxValue));
+        return works is not null && bytes >= works.Bytes ? works : new((long)Math.Min(bytes, max ?? double.MaxValue));
 
         static double GifPixels(uint width, uint height)
         {

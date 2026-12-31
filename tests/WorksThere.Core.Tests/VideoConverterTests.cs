@@ -87,6 +87,102 @@ public sealed class VideoConverterTests : IDisposable
         Assert.Equal(video.Width < 1280, result.Message is not null);
     }
 
+    /// <summary>The middle color of each corner, clockwise from the top left.</summary>
+    private static string[] Corners(MagickImage image)
+    {
+        using var pixels = image.GetPixels();
+        int right = (int)image.Width * 7 / 8, left = (int)image.Width / 8, top = (int)image.Height / 8, bottom = (int)image.Height * 7 / 8;
+        return [.. new[] { (left, top), (right, top), (right, bottom), (left, bottom) }.Select(p => pixels.GetPixel(p.Item1, p.Item2).ToColor()!)
+            .Select(c => c.R > c.G && c.R > c.B ? "red" : c.G > c.B ? "green" : "blue")];
+    }
+
+    [Theory]
+    [InlineData(Turn.Right, new[] { "blue", "red", "green", "blue" }, false)]
+    [InlineData(Turn.Left, new[] { "green", "blue", "blue", "red" }, false)]
+    [InlineData(Turn.UpsideDown, new[] { "blue", "blue", "red", "green" }, false)]
+    [InlineData(Turn.Right, new[] { "blue", "red", "green", "blue" }, true)]
+    public void Videos_and_photos_can_be_rotated(Turn turn, string[] corners, bool hasTag)
+    {
+        // Red and green on top, blue below.
+        Ffmpeg("-f", "lavfi", "-i", "color=red:s=320x180:d=1", "-f", "lavfi", "-i", "color=green:s=320x180:d=1", "-f", "lavfi", "-i", "color=blue:s=640x180:d=1",
+            "-filter_complex", "[0][1]hstack[t];[t][2]vstack", "-pix_fmt", "yuv420p", At("flags.mp4"));
+        var input = At("flags.mp4");
+        if (hasTag) // Stored on its side, with a note that puts it upright.
+        {
+            Ffmpeg("-i", input, "-vf", "transpose=cclock", At("side.mp4"));
+            Ffmpeg("-display_rotation", "-90", "-i", At("side.mp4"), "-c", "copy", At("tagged.mp4"));
+            input = At("tagged.mp4");
+            Assert.Equal((640u, 360u), (Read(input).Width, Read(input).Height));
+        }
+        File.WriteAllBytes(At("flags.png"), FrameReader.Read(input, default, null, exactColors: true, cancel: TestContext.Current.CancellationToken)!);
+        var size = turn == Turn.UpsideDown ? (640u, 360u) : (360u, 640u);
+        var options = new BatchOptions(Destination.All.Single(d => d.Kind == DestinationKind.Everywhere));
+        var results = new List<ConversionResult>();
+        BatchConverter.Run([input, At("flags.png")], options, _ => { }, (_, r) => results.Add(r), TestContext.Current.CancellationToken, turns: [turn, turn]);
+
+        Assert.All(results, r => Assert.Equal((Outcome.Converted, null), (r.Outcome, r.Message)));
+        Assert.All(results, r => Assert.Contains("_rotated.", r.OutputPath));
+        foreach (var picture in new[]
+        {
+            FrameReader.Read(results[0].OutputPath!, default, null, exactColors: true, cancel: TestContext.Current.CancellationToken)!,
+            File.ReadAllBytes(results[1].OutputPath!),
+            PreviewMaker.ToCrop(input, null, 640, turn, TestContext.Current.CancellationToken)!,
+            PreviewMaker.Make(input, options, 1, ShapeFix.LeaveAsIs, null, null, turn, TestContext.Current.CancellationToken).Result!.After,
+        })
+        {
+            using var image = new MagickImage(picture);
+            Assert.Equal(size, (image.Width, image.Height));
+            Assert.Equal(corners, Corners(image));
+        }
+
+        // The crop is a part of the turned picture.
+        BatchConverter.Run([input], options with { Destination = options.Destination with { Shape = PictureShape.Exactly(1, 1) } }, _ => { }, (_, r) => results.Add(r),
+            TestContext.Current.CancellationToken, fixes: [ShapeFix.Crop], turns: [turn]);
+        Assert.Equal((360u, 360u), (Read(results[2].OutputPath!).Width, Read(results[2].OutputPath!).Height));
+    }
+
+    [Fact]
+    public void Removing_sound_leaves_the_picture_exactly_as_it_was()
+    {
+        var clip = Make("clip.mp4");
+        var silent = Make("silent.mp4", sound: false);
+        var options = new BatchOptions(Destination.All.Single(d => d.Kind == DestinationKind.Everywhere), RemovesSound: true);
+        var results = new List<ConversionResult>();
+        BatchConverter.Run([clip, silent], options, _ => { }, (_, r) => results.Add(r), TestContext.Current.CancellationToken);
+        Assert.Equal((Outcome.Converted, At("clip_nosound.mp4")), (results[0].Outcome, results[0].OutputPath));
+        Assert.Equal(Outcome.AlreadyWorks, results[1].Outcome); // There was nothing to remove.
+        Assert.Null(Read(At("clip_nosound.mp4")).AudioCodec);
+        Ffmpeg("-i", clip, "-map", "0:v", "-f", "framemd5", At("a.txt"));
+        Ffmpeg("-i", At("clip_nosound.mp4"), "-map", "0:v", "-f", "framemd5", At("b.txt"));
+        static string[] Frames(string path) => [.. File.ReadLines(path).Where(l => !l.StartsWith('#')).Select(l => l.Split(',')[^1])];
+        Assert.Equal(Frames(At("a.txt")), Frames(At("b.txt")));
+
+        var estimate = FileSample.Take(clip, TestContext.Current.CancellationToken)!.EstimateFor(options)!;
+        Assert.Equal((false, true), (estimate.Unchanged, estimate.KeepsPicture));
+        Assert.InRange(results[0].OutputBytes, estimate.Bytes * 0.7, estimate.Bytes * 1.5);
+
+        // Also with an email's choice to keep the format, and when the video has to be made again.
+        foreach (var with in new[]
+        {
+            options with { Destination = Destination.All.Single(d => d.Kind == DestinationKind.Email), KeepsVideoFormat = true },
+            options with { Quality = PhotoQuality.Low },
+            options with { NameStyle = NameStyle.Original, Remove = MetadataKinds.All },
+        })
+        {
+            BatchConverter.Run([clip], with, _ => { }, (_, r) => results.Add(r), TestContext.Current.CancellationToken);
+            Assert.Equal(Outcome.Converted, results[^1].Outcome);
+            Assert.Null(Read(results[^1].OutputPath!).AudioCodec);
+        }
+
+        // A GIF never has any, so its name doesn't mention it.
+        BatchConverter.Run([clip], options with { VideoFormat = VideoFormat.Gif }, _ => { }, (_, r) => results.Add(r), TestContext.Current.CancellationToken);
+        Assert.Equal("clip.gif", Path.GetFileName(results[^1].OutputPath));
+
+        // An MP3 of the video is only its sound, so that stays.
+        BatchConverter.Run([clip], options with { VideoFormat = VideoFormat.Mp3 }, _ => { }, (_, r) => results.Add(r), TestContext.Current.CancellationToken);
+        Assert.Equal((Outcome.Converted, ".mp3"), (results[^1].Outcome, Path.GetExtension(results[^1].OutputPath)));
+    }
+
     [Fact]
     public void An_impossible_size_is_explained()
     {

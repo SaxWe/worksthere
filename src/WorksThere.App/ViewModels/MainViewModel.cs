@@ -29,7 +29,7 @@ public sealed partial class MainViewModel : ObservableObject
     public string Version { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanReplace), nameof(ReplaceNote), nameof(SaveNote))]
+    [NotifyPropertyChangedFor(nameof(CanReplace), nameof(ReplaceNote), nameof(SaveNote), nameof(CanRemoveSound), nameof(RemoveSoundNote))]
     public partial DestinationCard SelectedDestination { get; set; }
 
     [ObservableProperty]
@@ -61,7 +61,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIdle))]
-    [NotifyCanExecuteChangedFor(nameof(ConvertCommand), nameof(CancelCommand), nameof(ClearCommand), nameof(RemoveCommand), nameof(MoveUpCommand), nameof(MoveDownCommand), nameof(OpenTrimCommand), nameof(OpenCropCommand), nameof(CropAnywayCommand), nameof(OpenPreviewCommand), nameof(RenameCommand), nameof(UseUsualFolderCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConvertCommand), nameof(CancelCommand), nameof(ClearCommand), nameof(RemoveCommand), nameof(MoveUpCommand), nameof(MoveDownCommand), nameof(OpenTrimCommand), nameof(OpenCropCommand), nameof(CropAnywayCommand), nameof(OpenTurnCommand), nameof(OpenPreviewCommand), nameof(RenameCommand), nameof(UseUsualFolderCommand))]
     public partial bool IsWorking { get; private set; }
 
     [ObservableProperty]
@@ -134,6 +134,7 @@ public sealed partial class MainViewModel : ObservableObject
         Files.CollectionChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(HasFiles));
+            OnPropertyChanged(nameof(HasVideos));
             foreach (var card in Destinations)
                 card.ShowFormatsFor(Files.Select(f => f.Path));
             ClearCommand.NotifyCanExecuteChanged();
@@ -179,7 +180,9 @@ public sealed partial class MainViewModel : ObservableObject
         : SavesToPictures
         ? "New files are saved in Pictures, in the WorksThere folder. The originals never change."
         : "New files are saved next to the originals, which never change.")
-        + (Files.Any(f => f is { ShowsFolder: true, HasOwnFolder: true }) ? " A file with its own folder is saved there instead." : "") + " Nothing leaves this PC.";
+        + (Files.Any(f => f is { ShowsFolder: true, HasOwnFolder: true }) ? " A file with its own folder is saved there instead." : "")
+        + (!SavesToPictures && Files.Any(f => f is { UsualFolder: not null, HasOwnFolder: false } && f.FolderToUse is not null)
+            ? " Pasted pictures are saved in Pictures, in the WorksThere folder." : "") + " Nothing leaves this PC.";
 
     private void ChooseFolder(bool chosen, bool pictures)
     {
@@ -314,7 +317,8 @@ public sealed partial class MainViewModel : ObservableObject
         SelectedDestination.PickedTextFormat,
         ReplaceOriginals,
         SelectedDestination.KeepsPhotoFormat,
-        SelectedDestination.KeepsVideoFormat);
+        SelectedDestination.KeepsVideoFormat,
+        RemoveSound);
 
     /// <summary>
     /// Looks at files one at a time in the background, so the window stays quick. Measuring
@@ -367,7 +371,7 @@ public sealed partial class MainViewModel : ObservableObject
     private static bool NeedsMeasuring(FileItem file, BatchOptions options) =>
         file is { State: FileState.Waiting, TrimProblem: false, Sample: { } sample }
         && sample.NeedsMeasuring(options)
-        && sample.EstimateFor(options, 1, file.Fix, file.Trim, file.Crop) is null;
+        && sample.EstimateFor(options, 1, file.Fix, file.Trim, file.Crop, file.Turn) is null;
 
     private void ShowEstimates()
     {
@@ -379,10 +383,10 @@ public sealed partial class MainViewModel : ObservableObject
         foreach (var file in Files)
         {
             file.CanMove = combined > 1 && options.Combines(file.Path);
-            var isCutOff = file.Sample is { } sample && !sample.Matches(options);
-            var shape = file.Sample?.ShapeToOffer(options);
+            var isCutOff = file.Sample is { } sample && !sample.Matches(options, file.Turn);
+            var shape = file.Sample?.ShapeToOffer(options, file.Turn);
             file.AskForFix(isCutOff, shape, SelectedDestination.PickedFix, SelectedDestination.FixNote(isCutOff, shape));
-            var estimate = file.TrimProblem ? null : file.Sample?.EstimateFor(options, Files.Count, file.Fix, file.Trim, file.Crop);
+            var estimate = file.TrimProblem ? null : file.Sample?.EstimateFor(options, Files.Count, file.Fix, file.Trim, file.Crop, file.Turn);
             // A file that already works stays in its own folder, unless it gets a new name.
             var isApart = !options.Zip && !options.Combines(file.Path);
             var stays = isApart && (options.Replaces || (estimate is { Unchanged: true } && !file.IsRenamed));
@@ -462,6 +466,8 @@ public sealed partial class MainViewModel : ObservableObject
         if (card == SelectedDestination)
         {
             OnPropertyChanged(nameof(CanReplace));
+            OnPropertyChanged(nameof(CanRemoveSound));
+            OnPropertyChanged(nameof(RemoveSoundNote));
             OnPropertyChanged(nameof(ReplaceNote));
             OnPropertyChanged(nameof(SaveNote));
             ResetFiles();
@@ -489,6 +495,24 @@ public sealed partial class MainViewModel : ObservableObject
         SaveChoices();
         ResetFiles();
     }
+
+    /// <summary>Whether videos are saved without sound. Not remembered, or a later video could lose its sound without anyone noticing.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RemoveSoundNote))]
+    public partial bool RemoveSound { get; set; }
+
+    partial void OnRemoveSoundChanged(bool value) => ResetFiles();
+
+    public bool HasVideos => Files.Any(f => f.IsVideo);
+
+    /// <summary>False when the videos become only sound, or something that never has any.</summary>
+    public bool CanRemoveSound => !SelectedDestination.Destination.MakesStickers
+        && SelectedDestination.PickedVideoFormat != VideoFormat.Gif && !SelectedDestination.PickedVideoFormat.IsSound();
+
+    public string? RemoveSoundNote =>
+        SelectedDestination.PickedVideoFormat.IsSound() ? "Only the sound of these videos is saved, so it stays."
+        : !CanRemoveSound ? "These videos are saved without sound anyway."
+        : RemoveSound ? "Videos are saved without any sound." : null;
 
     /// <summary>False when the new files go in a zip, which can't take the place of a file.</summary>
     public bool CanReplace => !SelectedDestination.Zip;
@@ -593,7 +617,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         var known = Files.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var file in found.Where(known.Add))
-            Files.Add(new FileItem(file, ResetFiles, OpenCrop, NameChanged));
+            Files.Add(new FileItem(file, ResetFiles, OpenCrop, NameChanged) { UsualFolder = IsPasted(file) ? _picturesFolder : null });
 
         Notice = skipped switch
         {
@@ -601,6 +625,81 @@ public sealed partial class MainViewModel : ObservableObject
             1 => "Skipped 1 file. WorksThere can't open that kind.",
             _ => $"Skipped {skipped} files that WorksThere can't open.",
         };
+    }
+
+    private string? _pasted; // The temporary folder for pictures that were pasted.
+
+    private bool IsPasted(string path) => _pasted is not null && Path.GetDirectoryName(path) == _pasted;
+
+    /// <summary>Files or pictures can be pasted while the list is on screen. During a conversion they wait for it to finish.</summary>
+    public bool CanPaste => !ShowsSettings && TrimPanel is null && CropPanel is null && TurnPanel is null && PreviewPanel is null;
+
+    /// <summary>Adds a picture that isn't a file yet, such as a screenshot.</summary>
+    /// <param name="save">Writes it to this path as a PNG.</param>
+    public async Task PasteAsync(Action<string> save)
+    {
+        string path;
+        try
+        {
+            path = await Task.Run(() =>
+            {
+                _pasted ??= Directory.CreateTempSubdirectory(PastedFolder).FullName;
+                var name = $"Pasted {DateTime.Now:yyyy-MM-dd HH-mm-ss}";
+                var file = Path.Combine(_pasted, name + ".png");
+                for (var number = 2; File.Exists(file); number++)
+                    file = Path.Combine(_pasted, $"{name} ({number}).png");
+                save(file);
+                return file;
+            });
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Notice = "The picture couldn't be pasted. " + e.Message;
+            return;
+        }
+        await OpenPathsAsync([path]);
+    }
+
+    public void NothingToPaste() => Notice = "There are no files or pictures to paste.";
+
+    public void ClipboardIsBusy() => Notice = "Another program is using the clipboard. Try again.";
+
+    private const string PastedFolder = "worksthere-pasted-";
+
+    /// <summary>Pasted pictures can be private, so none stay behind. That includes ones from a time the PC was turned off.</summary>
+    public void DeletePasted()
+    {
+        try
+        {
+            foreach (var folder in Directory.GetDirectories(Path.GetTempPath(), PastedFolder + "*"))
+                if (folder == _pasted || Directory.GetLastWriteTimeUtc(folder) < DateTime.UtcNow.AddDays(-1))
+                    Directory.Delete(folder, recursive: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // The next time gets them.
+        }
+        _pasted = null;
+    }
+
+    /// <summary>What to put on the clipboard for a finished file: the file, or everything in the folder with its pages.</summary>
+    public IReadOnlyList<string> PathsToCopy(FileItem file)
+    {
+        if (file.OutputPath is { } path)
+        {
+            if (File.Exists(path))
+                return [path];
+            if (Directory.Exists(path))
+                return [.. Directory.GetFileSystemEntries(path).Order(StringComparer.CurrentCultureIgnoreCase)];
+        }
+        Notice = "That file has been moved or deleted.";
+        return [];
+    }
+
+    public void ShowCopied(FileItem copied)
+    {
+        foreach (var file in Files)
+            file.IsCopied = file == copied;
     }
 
     private static (List<string> Found, int Skipped) FindFiles(IReadOnlyList<string> paths)
@@ -650,13 +749,19 @@ public sealed partial class MainViewModel : ObservableObject
             var trims = batch.Select(f => f.Trim).ToList();
             var crops = batch.Select(f => f.Crop).ToList();
             var names = batch.Select(f => f.NewName).ToList();
-            var folders = batch.Select(f => f.SaveFolder).ToList();
+            var folders = batch.Select(f => f.FolderToUse).ToList();
+            var turns = batch.Select(f => f.Turn).ToList();
 
             // Large files take longer, so they count for more of the total.
             var work = batch.Select(f => f.Length is > 0 and { } length ? (double)length : 1).ToList();
             var all = work.Sum();
             double done = 0;
-            var zip = await Task.Run(() => BatchConverter.Run(
+            var needsPictures = batch.Any(f => f is { UsualFolder: not null, SaveFolder: null });
+            var zip = await Task.Run(() =>
+            {
+                if (needsPictures)
+                    TryCreate(_picturesFolder);
+                return BatchConverter.Run(
                 paths,
                 options,
                 i => Dispatcher.UIThread.Post(batch[i].Start),
@@ -679,7 +784,9 @@ public sealed partial class MainViewModel : ObservableObject
                 trims,
                 crops,
                 names,
-                folders));
+                folders,
+                turns);
+            });
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 Notice = Summarize(batch, zip);
@@ -710,6 +817,18 @@ public sealed partial class MainViewModel : ObservableObject
             List<string> arrived = [.. _arrivedWhileWorking];
             _arrivedWhileWorking.Clear();
             await AddPathsAsync(arrived);
+        }
+    }
+
+    /// <summary>The converter only makes the folder from Settings itself. It says what's wrong if this one isn't there.</summary>
+    private static void TryCreate(string folder)
+    {
+        try
+        {
+            Directory.CreateDirectory(folder);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
         }
     }
 
@@ -756,7 +875,7 @@ public sealed partial class MainViewModel : ObservableObject
         await _panelWork;
     }
 
-    public bool IsBusy => IsWorking || _isSampling || TrimPanel is not null || CropPanel is not null || PreviewPanel is not null || !_panelWork.IsCompleted;
+    public bool IsBusy => IsWorking || _isSampling || TrimPanel is not null || CropPanel is not null || TurnPanel is not null || PreviewPanel is not null || !_panelWork.IsCompleted;
 
     private bool CanClear() => !IsWorking && Files.Count > 0;
 
@@ -794,6 +913,18 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     public partial CropViewModel? CropPanel { get; private set; }
+
+    [ObservableProperty]
+    public partial TurnViewModel? TurnPanel { get; private set; }
+
+    [RelayCommand(CanExecute = nameof(IsIdle))]
+    private void OpenTurn(FileItem file)
+    {
+        if (!file.CanTurn)
+            return;
+        ClosePanel();
+        TurnPanel = new(file);
+    }
 
     [RelayCommand(CanExecute = nameof(IsIdle))]
     private void OpenCrop(FileItem file)
@@ -840,11 +971,13 @@ public sealed partial class MainViewModel : ObservableObject
     {
         TrimPanel?.Dispose();
         CropPanel?.Dispose();
+        TurnPanel?.Dispose();
         PreviewPanel?.Dispose();
         _panelWork = Task.WhenAll(_panelWork, TrimPanel?.Loading ?? Task.CompletedTask, CropPanel?.Loading ?? Task.CompletedTask,
-            PreviewPanel?.Loading ?? Task.CompletedTask);
+            TurnPanel?.Loading ?? Task.CompletedTask, PreviewPanel?.Loading ?? Task.CompletedTask);
         TrimPanel = null;
         CropPanel = null;
+        TurnPanel = null;
         PreviewPanel = null;
     }
 

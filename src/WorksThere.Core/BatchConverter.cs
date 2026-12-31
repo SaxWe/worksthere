@@ -18,6 +18,7 @@ namespace WorksThere.Core;
 /// </param>
 /// <param name="KeepsPhotoFormat">Whether photos keep their own format, where the app can save it, instead of getting <paramref name="Format"/>.</param>
 /// <param name="KeepsVideoFormat">The same for videos.</param>
+/// <param name="RemovesSound">Whether videos are saved without their sound.</param>
 /// <param name="MaxPicture">Replaces the destination's own picture limit, or null to keep it.</param>
 public sealed record BatchOptions(
     Destination Destination,
@@ -41,7 +42,8 @@ public sealed record BatchOptions(
     TextFormat TextFormat = TextFormat.Html,
     bool Replace = false,
     bool KeepsPhotoFormat = false,
-    bool KeepsVideoFormat = false)
+    bool KeepsVideoFormat = false,
+    bool RemovesSound = false)
 {
     /// <summary>True when originals get replaced. A zip or a combined PDF has no place of one original to take.</summary>
     public bool Replaces => Replace && !Zip;
@@ -119,7 +121,7 @@ public sealed record BatchOptions(
     internal long? DocumentLimit => Destination.LargestDocument ?? PhotoLimit;
 
     /// <summary>What converting a video with these choices means, apart from its name and place.</summary>
-    internal VideoRecipe RecipeFor(string path, long? maxBytes, ShapeFix fix, Trim? trim, CropPlace? crop) => new(
+    internal VideoRecipe RecipeFor(string path, long? maxBytes, ShapeFix fix, Trim? trim, CropPlace? crop, Turn turn = Turn.None) => new(
         VideoFormatFor(path),
         maxBytes,
         MoviePicture,
@@ -137,7 +139,9 @@ public sealed record BatchOptions(
         HasSteadyFrames: Destination.Kind == DestinationKind.Social, // Facebook asks for this, and it suits every site.
         VideoRate: VideoRate,
         KeepsCommonSound: !IsPicked,
-        KeepsFormat: KeepsVideoFormat);
+        KeepsFormat: KeepsVideoFormat,
+        Turn: turn,
+        RemovesSound: RemovesSound);
 
     internal IReadOnlySet<PhotoFormat> AcceptedAsIs =>
         IsPicked ? new HashSet<PhotoFormat> { Format }
@@ -161,8 +165,8 @@ public static class BatchConverter
 {
     /// <summary>
     /// Converts files in order. <paramref name="fixes"/>,
-    /// <paramref name="trims"/>, <paramref name="crops"/>, <paramref name="names"/> and
-    /// <paramref name="folders"/> have one for each path.
+    /// <paramref name="trims"/>, <paramref name="crops"/>, <paramref name="names"/>,
+    /// <paramref name="folders"/> and <paramref name="turns"/> have one for each path.
     /// A name is used exactly as it is, from <see cref="FileNames.Clean"/>, and null means the usual one. The same goes for a folder.
     /// A zip goes to the folder of the first file, and a combined PDF to that of the first file in it. One failure doesn't stop the rest.
     /// </summary>
@@ -178,7 +182,8 @@ public static class BatchConverter
         IReadOnlyList<Trim?>? trims = null,
         IReadOnlyList<CropPlace?>? crops = null,
         IReadOnlyList<string?>? names = null,
-        IReadOnlyList<string?>? folders = null)
+        IReadOnlyList<string?>? folders = null,
+        IReadOnlyList<Turn>? turns = null)
     {
         var destination = options.Destination;
         var limit = options.PhotoLimit;
@@ -290,12 +295,13 @@ public static class BatchConverter
                 KeepsTransparency: destination.KeepsTransparency,
                 Compresses: options.Compresses,
                 Crop: crops?[i],
-                KeepsFormat: options.KeepsPhotoFormat);
+                KeepsFormat: options.KeepsPhotoFormat,
+                Turn: turns?[i] ?? Turn.None);
 
         ConversionResult ConvertVideo(int i, long? maxBytes, OriginalFile? original) => VideoConverter.Convert(
             paths[i],
             options.RecipeFor(
-                paths[i], maxBytes, fixes?[i] ?? ShapeFix.LeaveAsIs, trims?[i], crops?[i]) with
+                paths[i], maxBytes, fixes?[i] ?? ShapeFix.LeaveAsIs, trims?[i], crops?[i], turns?[i] ?? Turn.None) with
             {
                 Endings = EndingsFor(i, VideoFormats.ExtensionFor(options.VideoFormatFor(paths[i]))),
                 SaveFolder = FolderFor(i),

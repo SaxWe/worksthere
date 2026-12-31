@@ -345,7 +345,7 @@ public sealed class ReplaceTests : IDisposable
         foreach (var path in (string[])[Photo("photo.jpg"), Video("beach.mp4")])
         {
             var before = File.ReadAllBytes(path);
-            var (_, problem) = PreviewMaker.Make(path, ToDiscord() with { Quality = PhotoQuality.Low }, 1, ShapeFix.LeaveAsIs, null, null, TestContext.Current.CancellationToken);
+            var (_, problem) = PreviewMaker.Make(path, ToDiscord() with { Quality = PhotoQuality.Low }, 1, ShapeFix.LeaveAsIs, null, null, cancel: TestContext.Current.CancellationToken);
             Assert.Null(problem);
             Assert.Equal(before, File.ReadAllBytes(path));
         }

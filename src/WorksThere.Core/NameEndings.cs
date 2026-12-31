@@ -18,6 +18,12 @@ public sealed record NameEndings(string Place, string Metadata)
     /// <summary>Replaces <see cref="Place"/> when the picture's width or height changed, or null if that makes no difference.</summary>
     public string? PlaceWhenResized { get; init; }
 
+    /// <summary>Replaces <see cref="Place"/> when the picture was turned, or null if that makes no difference.</summary>
+    public string? PlaceWhenTurned { get; init; }
+
+    /// <summary>Comes after <see cref="Place"/> when a video lost its sound.</summary>
+    public string Silence { get; init; } = "";
+
     /// <summary>Takes the place of the original's name when the person typed one.</summary>
     public string? Name { get; init; }
 
@@ -45,10 +51,16 @@ public sealed record NameEndings(string Place, string Metadata)
         {
             // Places have their own ending. Elsewhere it says what happened to the file.
             PlaceWhenResized = destination.Kind is not (DestinationKind.Everywhere or DestinationKind.FormatResize) ? null : isShort ? "_rs" : "_resized",
+            PlaceWhenTurned = destination.Kind is not (DestinationKind.Everywhere or DestinationKind.FormatResize) ? null : isShort ? "_ro" : "_rotated",
+            Silence = isShort ? "_ns" : "_nosound",
         };
     }
 
     internal NameEndings After(bool resizing) => resizing && PlaceWhenResized is { } place ? this with { Place = place } : this;
+
+    internal NameEndings AfterTurning(Turn turn) => turn != Turn.None && PlaceWhenTurned is { } place ? this with { Place = place } : this;
+
+    internal NameEndings AfterSilencing() => this with { Metadata = Silence + Metadata };
 
     /// <summary>Adds the endings, without repeating one the photo has from an earlier conversion.</summary>
     public string AddTo(string name)

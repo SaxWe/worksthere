@@ -4,6 +4,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input.Platform;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -109,6 +110,161 @@ public sealed class MainWindowTests : IDisposable
         Assert.True(model.IsIdle);
         Assert.Equal("Convert 1 File", model.ConvertLabel); // Only the failed one is left to try.
         Capture(window, "3-done");
+    }
+
+    [AvaloniaFact]
+    public async Task Copied_files_and_screenshots_can_be_pasted_and_finished_files_copied()
+    {
+        var pictures = Path.Combine(_folder, "Pictures", "WorksThere");
+        var model = new MainViewModel(new AppSettings(), picturesFolder: pictures);
+        var window = new MainWindow { DataContext = model };
+        window.Show();
+        void Paste()
+        {
+            window.KeyPress(Avalonia.Input.Key.V, Avalonia.Input.RawInputModifiers.Control, Avalonia.Input.PhysicalKey.V, "v");
+            Dispatcher.UIThread.RunJobs();
+        }
+        async Task Until(Func<bool> isDone)
+        {
+            for (var i = 0; i < 400 && !isDone(); i++)
+                await Task.Delay(20, TestContext.Current.CancellationToken);
+            Assert.True(isDone());
+        }
+
+        await window.Clipboard!.SetTextAsync("only text");
+        Paste();
+        await Until(() => model.Notice is not null);
+        Assert.Equal("There are no files or pictures to paste.", model.Notice);
+
+        var photo = Sample("IMG_4021.HEIC");
+        await window.Clipboard!.SetFileAsync((await window.StorageProvider.TryGetFileFromPathAsync(photo))!);
+        Paste();
+        await Until(() => model.Files.Count == 1);
+        Assert.Equal(photo, model.Files[0].Path);
+        Assert.Equal((null, "Convert 1 File"), (model.Notice, model.ConvertLabel));
+
+        // A text box keeps what is pasted for itself.
+        model.RenameCommand.Execute(model.Files[0]);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        await window.Clipboard!.SetTextAsync("Beach");
+        Paste();
+        await Until(() => model.Files[0].TypedName == "Beach");
+        model.Files[0].CancelNaming();
+
+        // A screenshot has no file yet, so its new file goes to Pictures, also when it already works.
+        model.OpenSettingsCommand.Execute(null);
+        await window.Clipboard!.SetBitmapAsync(new RenderTargetBitmap(new(320, 200)));
+        Paste();
+        Assert.Single(model.Files); // Settings cover the list.
+        model.CloseSettingsCommand.Execute(null);
+        Paste();
+        await Until(() => model.Files.Count == 2 && model.Files.All(f => f.WasSampled && f.Sample is not null));
+        var pasted = model.Files[1];
+        Assert.Matches(@"^Pasted \d{4}-\d\d-\d\d \d\d-\d\d-\d\d\.png$", pasted.Name);
+        Assert.Contains("Pasted pictures are saved in Pictures", model.SaveNote);
+        Capture(window, "6-pasted");
+        await model.ConvertCommand.ExecuteAsync(null);
+        Assert.Equal([_folder, pictures], model.Files.Select(f => Path.GetDirectoryName(f.OutputPath)));
+        Assert.Equal((320u, 200u), (FileFacts.Read(pasted.OutputPath!).Width, FileFacts.Read(pasted.OutputPath!).Height));
+
+        // Only what was copied last says so.
+        await window.CopyAsync(model.Files[0]);
+        await window.CopyAsync(pasted);
+        Assert.Equal(["Copy", "Copied"], model.Files.Select(f => f.CopyFileText));
+        Assert.Equal(pasted.OutputPath, (await window.Clipboard!.TryGetFileAsync())!.TryGetLocalPath());
+        Capture(window, "6-copied");
+        File.Delete(pasted.OutputPath!);
+        await window.CopyAsync(pasted);
+        Assert.Equal("That file has been moved or deleted.", model.Notice);
+
+        // With Replace the Original, the pasted picture becomes a normal file in Pictures.
+        model.ReplaceOriginals = true;
+        model.RemoveCommand.Execute(model.Files[0]);
+        await model.ConvertCommand.ExecuteAsync(null);
+        Assert.Equal((FileState.Done, pictures, pasted.OutputPath), (pasted.State, Path.GetDirectoryName(pasted.Path), pasted.Path));
+
+        // Nothing stays in the temporary folder.
+        await window.Clipboard!.SetBitmapAsync(new RenderTargetBitmap(new(32, 20)));
+        Paste();
+        await Until(() => model.Files.Count == 2 && model.Files.All(f => f.WasSampled));
+        var temporary = Path.GetDirectoryName(model.Files[1].Path)!;
+        Assert.True(Directory.Exists(temporary));
+        await model.FinishAsync();
+        window.Close();
+        Assert.False(Directory.Exists(temporary));
+    }
+
+    [AvaloniaFact]
+    public async Task Photos_can_be_rotated_and_videos_can_lose_their_sound()
+    {
+        var clip = Path.Combine(_folder, "clip.mp4");
+        VideoTool.Run(["-f", "lavfi", "-i", "testsrc2=s=320x240:d=2", "-f", "lavfi", "-i", "sine=d=2", "-pix_fmt", "yuv420p", clip],
+            TestContext.Current.CancellationToken);
+        var (window, model) = Open();
+        var photo = Sample("a.heic");
+        await model.AddPathsAsync([photo]);
+        Assert.False(model.HasVideos); // Remove Sound only shows with a video in the list.
+        await model.AddPathsAsync([clip]);
+        Assert.True(model.HasVideos);
+        async Task Known()
+        {
+            for (var i = 0; i < 400 && model.Files.Any(f => f.Sample is null || f.Status.Contains("calculating")); i++)
+                await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+        await Known();
+        Assert.All(model.Files, f => Assert.True(f.CanTurn));
+        Assert.EndsWith("already works there", model.Files[1].Status);
+
+        model.OpenTurnCommand.Execute(model.Files[1]);
+        var panel = model.TurnPanel!;
+        await panel.Loading;
+        panel.LeftCommand.Execute(null);
+        Capture(window, "4-rotate");
+        Assert.Equal((Turn.Left, "Rotated left"), (model.Files[1].Turn, model.Files[1].TurnText));
+        panel.RightCommand.Execute(null);
+        Assert.False(model.Files[1].IsTurned);
+        panel.RightCommand.Execute(null);
+        model.ClosePanelCommand.Execute(null);
+        Assert.Null(model.TurnPanel);
+        await Known();
+        Assert.Contains("→ about", model.Files[1].Status);
+
+        model.RemoveSound = true;
+        Assert.NotNull(model.RemoveSoundNote);
+        model.Files[0].TurnRight();
+        await Known();
+        Capture(window, "4-rotated");
+        (window.Width, window.Height) = (760, 600);
+        model.SelectedDestination = Get(model, DestinationKind.Social);
+        Get(model, DestinationKind.Social).Site = "Instagram";
+        await Known();
+        Capture(window, "4-rotated-narrow");
+        model.SelectedDestination = Get(model, DestinationKind.Everywhere);
+        var before = FileFacts.Read(photo);
+        await model.ConvertCommand.ExecuteAsync(null);
+        Assert.Equal(["a_rotated.jpg", "clip_rotated_nosound.mp4"], model.Files.Select(f => Path.GetFileName(f.OutputPath)));
+        var made = FileFacts.Read(model.Files[1].OutputPath!);
+        Assert.Equal((240u, 320u, null), (made.Width, made.Height, made.AudioCodec));
+        Capture(window, "4-rotated-done");
+
+        // Sound-only choices keep the sound.
+        var format = Get(model, DestinationKind.FormatResize);
+        model.SelectedDestination = format;
+        format.VideoKind = "MP3 Sound Only";
+        Assert.False(model.CanRemoveSound);
+        await model.ConvertCommand.ExecuteAsync(null);
+        Assert.Equal("clip_converted.mp3", Path.GetFileName(model.Files[1].OutputPath));
+
+        // A crop keeps its place in the picture.
+        var file = model.Files[0];
+        file.TurnTo(Turn.None);
+        file.Crop = new(0.2, 0.3, 0.4, 0.5);
+        file.TurnRight();
+        Assert.Equal(new CropPlace(0.7, 0.2, 0.5, 0.4), file.Crop);
+        file.TurnLeft();
+        Assert.Equal((0.2, 0.4, 0.5), (Math.Round(file.Crop!.CenterX, 3), file.Crop.Scale, file.Crop.FreeHeight));
+        await model.FinishAsync();
     }
 
     [AvaloniaFact]

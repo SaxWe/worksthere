@@ -8,6 +8,10 @@
     <StreamGeometry x:Key="FolderIcon">M 10,4 L 4,4 C 2.9,4 2,4.9 2,6 L 2,18 C 2,19.1 2.9,20 4,20 L 20,20 C 21.1,20 22,19.1 22,18 L 22,8 C 22,6.9 21.1,6 20,6 L 12,6 Z</StreamGeometry>
   </Styles.Resources>
 
+  <Style Selector="Window.narrow WrapPanel.actions">
+    <Setter Property="MaxWidth" Value="170" />
+  </Style>
+
   <Style Selector="Window">
     <Setter Property="Background" Value="{DynamicResource WindowBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
