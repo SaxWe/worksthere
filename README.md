@@ -8,7 +8,8 @@
 
 <a href="https://apps.microsoft.com/detail/9MVHX95S9JV1"><img src="docs/images/download.png" width="320" alt="Download for Windows from the Microsoft Store"></a>
 
-Free and open source, for Windows 10 and 11
+Free and open source, for Windows 10 and 11. From the Microsoft Store, or as an
+[installer from GitHub](https://github.com/SaxWe/worksthere/releases/latest)
 
 </div>
 
@@ -32,7 +33,7 @@ it's going, and press Convert. You don't have to know which format or size it ne
 | --- | --- |
 | Works Everywhere | JPG or MP4, for almost any device |
 | Ready for Social Media | A file that fits the site you pick, such as Discord, Instagram or X |
-| Ready for Email | Under 14 MB altogether, in one zip if you want |
+| Ready for Email | Under 14 MB altogether, in one zip if you want. Photos and videos can keep their format, or become JPG and MP4 |
 | Format/Resize | JPG, PNG, WebP, AVIF, TIFF or BMP photos. MP4, MOV, MKV, WebM or GIF videos, with H.264, H.265 or AV1. Or only the sound as MP3, M4A, WAV or FLAC. With a size limit, width or height if you want. Other files are in the list below |
 
 ## See it before you save it
@@ -41,8 +42,10 @@ it's going, and press Convert. You don't have to know which format or size it ne
 | --- | --- |
 | ![A photo before and after converting, with both sizes](docs/images/preview.png) | ![Two handles over a strip of video frames](docs/images/trim.png) |
 
+- Press Ctrl+V to add a screenshot or copied files. A finished file has a Copy button, so you can paste it straight into Discord or an email.
 - The list shows each file's size and about how large it will be.
 - When X or Instagram would cut off a photo, you can crop it or add borders. Nothing is cropped unless you ask.
+- Sideways photos and videos can be rotated, and "Remove Sound" saves a video without its sound.
 - "Remove Metadata" takes out hidden details, such as where a photo was taken.
 - Discord can turn videos into GIFs, and Telegram can make stickers.
 
@@ -74,7 +77,8 @@ the same Store version:
 winget install worksthere
 ```
 
-An installer here on GitHub comes with the next version. Until then, the [Releases page](https://github.com/SaxWe/worksthere/releases) only has test versions.
+The [installer from GitHub](https://github.com/SaxWe/worksthere/releases/latest) is the same app, and updates itself. It isn't signed yet, so Windows warns
+you when you open it: click "More info", then "Run anyway". PCs with Smart App Control on refuse it, so use the Store there.
 
 ## The details
 
@@ -98,13 +102,13 @@ left alone. New files keep details such as the date and place unless you tick
 become .xlsx, .docx and .pptx for that, with Microsoft Office or LibreOffice. Without them, .xls files keep only their values.
 
 Names say what was done: `photo.heic` becomes `photo.jpg`, `photo_discord.jpg`, `photo_email.jpg` or
-`photo_converted.jpg`. With Format/Resize it's `photo_resized.jpg` when the width or height of a photo or video changed. Every social media site has its own ending. `_nometa` is added when all metadata is removed, and `_lessmeta` when only some is. Settings can
+`photo_converted.jpg`. With Format/Resize it's `photo_resized.jpg` when the width or height of a photo or video changed. Every social media site has its own ending. `_nometa` is added when all metadata is removed, and `_lessmeta` when only some is. A rotated file gets `_rotated`, and a video without its sound `_nosound`. Settings can
 make these shorter or turn them off.
 
 Click a name in the file list to type your own for the new file. It's used exactly as typed, without those endings.
 If the name is taken, a number is added. The original keeps its name, unless you replace it.
 
-New files go next to the originals, or to a WorksThere folder in Pictures if you choose that in Settings.
+New files go next to the originals, or to a WorksThere folder in Pictures if you choose that in Settings. Pasted screenshots always go to that folder.
 With "Choose a Folder for Each File" on in Settings, the list shows where each new file goes, and you can pick another folder for just that one. It's off
 at first. A zip or combined PDF goes to the folder of its first file. With "Replace the Original" ticked, the new file goes to the folder you picked and the
 original still goes to the Recycle Bin.
