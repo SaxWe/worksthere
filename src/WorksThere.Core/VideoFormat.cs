@@ -41,6 +41,17 @@ public static class VideoFormats
     public static bool HasVideoExtension(string path) =>
         Extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The format a video's name says it has, or null when the app can't save that one.</summary>
+    internal static VideoFormat? Of(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".mp4" => VideoFormat.Mp4,
+        ".mov" => VideoFormat.Mov,
+        ".mkv" => VideoFormat.Mkv,
+        ".webm" => VideoFormat.WebM,
+        ".gif" => VideoFormat.Gif,
+        _ => null,
+    };
+
     public static bool IsSound(this VideoFormat format) =>
         format is VideoFormat.Mp3 or VideoFormat.M4a or VideoFormat.Wav or VideoFormat.Flac;
 

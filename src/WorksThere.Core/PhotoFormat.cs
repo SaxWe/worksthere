@@ -52,9 +52,17 @@ public static class PhotoFormats
             PhotoFormat.Avif => extension is ".avif",
             PhotoFormat.Tiff => extension is ".tif" or ".tiff",
             PhotoFormat.Bmp => extension is ".bmp",
+            PhotoFormat.Heic => extension is ".heic" or ".heif" or ".hif",
             _ => false,
         };
     }
+
+    /// <summary>What a photo becomes when it should keep its format but has to change. The app can't save HEIC.</summary>
+    internal static PhotoFormat Keeping(PhotoFormat source) => source == PhotoFormat.Heic ? PhotoFormat.Jpeg : source;
+
+    /// <summary>Like <see cref="ExtensionMatches"/>, with the rare name for JPGs, for photos that stay whatever they are.</summary>
+    internal static bool IsNamedRight(string path, PhotoFormat format) =>
+        ExtensionMatches(path, format) || (format == PhotoFormat.Jpeg && Path.GetExtension(path).Equals(".jfif", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Works out the format from the file's contents, because names are often wrong

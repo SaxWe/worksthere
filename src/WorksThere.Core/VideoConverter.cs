@@ -6,6 +6,7 @@ namespace WorksThere.Core;
 /// <summary>What one video conversion should produce. The parts match <see cref="PhotoRecipe"/>.</summary>
 /// <param name="HasSteadyFrames">Whether every frame lasts equally long, which phones don't always do.</param>
 /// <param name="KeepsCommonSound">Whether MP3 and M4A both work, whichever is asked for.</param>
+/// <param name="KeepsFormat">Whether a video that is small enough stays exactly as it is, whatever kind it is.</param>
 /// <param name="VideoRate">Bits per second for the picture, or null to follow the quality.</param>
 public sealed record VideoRecipe(
     VideoFormat Format = VideoFormat.Mp4,
@@ -28,8 +29,21 @@ public sealed record VideoRecipe(
     bool HasSteadyFrames = false,
     long? VideoRate = null,
     bool KeepsCommonSound = false,
-    OriginalFile? Replaces = null)
+    OriginalFile? Replaces = null,
+    bool KeepsFormat = false)
 {
+    /// <summary>
+    /// The recipe for a video that keeps its format. It keeps its encoding too when the picture can be copied,
+    /// so nothing is lost. If it has to be made again, it gets the usual one.
+    /// </summary>
+    internal VideoRecipe KeepingEncodingOf(VideoInfo video, long length)
+    {
+        if (!KeepsFormat || Trim is not null)
+            return this;
+        var same = VideoEncodings.For(Format).Where(e => e.CodecName() == video.VideoCodec).Select(e => this with { Encoding = e });
+        return same.FirstOrDefault(r => VideoConverter.Fits(video, length, r)) ?? this;
+    }
+
     /// <summary>The picked encoding, or the usual one when the format can't have it.</summary>
     internal VideoEncoding EncodingInUse => VideoEncodings.Pick(Format, Encoding);
 }
@@ -121,11 +135,14 @@ public static class VideoConverter
             : "";
         var length = new FileInfo(inputPath).Length;
         // A copied video can only be cut at certain frames, so trimming means encoding.
+        recipe = recipe.KeepingEncodingOf(video, length);
+        var staysAsIs = !reshapes && part.Length == video.Duration && StaysAsIs(inputPath, video, length, recipe);
         var canCopy = !reshapes && part.Length == video.Duration
             && (video.IsSound
                 ? length <= (recipe.MaxBytes ?? long.MaxValue) && SoundFormats.IsKind(inputPath, video, recipe.Format)
                 : Fits(video, length, recipe));
-        var works = canCopy && recipe.Remove == MetadataKinds.None && (video.IsSound || IsKind(inputPath, video, recipe.Format));
+        var works = staysAsIs
+            || (canCopy && recipe.Remove == MetadataKinds.None && (video.IsSound || IsKind(inputPath, video, recipe.Format)));
         if (works && (!recipe.Compresses || recipe.Format.IsLossless()))
             return new(Outcome.AlreadyWorks, inputPath, length, "Already works there, so no copy was needed." + tooLong);
 
@@ -230,6 +247,13 @@ public static class VideoConverter
     internal static bool IsKind(string path, VideoInfo video, VideoFormat format) =>
         Path.GetExtension(path).Equals(VideoFormats.ExtensionFor(format), StringComparison.OrdinalIgnoreCase)
         && video.Containers.Contains(format switch { VideoFormat.Mkv or VideoFormat.WebM => "matroska", VideoFormat.Mov => "mov", _ => "mp4" });
+
+    /// <summary>True when a video of any kind can stay, because it keeps its format and is small enough. Its name has to be right.</summary>
+    internal static bool StaysAsIs(string path, VideoInfo video, long length, VideoRecipe recipe) =>
+        recipe is { KeepsFormat: true, Remove: MetadataKinds.None } && !video.IsSound
+        && length <= (recipe.MaxBytes ?? long.MaxValue)
+        && (recipe.MaxPicture ?? new()).Allows(video.Width, video.Height)
+        && (VideoFormats.Of(path) is not { } named || IsKind(path, video, named));
 
     /// <summary>True for a GIF that is wanted as a GIF and needs no change.</summary>
     internal static bool KeepsGif(VideoInfo video, string path, VideoRecipe recipe) =>

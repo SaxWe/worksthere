@@ -6,6 +6,7 @@ namespace WorksThere.Core;
 /// <param name="NeedsUpright">True when the rotation must be in the picture itself, not in a tag.</param>
 /// <param name="SaveFolder">Where to save, or null for the original's folder.</param>
 /// <param name="FallbackFolder">Where to save when that folder is read-only. Normally Pictures\WorksThere.</param>
+/// <param name="KeepsFormat">Whether the photo keeps its own format instead of getting <paramref name="Format"/>, where the app can save it.</param>
 /// <param name="Replaces">The original that the new photo takes the place of, or null to save a separate file.</param>
 public sealed record PhotoRecipe(
     PhotoFormat Format,
@@ -26,7 +27,8 @@ public sealed record PhotoRecipe(
     CropPlace? Crop = null,
     long? LargestPng = null,
     bool KeepsTransparency = false,
-    OriginalFile? Replaces = null)
+    OriginalFile? Replaces = null,
+    bool KeepsFormat = false)
 {
     /// <summary>Whether a photo that already works gets a smaller copy.</summary>
     internal bool MakesSmaller(PhotoFormat source) => Compresses && !IsSticker && source == Format && !source.IsLossless();
@@ -121,6 +123,8 @@ public static class PhotoConverter
         if (PhotoFormats.Detect(data, inputPath) is not { } source)
             return ConversionResult.Fail("This isn't a photo WorksThere can open.");
 
+        if (recipe.KeepsFormat)
+            recipe = recipe with { Format = PhotoFormats.Keeping(source), AcceptedAsIs = new HashSet<PhotoFormat> { source } };
         var works = AlreadyWorks(inputPath, data, source, recipe);
         if (works && !recipe.MakesSmaller(source))
             return new(Outcome.AlreadyWorks, inputPath, data.Length, "Already works there, so no copy was needed.");
@@ -206,7 +210,7 @@ public static class PhotoConverter
 
     private static bool AlreadyWorks(string path, byte[] data, PhotoFormat source, PhotoRecipe recipe)
     {
-        if (!recipe.AcceptedAsIs.Contains(source) || !PhotoFormats.ExtensionMatches(path, source))
+        if (!recipe.AcceptedAsIs.Contains(source) || !(recipe.KeepsFormat ? PhotoFormats.IsNamedRight(path, source) : PhotoFormats.ExtensionMatches(path, source)))
             return false;
         if (data.Length > recipe.MaxBytes || (source == PhotoFormat.Png && data.Length > recipe.LargestPng))
             return false;

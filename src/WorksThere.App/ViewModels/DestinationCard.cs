@@ -92,6 +92,11 @@ public sealed partial class DestinationCard : ObservableObject
     // Only formats that show in the chat.
     private static readonly string[] DiscordFormatNames = [Automatic, "JPG", "PNG", "WebP"];
 
+    private static readonly (EmailPhotos Photos, string Name)[] EmailFormats =
+        [(EmailPhotos.Automatic, Automatic), (EmailPhotos.Original, Original), (EmailPhotos.Jpeg, "JPG")];
+    private static readonly string[] EmailFormatNames = [.. EmailFormats.Select(f => f.Name)];
+    private static readonly string[] EmailVideoNames = [Original, "MP4 Video"];
+
     private readonly Destination _destination;
     private readonly AppSettings _settings;
     private readonly Action<DestinationCard> _changed;
@@ -117,6 +122,7 @@ public sealed partial class DestinationCard : ObservableObject
             AcceptedAsIs = AcceptedAsIs,
             KeepsTransparency = PicksFormat,
         }
+        : IsEmail && _settings.EmailPhotos == EmailPhotos.Jpeg ? _destination with { AcceptedAsIs = new HashSet<PhotoFormat> { PhotoFormat.Jpeg } }
         : _destination with { Shape = PickedShape };
 
     // Someone who picks PNG for Discord wants PNGs, also when a JPG would do.
@@ -125,6 +131,11 @@ public sealed partial class DestinationCard : ObservableObject
 
     private bool PicksFormat => IsDiscord && _settings.DiscordPhotos is null;
     private bool IsDiscord => AsksSite && _settings.Site == SocialSiteKind.Discord;
+    private bool IsEmail => Kind == DestinationKind.Email;
+
+    /// <summary>Whether photos or videos keep the format they have, instead of getting the picked one.</summary>
+    public bool KeepsPhotoFormat => IsEmail && _settings.EmailPhotos == EmailPhotos.Original;
+    public bool KeepsVideoFormat => IsEmail && _settings.EmailKeepsVideos;
     public DestinationKind Kind => _destination.Kind;
     public string Title => _destination.Title;
     public string SettingsName => (AsksSite ? PickedSite.Name : Title) + " Settings";
@@ -149,7 +160,7 @@ public sealed partial class DestinationCard : ObservableObject
     public bool AsksPixels => AsksPicture && Resolution == Custom;
     public bool AsksSize => Kind == DestinationKind.Email || AsksFormat;
     public bool AsksFormat => Kind == DestinationKind.FormatResize;
-    public bool AsksPhotoFormat => AsksFormat || IsDiscord;
+    public bool AsksPhotoFormat => AsksFormat || IsDiscord || IsEmail;
     public bool AsksAdvanced => AsksFormat && VideoEncodings.For(PickedVideoFormat).Count > 0;
 
     [ObservableProperty]
@@ -157,7 +168,7 @@ public sealed partial class DestinationCard : ObservableObject
     public partial bool ShowsAdvanced { get; set; }
 
     public bool ShowsAdvancedChoices => AsksAdvanced && ShowsAdvanced;
-    public bool AsksVideoKind => AsksFormat || IsDiscord;
+    public bool AsksVideoKind => AsksFormat || IsDiscord || IsEmail;
     public bool AsksQuality => Kind == DestinationKind.Everywhere || (AsksSite && !PickedChoice.IsSticker)
         || (AsksFormat && !(PickedFormat.IsLossless() && VideosIgnoreQuality && PickedSoundFormat.IsLossless()));
     private bool VideosIgnoreQuality =>
@@ -246,7 +257,11 @@ public sealed partial class DestinationCard : ObservableObject
     {
         DestinationKind.Everywhere => "Photos become JPG, videos MP4 and sound MP3. Word and PowerPoint files become PDFs, and ebooks and Markdown become web pages. PDFs and spreadsheets stay as they are.",
         DestinationKind.Social => PickedSite.Hint,
-        DestinationKind.Email => "For all files together. Many mail services stop at 20 to 25 MB, and sending adds about a third.",
+        DestinationKind.Email => "The size limit is for all files together. Many mail services stop at 20 to 25 MB, and sending adds about a third."
+            + (_settings.EmailPhotos == EmailPhotos.Automatic ? " Automatic keeps JPG and PNG photos, and turns the rest into JPG." : "")
+            + (!KeepsPhotoFormat && !KeepsVideoFormat ? "" : " Original keeps the format each file has, so not every device may open it."
+                + (KeepsPhotoFormat ? " HEIC photos that have to change become JPG." : "")
+                + (KeepsVideoFormat ? " Kinds of video the app can't save, such as AVI, become MP4 if they have to change." : "")),
         _ => (Combine ? "Photos and PDFs go into one PDF, in the order of the list. Other files are saved apart. "
                 : PickedPdf is not null ? "Each photo becomes a PDF. To put them in one, tick Combine into One PDF. "
                 : $"PDFs become {Format} pictures, one for each page. ")
@@ -281,7 +296,7 @@ public sealed partial class DestinationCard : ObservableObject
 
     public VideoFormat PickedVideoFormat =>
         AsksFormat ? _settings.FormatVideos
-        : AsksVideoKind && _settings.DiscordGifs ? VideoFormat.Gif
+        : IsDiscord && _settings.DiscordGifs ? VideoFormat.Gif
         : VideoFormat.Mp4;
 
     public VideoEncoding? PickedEncoding => AsksAdvanced ? _settings.Encoding : null;
@@ -355,10 +370,10 @@ public sealed partial class DestinationCard : ObservableObject
         AsksSite && (PickedSite.BestPhoto ?? PickedSite.BestVideo) is not null ? BestResolutionNames : AllResolutionNames;
     public IReadOnlyList<string> BorderNames { get; } = Enum.GetNames<BorderColor>();
     public IReadOnlyList<string> QualityNames { get; } = [.. Qualities.Select(q => q.Name)];
-    public IReadOnlyList<string> FormatNames => IsDiscord ? DiscordFormatNames : AllFormatNames;
+    public IReadOnlyList<string> FormatNames => IsDiscord ? DiscordFormatNames : IsEmail ? EmailFormatNames : AllFormatNames;
     public IReadOnlyList<string> EncodingNames => EncodingsFor[PickedVideoFormat];
     public IReadOnlyList<string> FrameRateNames { get; } = [Original, .. FrameRates.Select(f => f.ToString())];
-    public IReadOnlyList<string> VideoKindNames => _videoKindNames ??=
+    public IReadOnlyList<string> VideoKindNames => IsEmail ? EmailVideoNames : _videoKindNames ??=
         [.. VideoKinds.Where(v => AsksFormat || v.Format is VideoFormat.Mp4 or VideoFormat.Gif).Select(v => v.Name)];
     public IReadOnlyList<string> SizeUnits { get; } = ["MB", "KB"];
     public string SizeTitle => AsksFormat ? "Size Limit (Optional)" : "Size Limit";
@@ -493,9 +508,14 @@ public sealed partial class DestinationCard : ObservableObject
 
     public string VideoKind
     {
-        get => VideoKinds.Single(v => v.Format == PickedVideoFormat).Name;
+        get => KeepsVideoFormat ? Original : VideoKinds.Single(v => v.Format == PickedVideoFormat).Name;
         set => Choose(value, VideoKind, () =>
         {
+            if (IsEmail)
+            {
+                _settings.EmailKeepsVideos = value == Original;
+                return;
+            }
             var format = VideoKinds.Single(v => v.Name == value).Format;
             if (AsksSite)
                 _settings.DiscordGifs = format == VideoFormat.Gif;
@@ -533,14 +553,16 @@ public sealed partial class DestinationCard : ObservableObject
 
     public string Format
     {
-        get => PicksFormat ? Automatic : PickedPdf is not null ? Pdf : Formats.Single(f => f.Format == PickedFormat).Name;
+        get => IsEmail ? EmailFormats.Single(f => f.Photos == _settings.EmailPhotos).Name : PicksFormat ? Automatic : PickedPdf is not null ? Pdf : Formats.Single(f => f.Format == PickedFormat).Name;
         set
         {
             if (!FormatNames.Contains(value))
                 return;
             Choose(value, Format, () =>
             {
-                if (IsDiscord)
+                if (IsEmail)
+                    _settings.EmailPhotos = EmailFormats.Single(f => f.Name == value).Photos;
+                else if (IsDiscord)
                     _settings.DiscordPhotos = value == Automatic ? null : Formats.Single(f => f.Name == value).Format;
                 else if (value == Pdf)
                     _settings.PhotosAsPdf = true;

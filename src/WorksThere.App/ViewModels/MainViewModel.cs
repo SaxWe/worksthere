@@ -312,7 +312,9 @@ public sealed partial class MainViewModel : ObservableObject
         SelectedDestination.PickedSoundFormat,
         SelectedDestination.PickedSheetFormat,
         SelectedDestination.PickedTextFormat,
-        ReplaceOriginals);
+        ReplaceOriginals,
+        SelectedDestination.KeepsPhotoFormat,
+        SelectedDestination.KeepsVideoFormat);
 
     /// <summary>
     /// Looks at files one at a time in the background, so the window stays quick. Measuring

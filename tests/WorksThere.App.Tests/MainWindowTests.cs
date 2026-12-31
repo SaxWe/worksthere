@@ -300,12 +300,22 @@ public sealed class MainWindowTests : IDisposable
         Get(model, DestinationKind.Email).SizeText = "7.5";
         Get(model, DestinationKind.Email).SizeText = ""; // An email always needs a limit.
         Assert.True(Get(model, DestinationKind.Email).SizeProblem);
+        var email = Get(model, DestinationKind.Email);
+        Assert.Equal(("Automatic", "MP4 Video"), (email.Format, email.VideoKind)); // What it did before there was a choice.
+        Assert.Equal(["Automatic", "Original", "JPG"], email.FormatNames);
+        Assert.Equal(["Original", "MP4 Video"], email.VideoKindNames);
+        (email.Format, email.VideoKind) = ("Original", "Original");
+        Assert.True(email.KeepsPhotoFormat && email.KeepsVideoFormat);
+        email.Format = "JPG";
+        Assert.False(email.KeepsPhotoFormat);
+        Assert.Equal([PhotoFormat.Jpeg], email.Destination.AcceptedAsIs);
         Get(model, DestinationKind.FormatResize).Format = "WebP";
         Get(model, DestinationKind.FormatResize).Quality = "Low";
 
         model = new MainViewModel(AppSettings.Load(path)); // As if the app was opened again.
         Assert.Equal("Highest", Get(model, DestinationKind.Everywhere).Quality);
         Assert.Equal(7_500_000, Get(model, DestinationKind.Email).LimitBytes);
+        Assert.Equal(("JPG", "Original"), (Get(model, DestinationKind.Email).Format, Get(model, DestinationKind.Email).VideoKind));
         var format = Get(model, DestinationKind.FormatResize);
         Assert.Equal("Low quality", format.Description);
         format.Format = "PNG";

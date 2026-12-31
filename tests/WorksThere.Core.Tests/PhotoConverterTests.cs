@@ -422,6 +422,30 @@ public sealed class PhotoConverterTests : IDisposable
     }
 
     [Fact]
+    public void Email_photos_can_keep_their_format_or_all_become_jpg()
+    {
+        var email = Get(DestinationKind.Email);
+        string[] paths = [PhonePhoto(), NoisePhoto("a.png", 300), NoisePhoto("b.webp", 300, MagickFormat.WebP), NoisePhoto("c.jfif", 300, MagickFormat.Jpeg)];
+        var keep = new BatchOptions(email, KeepsPhotoFormat: true);
+
+        foreach (var (i, result) in RunBatch(paths, keep))
+        {
+            Assert.Equal((Outcome.AlreadyWorks, paths[i]), (result.Outcome, result.OutputPath));
+            Assert.True(FileSample.Take(paths[i], TestContext.Current.CancellationToken)!.EstimateFor(keep)!.Unchanged);
+        }
+
+        // Ones that have to change keep it too, apart from HEIC, which the app can't save.
+        string[] Endings(BatchOptions options) => [.. RunBatch(paths, options).OrderBy(r => r.Key).Select(r => Path.GetExtension(r.Value.OutputPath!))];
+        Assert.Equal([".jpg", ".png", ".webp", ".jfif"], Endings(keep with { Remove = MetadataKinds.All }));
+        var small = RunBatch([NoisePhoto("large.png", 1000)], keep with { LimitBytes = 900_000 })[0];
+        Assert.Equal((Outcome.Converted, ".png"), (small.Outcome, Path.GetExtension(small.OutputPath)));
+        Assert.InRange(small.OutputBytes, 450_000, 900_000);
+
+        Assert.Equal([".jpg", ".jpg", ".jpg", ".jpg"], Endings(new(email with { AcceptedAsIs = new HashSet<PhotoFormat> { PhotoFormat.Jpeg } })));
+        Assert.Equal([".jpg", ".png", ".jpg", ".jpg"], Endings(new(email)));
+    }
+
+    [Fact]
     public void Form_uses_the_typed_limit_and_one_failure_does_not_stop_the_rest()
     {
         var bad = Path.Combine(_folder, "bad.heic");
