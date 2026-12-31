@@ -8,8 +8,7 @@
 
 <a href="https://apps.microsoft.com/detail/9MVHX95S9JV1"><img src="docs/images/download.png" width="320" alt="Download for Windows from the Microsoft Store"></a>
 
-Free and open source, for Windows 10 and 11. From the Microsoft Store, or as an
-[installer from GitHub](https://github.com/SaxWe/worksthere/releases/latest)
+Free and open source, for Windows 10 and 11
 
 </div>
 
@@ -33,7 +32,7 @@ it's going, and press Convert. You don't have to know which format or size it ne
 | --- | --- |
 | Works Everywhere | JPG or MP4, for almost any device |
 | Ready for Social Media | A file that fits the site you pick, such as Discord, Instagram or X |
-| Ready for Email | Under 14 MB altogether, in one zip if you want. Photos and videos can keep their format, or become JPG and MP4 |
+| Ready for Email | Under 14 MB altogether, in one zip if you want |
 | Format/Resize | JPG, PNG, WebP, AVIF, TIFF or BMP photos. MP4, MOV, MKV, WebM or GIF videos, with H.264, H.265 or AV1. Or only the sound as MP3, M4A, WAV or FLAC. With a size limit, width or height if you want. Other files are in the list below |
 
 ## See it before you save it
@@ -66,12 +65,16 @@ It opens HEIC, AVIF, JPG, PNG, WebP, TIFF, BMP, MP4, MOV, MKV, WebM, AVI, WMV, G
 | Markdown, HTML, EPUB and plain text | Any of the four |
 | Word, PowerPoint and OpenDocument | PDF. This needs Microsoft Office or [LibreOffice](https://www.libreoffice.org) on your PC, because only they know how those files should look |
 
-## Which download to pick
+## How to get it
 
-The [Microsoft Store](https://apps.microsoft.com/detail/9MVHX95S9JV1) version is the easiest. Microsoft signs it and keeps it up to date.
+Get it from the [Microsoft Store](https://apps.microsoft.com/detail/9MVHX95S9JV1), which keeps it up to date. Or type this in Windows' Terminal, which installs
+the same Store version:
 
-The [installer from GitHub](https://github.com/SaxWe/worksthere/releases/latest) is the same app, and updates itself. It isn't signed yet, so Windows warns
-you when you open it: click "More info", then "Run anyway". PCs with Smart App Control on refuse it, so use the Store there.
+```
+winget install worksthere
+```
+
+An installer here on GitHub comes with the next version. Until then, the [Releases page](https://github.com/SaxWe/worksthere/releases) only has test versions.
 
 ## The details
 
@@ -122,8 +125,8 @@ Settings has an Appearance page. The Standard theme has a light, dark and black 
 like, which is made lighter or darker where text would be hard to read. Eight more themes bring their own
 colors, font and background: Midnight, Forest, Retro, Terminal, Sunset, Paper, Candy and Blueprint.
 
-The version from GitHub looks for a new version there when it opens, and installs it after you close it. That's the only thing
-it goes online for, and you can turn it off in Settings. The Microsoft Store updates its version by itself.
+The Microsoft Store updates WorksThere by itself. A version installed from GitHub looks for a new version there when it opens, and installs it after you close it. That's the only thing
+it goes online for, and you can turn it off in Settings.
 
 </details>
 
